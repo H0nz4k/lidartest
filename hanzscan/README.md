@@ -1,0 +1,90 @@
+# HanzScan 3D – XIAO ESP32-S3 + ETA Raggio
+
+Samostatný experimentální skener: jedna svislá 360° rovina LiDARu,
+motorem otočená kolem svislé osy v rozsahu max. 180°. XIAO vytváří
+vlastní Wi-Fi, hostuje web a ukládá řez jen na dobu jeho přenosu.
+Telefon/notebook skládá skutečná XYZ data a exportuje PLY. Raspberry Pi
+není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změny.
+
+## Stav
+
+- ETA Raggio LD00_L7: skutečný 47B UART rámec z listopadu 2026,
+  115200 baud, CRC-8 poly 0x4D; nový C++ dekodér s touto testovací sadou.
+- 360 S9: **zatím nepodporováno**. Protokol, napájení, logické úrovně
+  a dosah jeho konkrétní jednotky dosud neověřeny.
+- Firmware je návrh prototypu. Motor je z výroby tohoto firmware
+  **zamčený**. Skutečné napětí UART, typ většího motoru, proud, převod,
+  orientaci hlavy a přesnost je nutné ověřit na stole.
+- MPU6050 je volitelná klidová diagnostika gravitace, ne absolutní
+  snímač natočení kolem svislé osy. Úhel v1 určuje počet kroků;
+  ztracené kroky nejsou detekovány. Později lze doplnit enkodér.
+- V1 není mobilní SLAM; jeden stojan, jeden scan. Exporty lze
+  registrovat ručně v CloudCompare. Kamera / RGB jsou budoucí etapa.
+
+## Dokumentace a soubory
+
+- [Elektrické schéma, BOM, pinout](docs/HARDWARE.md)
+- [Mechanika, geometrie a kalibrace](docs/MECHANICS.md)
+- [Bezpečný první start a ověření](docs/COMMISSIONING.md)
+- [Firmware](src/main.cpp), [konfigurace](include/config.h)
+- [Parser 47B rámců](include/scan_core.h)
+- [Webový klient a demo](web/index.html), [XYZ + PLY](web/geometry.js)
+- [Testy](tests/), [PlatformIO](platformio.ini)
+
+## Překlad a nahrání
+
+V pracovním klonu repozitáře:
+
+```bash
+cd hanzscan
+python3 -m venv .venv
+source .venv/bin/activate
+pip install platformio
+pio run
+pio device list
+pio run -t upload
+pio device monitor
+```
+
+Při prvním flashování odpoj napájení motoru (VMOT). XIAO standardně
+napájej přes USB-C; LiDAR samostatným ověřeným 5V zdrojem.
+
+Připoj telefon k Wi-Fi **HanzScan-3D** (výchozí heslo pro izolovaný test
+`HanzScan-Bench`), otevři **http://192.168.4.1/**. Vlastní heslo nastav
+před používáním mimo bench v ignorovaném `include/config_local.h`.
+Skenování je zpočátku zakázané; v diagnostice se pouze sledují rámce,
+CRC a otáčky. Postup odemčení až po [ověření](docs/COMMISSIONING.md).
+AP podporuje jedno připojené zařízení; nepřemosťovat do internetu.
+
+Pro offline demonstraci otevři soubor `web/index.html` v prohlížeči,
+klikni Demo. Demo generuje syntetickou místnost, nikoli naměřená data.
+
+## Offline testy (bez LiDARu)
+
+```bash
+bash tests/run.sh
+```
+
+ESP32 build, flash, elektrické zkoušky a skutečné skenování jsou
+samostatná ověření; úspěšný hostitelský test je nenahrazuje.
+
+## Jak sken probíhá
+
+1. Ruční mechanická nula + potvrzení (žádný automatický pohyb po zapnutí).
+2. Start: výchozí nejvýše 180°, krok 2° (91 řezů při 180°), pouze
+   konfigurací lze po ověření změnit rozsah. Osa se pohybuje jen mezi řezy.
+3. Na každé poloze se ustálí 350 ms a odečte se jedna celá 360° otáčka
+   mezi dvěma po sobě jdoucími přechody úhlu přes nulu. CRC vadné rámce
+   a nulové vzdálenosti nejsou exportovány. Ztracený rámec může vytvořit díru.
+4. Řez se odešle prohlížeči; až po potvrzení identifikátoru scan/řez
+   se provede další krok. Řez nepřekračuje 1024 nenulových bodů,
+   přetečení je chyba, nikoli tiché oříznutí.
+5. Dokončení či chyba vypne EN driveru; po odpojení prohlížeče
+   další řez nevznikne bez potvrzení, nejpozději po 8 s čekání se
+   vypne driver. Nový scan vyžaduje ruční nulu. Základnu neotáčet
+   při držení motorem; odpojit VMOT před manipulací.
+6. PLY obsahuje XYZ v metrech a intenzitu; při chybě lze exportovat
+   částečný scan, případný název souboru ho odlišuje.
+
+HTTP je jen v izolované WPA2 síti, bez vzdáleného nasazení.
+STOP v prohlížeči je doplňkový, **nenahrazuje fyzický vypínač VMOT**.
