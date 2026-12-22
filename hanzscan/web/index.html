@@ -139,7 +139,7 @@ $("stop").onclick=async()=>{try{renderStatus(await request("/api/stop",true));me
 $("demo").onclick=()=>{cloud=HanzGeometry.demo();ownedRun=null;lastSlice=-1;mode="demo";$("mode").textContent="SIMULACE · syntetická místnost";draw();controls();message("Ukázka bez skutečného LiDARu.")};
 $("save").onclick=()=>{
   const text=HanzGeometry.ply(cloud);const url=URL.createObjectURL(new Blob([text],{type:"text/plain"}));
-  const a=document.createElement("a");a.href=url;a.download=mode==="demo"?"hanzscan-DEMO.ply":"hanzscan-"+(status?.state==="done"&&lastSlice+1===status.total?"complete":"partial")+".ply";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+  const a=document.createElement("a");a.href=url;a.download=mode==="demo"?"hanzscan-DEMO.ply":"hanzscan-"+(status?.state==="done"&&status.run===ownedRun&&lastSlice+1===status.total?"complete":"partial")+".ply";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
 };
 $("resetView").onclick=()=>{ry=.6;rx=-.55;zoom=1;draw()};
 $("color").onchange=draw;
