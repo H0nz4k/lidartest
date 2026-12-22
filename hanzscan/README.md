@@ -33,6 +33,7 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 - [Elektrické schéma, BOM, pinout](docs/HARDWARE.md)
 - [Bateriové napájení, ochrany a nabíjení](docs/POWER_4S.md)
 - [Mechanika, geometrie a kalibrace](docs/MECHANICS.md)
+- [Otočná mechanika z dostupných dílů (HDD / samostatná osa)](docs/MECHANICS_SALVAGE.md)
 - [Bezpečný první start a ověření](docs/COMMISSIONING.md)
 - [Výsledky testů a překladů](docs/VERIFICATION.md)
 - [Terénní analýza S9: až 8,922 m v testovaných záznamech](docs/S9_FIELD_TEST.md)
