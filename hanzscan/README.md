@@ -26,6 +26,7 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 - [Elektrické schéma, BOM, pinout](docs/HARDWARE.md)
 - [Mechanika, geometrie a kalibrace](docs/MECHANICS.md)
 - [Bezpečný první start a ověření](docs/COMMISSIONING.md)
+- [Výsledky testů a překladů](docs/VERIFICATION.md)
 - [Firmware](src/main.cpp), [konfigurace](include/config.h)
 - [Parser 47B rámců](include/scan_core.h)
 - [Webový klient a demo](web/index.html), [XYZ + PLY](web/geometry.js)
