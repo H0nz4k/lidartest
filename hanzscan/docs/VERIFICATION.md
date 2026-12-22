@@ -62,3 +62,16 @@ bod před informací o úhlu. Maximální počet nenulových bodů je v limitu
 1024. Celé odposlechy zůstávají u uživatele a nejsou v Gitu.
 Reprodukce v LIDAR_COMPARISON.md. Lokální testovací config odstraněn;
 finální přeložená konfigurace má opět výchozí S9 a pohyb zakázaný.
+
+## S9 terénní odposlechy z RPi – 22. 12. 2026
+
+| Kontrola | Výsledek |
+|---|---|
+| S9 outdoor 562 944 B | PASS Python + C++: 15 636 rámců, 125 088 měření, 86 635 návratů, max 8 665 mm, 0 odmítnutých |
+| S9 large 563 200 B | PASS Python + C++: 15 644 rámců, 125 152 měření, 40 042 návratů, max 8 922 mm, 0 odmítnutých |
+| S9 terénní metriky, kvantily, prahy, complete-turn, MAD | PASS hostitelské testy |
+| Skutečný fyzický maximální dosah a absolutní přesnost | NEOVĚŘENO, chybí referenční vzdálenost a podmínky |
+| XIAO, krokový motor, bateriová ochrana a terénní 3D sken | ČEKÁ NA HW |
+
+Podrobnosti v [S9_FIELD_TEST.md](S9_FIELD_TEST.md). Bez změn firmware.
+Surové snímky nebyly publikovány; jen agregované výsledky bez souřadnic.

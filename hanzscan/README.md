@@ -35,6 +35,7 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 - [Mechanika, geometrie a kalibrace](docs/MECHANICS.md)
 - [Bezpečný první start a ověření](docs/COMMISSIONING.md)
 - [Výsledky testů a překladů](docs/VERIFICATION.md)
+- [Terénní analýza S9: až 8,922 m v testovaných záznamech](docs/S9_FIELD_TEST.md)
 - [Firmware](src/main.cpp), [konfigurace](include/config.h)
 - [Parser S9 (36 B) a ETA (47 B)](include/scan_core.h)
 - [Webový klient a demo](web/index.html), [XYZ + PLY](web/geometry.js)

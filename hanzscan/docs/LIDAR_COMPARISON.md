@@ -67,8 +67,10 @@ vs 14,4 tis. nenulových bodů. Výsledek závisí na okolí.
 ETA má mírně vyšší datový tok měření za sekundu a fungující C++ dekodér.
 S9 je nyní výchozí ve firmware XIAO (SCAN_LIDAR_MODEL 1), ETA je
 volitelný (0). C++ dekodér ověřen přehráním obou souborů; živý
-provoz na XIAO čeká na hardware. Nezávisle otestovat známé vzdálenosti na stejném
-místě, venku za různých světelných podmínek, spotřebu a provoz na boku.
+provoz na XIAO čeká na hardware. Další dva 60s záznamy S9 venku a ve větším prostoru jsou zpracovány
+v [terénní analýze](S9_FIELD_TEST.md): maximum 8,922 m, >=8 m v každé
+z 311 úplných otáček většího prostoru. Nezávisle stále otestovat známé
+vzdálenosti, světelné podmínky, spotřebu a provoz na boku.
 
 ## Reprodukce lokálně
 
