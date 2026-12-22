@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HanzScan 3D</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1118;--panel:#111d27;--line:#283c49;--muted:#9bb0bd;--accent:#56cbb3;--text:#e3edf3}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}
+main{max-width:1180px;margin:auto;padding:16px;display:grid;gap:12px}
+header,.status,.actions,.foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{justify-content:space-between}h1{font-size:22px;margin:0;font-weight:650;letter-spacing:-.03em}small,.muted{color:var(--muted)}
+.status{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.metric{border:1px solid var(--line);background:var(--panel);padding:10px;border-radius:10px}.metric b{display:block;font-size:18px;margin-top:3px}
+.viewer{position:relative;background:#08121b;border:1px solid var(--line);border-radius:10px;overflow:hidden;height:clamp(280px,52vh,620px)}
+canvas{height:100%;width:100%;touch-action:none;display:block}.overlay{position:absolute;top:10px;left:10px;pointer-events:none;background:#0b1118dd;padding:7px 10px;border-radius:6px;max-width:85%}
+button,select{color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:10px 12px;font:inherit;cursor:pointer}
+button:disabled{opacity:.42;cursor:not-allowed}button.primary{background:var(--accent);color:#071b19;border-color:transparent;font-weight:650}.stop{border-color:#a66b68;color:#ffb5ad}
+#message{min-height:20px;overflow-wrap:anywhere}progress{width:100%;height:8px;accent-color:var(--accent)}
+@media(max-width:600px){main{padding:10px}.status{grid-template-columns:repeat(2,1fr)}.metric b{font-size:16px}.actions button{flex:1 1 auto}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>HanzScan 3D</h1><small id="connection">Připojování…</small></header>
+<section class="status">
+<div class="metric"><small>LiDAR</small><b id="sensor">—</b></div>
+<div class="metric"><small>Úhel základny</small><b id="angle">—</b></div>
+<div class="metric"><small>Body</small><b id="count">0</b></div>
+<div class="metric"><small>Stav osy</small><b id="axis">—</b></div>
+</section>
+<progress id="progress" max="1" value="0" aria-label="Průběh skenu"></progress>
+<div class="viewer"><canvas id="view" aria-label="Interaktivní 3D mračno bodů"></canvas>
+<div class="overlay"><span id="mode">Čeká na data</span><br><small>Tažením otáčej · kolečkem zoom</small></div></div>
+<div class="actions">
+<button id="zero" disabled>Nastavit ruční nulu</button><button class="primary" id="start" disabled>Skenovat</button>
+<button class="stop" id="stop" disabled>STOP motoru</button>
+<button id="save" disabled>Export PLY</button><button id="demo">Demo</button>
+<button id="resetView">Výchozí pohled</button>
+<select id="color" aria-label="Barevný režim"><option value="height">Výška</option><option value="intensity">Intenzita</option></select>
+</div>
+<p class="muted" id="message" role="status"></p>
+<div class="foot"><small id="diag">UART —</small><small id="imu">MPU —</small></div>
+</main>
+<script src="geometry.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const fmt=new Intl.NumberFormat("cs-CZ");
+const canvas=$("view"),ctx=canvas.getContext("2d");
+let cloud=[],mode="empty",status=null,ownedRun=null,lastSlice=-1,cal=null,busy=false;
+let ry=.6,rx=-.55,zoom=1,drawing=false,drag=null,notice="";
+const active=s=>s&&["move","settle","capture","ready"].includes(s.state);
+function draw(){
+  if(drawing)return; drawing=true;
+  requestAnimationFrame(()=>{
+    drawing=false;
+    const w=canvas.clientWidth,h=canvas.clientHeight,scale=Math.min(devicePixelRatio||1,2);
+    if(!w||!h)return;
+    if(canvas.width!==Math.round(w*scale)||canvas.height!==Math.round(h*scale)){canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale)}
+    ctx.setTransform(scale,0,0,scale,0,0);ctx.fillStyle="#08121b";ctx.fillRect(0,0,w,h);
+    const ca=Math.cos(ry),sa=Math.sin(ry),cb=Math.cos(rx),sb=Math.sin(rx);
+    let extent=.5;
+    for(const p of cloud)extent=Math.max(extent,Math.abs(p[0]),Math.abs(p[1]),Math.abs(p[2]));
+    const factor=Math.min(w,h)*.42/extent*zoom;
+    function project(x,y,z){const u=x*ca-y*sa,v=x*sa+y*ca;
+      return [w/2+u*factor,h/2-(z*cb+v*sb)*factor]}
+    ctx.strokeStyle="#29404b";ctx.lineWidth=1;
+    const line=(a,b)=>{ctx.beginPath();ctx.moveTo(...project(...a));ctx.lineTo(...project(...b));ctx.stroke()};
+    for(let i=-4;i<=4;i++){const t=i*extent/4;line([t,-extent,0],[t,extent,0]);line([-extent,t,0],[extent,t,0])}
+    const hop=Math.max(1,Math.ceil(cloud.length/35000)),byHeight=$("color").value==="height";
+    for(let i=0;i<cloud.length;i+=hop){const p=cloud[i],q=project(p[0],p[1],p[2]);
+      if(q[0]<0||q[0]>w||q[1]<0||q[1]>h)continue;
+      const val=byHeight?Math.max(0,Math.min(1,.5+.5*p[2]/extent)):p[3]/255;
+      ctx.fillStyle="hsl("+Math.round(205-val*155)+" 85% "+Math.round(38+val*30)+"%)";
+      ctx.fillRect(q[0],q[1],1.7,1.7);
+    }
+    $("count").textContent=fmt.format(cloud.length);
+  });
+}
+function message(s){notice=s;$("message").textContent=s}
+function controls(){
+  const running=active(status);
+  $("zero").disabled=busy||!status||running||!status.limits;
+  $("start").disabled=busy||!status||running||!status.motion||!status.zeroed||!status.sensor||!status.limits;
+  $("stop").disabled=!status;
+  $("demo").disabled=busy||running;
+  $("save").disabled=!cloud.length;
+}
+async function request(path,post=false){
+  const res=await fetch(path,{method:post?"POST":"GET",headers:post?{"X-HanzScan":"1"}:{},cache:"no-store",signal:AbortSignal.timeout(2500)});
+  if(!res.ok)throw Error(await res.text());return res.json();
+}
+function renderStatus(s){
+  status=s;$("connection").textContent="XIAO · lokální Wi-Fi";
+  $("sensor").textContent=s.sensor?s.rpm.toFixed(0)+" rpm":"bez dat";
+  $("angle").textContent=s.angle.toFixed(1)+"°";
+  $("axis").textContent= !s.limits?"Koncový spínač":!s.motion?"Zamčeno":s.state;
+  $("diag").textContent="UART: "+fmt.format(s.frames)+" rámců · CRC chyby "+s.crcErrors;
+  $("imu").textContent=s.mpu?"MPU: "+s.accel.join(" / ")+" (raw)":"MPU: nepoužito";
+  $("progress").max=s.total;$("progress").value=s.state==="done"?s.total:mode==="real"?Math.max(0,lastSlice+1):0;
+  if(mode==="real")$("mode").textContent=s.state==="done"&&s.run===ownedRun?"Skutečný dokončený sken":"Skutečná data · "+s.state;
+  if(!notice)$("message").textContent=s.reason;
+  controls();
+}
+async function poll(){
+  if(busy){setTimeout(poll,250);return}
+  busy=true;
+  try{
+    const s=await request("/api/status");renderStatus(s);
+    if(s.state==="ready"&&s.run===ownedRun&&mode==="real"){
+      const packet=await request("/api/slice");
+      if(packet.run!==ownedRun||packet.slice!==s.slice)throw Error("Nesouhlasí identita řezu");
+      if(packet.slice===lastSlice+1){
+        // No arbitrary point truncation; bounded by firmware slice count and size.
+        for(const p of packet.points)cloud.push(HanzGeometry.xyz(p,packet.angle,cal));
+        lastSlice=packet.slice;draw();
+      }else if(packet.slice!==lastSlice)throw Error("Chybí předchozí řez; zastav a opakuj.");
+      renderStatus(await request("/api/ack?run="+packet.run+"&slice="+packet.slice,true));message("");
+    }else if(active(s)&&s.run!==ownedRun){message("Sken nepatří této stránce. Zastav jej; chybí dřívější data.");}
+  }catch(e){status=null;$("connection").textContent="Odpojeno · pouze demo";if(mode==="real")message("Přenos přerušen. Export zachová už načtené body; motor čeká na potvrzení řezu.");}
+  finally{busy=false;controls();setTimeout(poll,250)}
+}
+async function action(path){
+  if(busy)return;
+  busy=true;controls();
+  try{
+    const s=await request(path,true);
+    if(path==="/api/start"){cloud=[];mode="real";ownedRun=s.run;lastSlice=-1;cal=s;draw()}
+    if(path==="/api/stop")message("Motor zastaven. Načtená data jsou zachována.");
+    else message("");
+    renderStatus(s);
+  }catch(e){message(e.message)}
+  finally{busy=false;controls()}
+}
+$("zero").onclick=()=>{if(confirm("Je základna ručně nastavena do označené polohy 0°, oba spínače jsou volné a kabely mají rezervu?"))action("/api/zero")};
+$("start").onclick=()=>{if(confirm("Osa se bude pohybovat. Je prostor volný a fyzické odpojení motoru dostupné?"))action("/api/start")};
+// Stop is independent of poll state; HTTP can be served only between firmware steps.
+$("stop").onclick=async()=>{try{renderStatus(await request("/api/stop",true));message("Motor zastaven.")}catch(e){message("STOP nepotvrzen. Použij fyzické odpojení VMOT.")}};
+$("demo").onclick=()=>{cloud=HanzGeometry.demo();ownedRun=null;lastSlice=-1;mode="demo";$("mode").textContent="SIMULACE · syntetická místnost";draw();controls();message("Ukázka bez skutečného LiDARu.")};
+$("save").onclick=()=>{
+  const text=HanzGeometry.ply(cloud);const url=URL.createObjectURL(new Blob([text],{type:"text/plain"}));
+  const a=document.createElement("a");a.href=url;a.download=mode==="demo"?"hanzscan-DEMO.ply":"hanzscan-"+(status?.state==="done"&&lastSlice+1===status.total?"complete":"partial")+".ply";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+};
+$("resetView").onclick=()=>{ry=.6;rx=-.55;zoom=1;draw()};
+$("color").onchange=draw;
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId)};
+canvas.onpointermove=e=>{if(!drag)return;ry+=(e.clientX-drag[0])*.009;rx=Math.max(-1.5,Math.min(1.5,rx+(e.clientY-drag[1])*.009));drag=[e.clientX,e.clientY];draw()};
+canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+canvas.addEventListener("wheel",e=>{e.preventDefault();zoom=Math.max(.15,Math.min(15,zoom*Math.exp(-e.deltaY*.001)));draw()},{passive:false});
+window.addEventListener("resize",draw);draw();
+if(location.protocol==="file:"){$("connection").textContent="Offline · pouze demo";controls()}else poll();
+</script>
+</body></html>
