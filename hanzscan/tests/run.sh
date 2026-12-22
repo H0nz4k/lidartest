@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_core.cpp -o "$tmp/test_core"
+"$tmp/test_core"
+node tests/test_geometry.js
+python3 - "$tmp/app.js" <<'PY'
+from pathlib import Path
+import re,sys
+src=Path("web/index.html").read_text()
+scripts=re.findall(r'<script>(.*?)</script>',src,re.S)
+assert len(scripts)==1
+Path(sys.argv[1]).write_text(scripts[0])
+PY
+node --check "$tmp/app.js"
+echo "PASS: browser JS syntax"
