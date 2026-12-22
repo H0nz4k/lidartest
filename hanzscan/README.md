@@ -10,8 +10,10 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 
 - ETA Raggio LD00_L7: skutečný 47B UART rámec z listopadu 2026,
   115200 baud, CRC-8 poly 0x4D; nový C++ dekodér s touto testovací sadou.
-- 360 S9: **zatím nepodporováno**. Protokol, napájení, logické úrovně
-  a dosah jeho konkrétní jednotky dosud neověřeny.
+- 360 S9: UART 115200 a 36B rámce dekódovány a kontrolní součet ověřen
+  na reálném odposlechu. Preferovaný kandidát díky hustším skenům;
+  zatím pouze offline Python dekodér, C++ firmware XIAO stále ETA.
+  Viz [srovnání LiDARů](docs/LIDAR_COMPARISON.md).
 - Firmware je návrh prototypu. Motor je z výroby tohoto firmware
   **zamčený**. Skutečné napětí UART, parametry motoru US-17HS4023, proud, převod,
   orientaci hlavy a přesnost je nutné ověřit na stole.
