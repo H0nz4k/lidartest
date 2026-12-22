@@ -8,7 +8,7 @@ LiDARu nesměňovat s druhou osou. Skener stojí na pevném stativu.
 flowchart TB
   L["ETA LiDAR namontovaný na bok: paprsky ve svislé rovině"] --> B["Pohyblivý L-držák + volitelný MPU"]
   B --> C["Svislá osa + ložisko: co nejblíže optickému středu"]
-  C --> D["Spojka nebo převod → krokový motor na pevné základně"]
+  C --> D["Přímá spojka → US-17HS4023 na pevné základně"]
   D --> E["Pevná podstava / stativ"]
 ```
 
@@ -20,6 +20,12 @@ flowchart TB
 - Doporučený stativ/samonosné ložisko nese hmotnost; motor nepoužívat
   jako jediné mechanické ložisko. Převod bez velké vůle, spojka bez
   prokluzu. Předem ověř, že LiDAR snese provoz na boku.
+- Pro US-17HS4023 navrhujeme uchycení NEMA17; před výrobou
+  přeměř čelo, montážní rozteč, hřídel a délku. Přímý převod 1:1
+  je výchozí. Kandidátní přídržný moment 0,14 N·m není ověřená
+  dynamická únosnost. Hlava musí být vyvážená, na vlastním ložisku;
+  nutný praktický test bez ztracených kroků. Při nedostatku momentu
+  použít převod a přepočítat kroky/otáčku.
 - Vyznač fyzickou nulu a 180° (první test pouze 0–10°). NC spínače
   a mechanické dorazy umísti těsně mimo plánovaný rozsah, s rezervou
   před poškozením kabelů. V1 nemá automatický homing/return, před každým
@@ -50,8 +56,8 @@ Není to 3D mesh ani fotografie. PLY je bodové mračno.
 
 - Označ fyzickou nulu yaw, změř kroky na 360° výstupní osy z motoru,
   mikrostepů a případného převodu; nehýbej kabely přes jejich rozsah.
-  Pro známý motor 200 kroků/otáčku při 1/16 přímý převod = 3200;
-  příklad, ne údaj o tvém motoru. Kalibruj na známém úhlu.
+  Pokud US-17HS4023 potvrdí 200 kroků/otáčku, při 1/16 a
+  přímém převodu = 3200; hodnotu ověř na skutečném motoru. Kalibruj na známém úhlu.
 - `SCAN_DIR_HIGH` určuje směr kladného ψ. Ověř v krátkém testu.
 - `SCAN_THETA_ZERO_DEG` a `SCAN_THETA_SIGN`: se svislou hlavou
   zkus měření k jedné známé vodorovné stěně a k podlaze. Nastav

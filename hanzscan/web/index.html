@@ -33,13 +33,13 @@ button:disabled{opacity:.42;cursor:not-allowed}button.primary{background:var(--a
 <div class="overlay"><span id="mode">Čeká na data</span><br><small>Tažením otáčej · kolečkem zoom</small></div></div>
 <div class="actions">
 <button id="zero" disabled>Nastavit ruční nulu</button><button class="primary" id="start" disabled>Skenovat</button>
-<button class="stop" id="stop" disabled>STOP motoru</button>
+<button id="arm" disabled>Povolit fyzické START</button><button class="stop" id="stop" disabled>STOP motoru</button>
 <button id="save" disabled>Export PLY</button><button id="demo">Demo</button>
 <button id="resetView">Výchozí pohled</button>
 <select id="color" aria-label="Barevný režim"><option value="height">Výška</option><option value="intensity">Intenzita</option></select>
 </div>
 <p class="muted" id="message" role="status"></p>
-<div class="foot"><small id="diag">UART —</small><small id="imu">MPU —</small></div>
+<div class="foot"><small id="panel">Tlačítko —</small><small id="diag">UART —</small><small id="imu">MPU —</small></div>
 </main>
 <script src="geometry.js"></script>
 <script>
@@ -47,7 +47,7 @@ button:disabled{opacity:.42;cursor:not-allowed}button.primary{background:var(--a
 const $=id=>document.getElementById(id);
 const fmt=new Intl.NumberFormat("cs-CZ");
 const canvas=$("view"),ctx=canvas.getContext("2d");
-let cloud=[],mode="empty",status=null,ownedRun=null,lastSlice=-1,cal=null,busy=false;
+let cloud=[],mode="empty",status=null,ownedRun=null,lastSlice=-1,cal=null,busy=false,armTicket=0;
 let ry=.6,rx=-.55,zoom=1,drawing=false,drag=null,notice="";
 const active=s=>s&&["move","settle","capture","ready"].includes(s.state);
 function draw(){
@@ -78,12 +78,26 @@ function draw(){
   });
 }
 function message(s){notice=s;$("message").textContent=s}
+function claimRun(s){
+  cloud=[];mode="real";ownedRun=s.run;lastSlice=-1;cal=s;armTicket=0;draw();
+}
+function reconcileArm(s){
+  if(armTicket&&s.startedTicket===armTicket&&s.run!==ownedRun){
+    claimRun(s);message("");
+  }else if(armTicket&&s.armTicket!==armTicket){
+    armTicket=0;message("Povolení tlačítka skončilo.");
+  }
+}
 function controls(){
   const running=active(status);
   $("zero").disabled=busy||!status||running||!status.limits;
   $("start").disabled=busy||!status||running||!status.motion||!status.zeroed||!status.sensor||!status.limits;
+  const ownArm=!!armTicket&&status?.armTicket===armTicket;
+  $("arm").textContent=ownArm?"Zrušit fyzické START":"Povolit fyzické START";
+  $("arm").disabled=busy||!status||!status.panelButton||running||(!ownArm&&
+    (!status.motion||!status.zeroed||!status.sensor||!status.limits||!!status.armTicket));
   $("stop").disabled=!status;
-  $("demo").disabled=busy||running;
+  $("demo").disabled=busy||running||!!armTicket;
   $("save").disabled=!cloud.length;
 }
 async function request(path,post=false){
@@ -91,10 +105,12 @@ async function request(path,post=false){
   if(!res.ok)throw Error(await res.text());return res.json();
 }
 function renderStatus(s){
-  status=s;$("connection").textContent="XIAO · lokální Wi-Fi";
+  reconcileArm(s);status=s;$("connection").textContent="XIAO · lokální Wi-Fi";
   $("sensor").textContent=s.sensor?s.rpm.toFixed(0)+" rpm":"bez dat";
   $("angle").textContent=s.angle.toFixed(1)+"°";
   $("axis").textContent= !s.limits?"Koncový spínač":!s.motion?"Zamčeno":s.state;
+  $("panel").textContent=!s.panelButton?"Tlačítko: nepoužito":active(s)?"Tlačítko: STOP":
+    s.armTicket?(armTicket===s.armTicket?"Tlačítko: START povolen (stiskni)":"Tlačítko: povoleno jinou stránkou"):"Tlačítko: START nepovolen";
   $("diag").textContent="UART: "+fmt.format(s.frames)+" rámců · CRC chyby "+s.crcErrors;
   $("imu").textContent=s.mpu?"MPU: "+s.accel.join(" / ")+" (raw)":"MPU: nepoužito";
   $("progress").max=s.total;$("progress").value=s.state==="done"?s.total:mode==="real"?Math.max(0,lastSlice+1):0;
@@ -116,6 +132,10 @@ async function poll(){
         lastSlice=packet.slice;draw();
       }else if(packet.slice!==lastSlice)throw Error("Chybí předchozí řez; zastav a opakuj.");
       renderStatus(await request("/api/ack?run="+packet.run+"&slice="+packet.slice,true));message("");
+    }else if(armTicket&&s.armTicket===armTicket){
+      // A press can race this renewal. Retain the ticket until the next status
+      // identifies a started run or confirms expiry.
+      try{renderStatus(await request("/api/arm?ticket="+armTicket,true))}catch(e){}
     }else if(active(s)&&s.run!==ownedRun){message("Sken nepatří této stránce. Zastav jej; chybí dřívější data.");}
   }catch(e){status=null;$("connection").textContent="Odpojeno · pouze demo";if(mode==="real")message("Přenos přerušen. Export zachová už načtené body; motor čeká na potvrzení řezu.");}
   finally{busy=false;controls();setTimeout(poll,250)}
@@ -125,7 +145,9 @@ async function action(path){
   busy=true;controls();
   try{
     const s=await request(path,true);
-    if(path==="/api/start"){cloud=[];mode="real";ownedRun=s.run;lastSlice=-1;cal=s;draw()}
+    if(path==="/api/start")claimRun(s);
+    if(path==="/api/arm")armTicket=s.armTicket;
+    if(path.startsWith("/api/disarm?"))armTicket=0;
     if(path==="/api/stop")message("Motor zastaven. Načtená data jsou zachována.");
     else message("");
     renderStatus(s);
@@ -134,6 +156,10 @@ async function action(path){
 }
 $("zero").onclick=()=>{if(confirm("Je základna ručně nastavena do označené polohy 0°, oba spínače jsou volné a kabely mají rezervu?"))action("/api/zero")};
 $("start").onclick=()=>{if(confirm("Osa se bude pohybovat. Je prostor volný a fyzické odpojení motoru dostupné?"))action("/api/start")};
+$("arm").onclick=()=>{
+  if(armTicket&&status?.armTicket===armTicket)action("/api/disarm?ticket="+armTicket);
+  else if(confirm("Povolí se fyzické START. Nech tuto stránku otevřenou, ověř volný prostor a dostupný vypínač VMOT."))action("/api/arm");
+};
 // Stop is independent of poll state; HTTP can be served only between firmware steps.
 $("stop").onclick=async()=>{try{renderStatus(await request("/api/stop",true));message("Motor zastaven.")}catch(e){message("STOP nepotvrzen. Použij fyzické odpojení VMOT.")}};
 $("demo").onclick=()=>{cloud=HanzGeometry.demo();ownedRun=null;lastSlice=-1;mode="demo";$("mode").textContent="SIMULACE · syntetická místnost";draw();controls();message("Ukázka bez skutečného LiDARu.")};

@@ -13,13 +13,15 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 - 360 S9: **zatím nepodporováno**. Protokol, napájení, logické úrovně
   a dosah jeho konkrétní jednotky dosud neověřeny.
 - Firmware je návrh prototypu. Motor je z výroby tohoto firmware
-  **zamčený**. Skutečné napětí UART, typ většího motoru, proud, převod,
+  **zamčený**. Skutečné napětí UART, parametry motoru US-17HS4023, proud, převod,
   orientaci hlavy a přesnost je nutné ověřit na stole.
 - MPU6050 je volitelná klidová diagnostika gravitace, ne absolutní
   snímač natočení kolem svislé osy. Úhel v1 určuje počet kroků;
   ztracené kroky nejsou detekovány. Později lze doplnit enkodér.
 - V1 není mobilní SLAM; jeden stojan, jeden scan. Exporty lze
-  registrovat ručně v CloudCompare. Kamera / RGB jsou budoucí etapa.
+  registrovat ručně v CloudCompare. Kamera, barevné body a registrace skenů jsou budoucí etapa.
+- Ovládací panel: NO START/STOP na D10, adresovatelná RGB LED na D6.
+  A4988 pro US-17HS4023; ověřit proud skutečné varianty motoru.
 
 ## Dokumentace a soubory
 
@@ -72,7 +74,9 @@ samostatná ověření; úspěšný hostitelský test je nenahrazuje.
 ## Jak sken probíhá
 
 1. Ruční mechanická nula + potvrzení (žádný automatický pohyb po zapnutí).
-2. Start: výchozí nejvýše 180°, krok 2° (91 řezů při 180°), pouze
+2. Start z webu nebo povolení fyzického START v otevřené stránce
+   (stálá zelená, stisk tlačítka). Opakovaný stisk zastaví sken.
+   Bez stránky se samostatně neukládají naměřená data. Výchozí nejvýše 180°, krok 2° (91 řezů při 180°), pouze
    konfigurací lze po ověření změnit rozsah. Osa se pohybuje jen mezi řezy.
 3. Na každé poloze se ustálí 350 ms a odečte se jedna celá 360° otáčka
    mezi dvěma po sobě jdoucími přechody úhlu přes nulu. CRC vadné rámce
@@ -88,4 +92,4 @@ samostatná ověření; úspěšný hostitelský test je nenahrazuje.
    částečný scan, případný název souboru ho odlišuje.
 
 HTTP je jen v izolované WPA2 síti, bez vzdáleného nasazení.
-STOP v prohlížeči je doplňkový, **nenahrazuje fyzický vypínač VMOT**.
+STOP v prohlížeči i tlačítkem je doplňkový, **nenahrazuje fyzický vypínač VMOT**.

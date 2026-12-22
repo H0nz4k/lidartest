@@ -23,3 +23,20 @@ Kód v1 používá relativní kroky druhé osy (ne absolutní enkodér);
 mechanické rozměry a proud motoru jsou otevřené. Po prvním oživení
 zaznamenej výsledky zkoušek, skutečný typ motoru/driveru a rozsah do
 tohoto dokumentu. Nespojuj výsledky offline testů s ověřením zařízení.
+
+## Revize motoru a ovládacího panelu – 2026-12-22
+
+| Kontrola | Výsledek |
+|---|---|
+| US-17HS4023, přímá osa, 1/16 (3200 impulzů/otáčku) | Host test absolutních cílů PASS; fyzický úhel a přesný proud motoru čekají na ověření |
+| Tlačítko NO, držení při bootu, debounce a opakovaný stisk | PASS (host C++) |
+| Arm ticket: výslovné povolení, obnova, vypršení, odebrání, odpojení, přetečení millis | PASS (host C++) |
+| RGB stav a konflikt priorit (limit/chyba, sken, zámek) | PASS (host C++) |
+| Web: povolení/obnova/zrušení/vypršení, převzetí prvního řezu po fyzickém START a ACK | PASS (Node VM se simulovaným API a DOM; ne skutečný prohlížeč) |
+| PlatformIO ESP32-S3, výchozí zamčený pohyb, panel zapnutý | PASS (RAM 51 752 B, flash 766 961 B) |
+| PlatformIO ESP32-S3, povolený pohyb 10°, MPU zapnuto, panel zapnutý | PASS |
+| Vodiče, proudový limit, LED, START/STOP, sken na živém HW | NEOVĚŘENO – provést COMMISSIONING.md |
+
+Testovací config_local.h byl po buildu odstraněn; v Gitu je výchozí
+zamčený firmware. Fyzický STOP je softwarový, nezávislý na webovém
+klientovi, ale nikoli na funkčnosti MCU; vypínač VMOT zůstává nutný.

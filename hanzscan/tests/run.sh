@@ -6,6 +6,7 @@ trap 'rm -rf "$tmp"' EXIT
 g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_core.cpp -o "$tmp/test_core"
 "$tmp/test_core"
 node tests/test_geometry.js
+node tests/test_panel_ui.js
 python3 - "$tmp/app.js" <<'PY'
 from pathlib import Path
 import re,sys

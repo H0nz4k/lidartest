@@ -1,4 +1,5 @@
 #include "scan_core.h"
+#include "panel.h"
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -33,5 +34,45 @@ int main(){
     assert(targetSteps(0,2,180,3200)==0);
     assert(targetSteps(90,2,180,3200)==1600);
     assert(targetSteps(4,3,10,3600)==100);
+    // Held at boot must not trigger START; bounce emits just one press.
+    PanelButton button; button.begin(true,0);
+    assert(!button.update(true,100));
+    assert(!button.update(false,101));
+    assert(!button.update(false,131));
+    assert(!button.update(true,150));
+    assert(!button.update(false,160));
+    assert(!button.update(true,170));
+    assert(!button.update(true,199));
+    assert(button.update(true,200));
+    assert(!button.update(true,1000));
+    assert(!button.update(false,1001));
+    assert(!button.update(false,1031));
+    assert(!button.update(true,1040));
+    assert(button.update(true,1070));
+    ButtonArm arm;
+    assert(!arm.open(1,0,false));
+    assert(!arm.open(0,0,true));
+    assert(arm.open(42,0,true));
+    assert(!arm.open(43,1,true));
+    assert(!arm.renew(43,1,true));
+    assert(!arm.cancel(43));
+    assert(arm.renew(42,2000,true));
+    assert(arm.current(4499,true)==42);
+    assert(arm.current(4500,true)==0);
+    assert(arm.consume(4500,true)==0);
+    assert(arm.open(43,4600,true));
+    assert(arm.consume(4601,false)==0);
+    assert(arm.open(44,0xfffffff0u,true));
+    assert(arm.current(20,true)==44); // millis wrap
+    assert(arm.consume(20,true)==44 && arm.current(20,true)==0);
+    assert(arm.open(45,50,true));
+    assert(arm.cancel(45) && !arm.current(51,true));
+    assert(panelState(false,true,false,false,true,true,true)==PanelState::Armed);
+    assert(panelState(false,false,true,false,true,true,true)==PanelState::Fault);
+    assert(panelState(false,true,true,false,true,false,true)==PanelState::Scanning);
+    assert(panelState(false,true,false,false,false,false,false)==PanelState::Locked);
+    assert(panelColor(PanelState::Armed,0).g==32);
+    assert(panelColor(PanelState::Done,500).g==0);
+    std::cout<<"PASS: button debounce/boot hold, arm ownership/expiry/revoke/wrap, LED state priorities\n";
     std::cout<<"PASS: CRC fixture, resync, full revolution, bounded buffer, absolute step targets\n";
 }

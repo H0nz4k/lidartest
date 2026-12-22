@@ -7,10 +7,13 @@
 - [ ] Zapojit NC koncové spínače; v UI obě uzavřená kontaktová vedení
   musí hlásit bezpečný stav. Každý ručně otevřít a odpojit jeho vodič:
   limit musí přejít do nebezpečného stavu. Zkontrolovat, že start selže.
-- [ ] Zjistit model většího motoru, jmenovitý proud, pár cívek,
+- [ ] Ověřit US-17HS4023 (zejména jmenovitý proud a 1,8°), páry cívek,
   skutečný driver a nastavit proud, mikrostepy a napájení dle dokumentace.
 - [ ] Ověřit **externí** EN pull-up, VMOT kondenzátor, jištění,
   mechanické dorazy/vedení kabelů, funkci fyzického vypínače.
+- [ ] Připojit tlačítko D10 a RGB D6 dle HARDWARE.md. S odpojeným
+  VMOT ověřit LED, NC limity, stisk i dlouhé držení při bootu
+  (nesmí vzniknout start). Ověřit bílou/zamčeno a červenou při limitu.
 - [ ] Bez připojeného LiDARu a/nebo při otevřeném limitu musí start
   selhat i po odemčení.
 - [ ] Vytvořit lokální ignorovaný konfigurační soubor. Příklad:
@@ -30,6 +33,12 @@
 - [ ] Nahrát nový firmware se stále vypnutým VMOT. Ručně nastavit
   vyváženou osu na nulu; okolí volné. Ověřit dostupnost vypínače.
   Zapnout VMOT, potvrdit ruční nulu, zahájit první **10°** scan.
+- [ ] Vyzkoušet fyzický START: po ruční nule stisk bez povolení
+  nesmí vyvolat pohyb. Z webu povolit START (zelená stálá), stisknout
+  tlačítko; web musí převzít tentýž scan od prvního řezu. Při zavření
+  stránky čekat alespoň 3 s a ověřit, že START nepovolí. Ověřit
+  zrušení povolení, odpojení Wi-Fi a opakovaný stisk (STOP/červená).
+  Každý nový test po STOP vyžaduje novou ruční nulu.
 - [ ] Ověřit správný směr, žádné ztracené kroky, skutečné natočení,
   pevnost a kabely. Při chybě fyzicky vypnout motor, opravit
   `SCAN_DIR_HIGH` / `SCAN_STEPS_PER_REV` a znovu kalibrovat.

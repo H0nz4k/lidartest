@@ -10,7 +10,7 @@
 #define SCAN_AP_PASSWORD "HanzScan-Bench"
 #endif
 #ifndef SCAN_STEPS_PER_REV
-#define SCAN_STEPS_PER_REV 3200L  // EXAMPLE: 200 full steps x 16 microsteps, direct drive
+#define SCAN_STEPS_PER_REV 3200L  // US-17HS4023 candidate: 200 full steps x 16 microsteps, direct drive; verify
 #endif
 #ifndef SCAN_ARC_DEG
 #define SCAN_ARC_DEG 180
@@ -39,12 +39,20 @@
 #ifndef SCAN_MPU_ENABLED
 #define SCAN_MPU_ENABLED 0
 #endif
+#ifndef SCAN_PANEL_BUTTON_ENABLED
+#define SCAN_PANEL_BUTTON_ENABLED 1
+#endif
+#ifndef SCAN_RGB_ENABLED
+#define SCAN_RGB_ENABLED 1
+#endif
 // Standard XIAO ESP32-S3 (not Sense SD/camera expansion).
 constexpr int PIN_STEP = 1;      // D0
 constexpr int PIN_DIR = 2;       // D1
 constexpr int PIN_ENABLE = 4;    // D3, active LOW, external 10k pull-up
 constexpr int PIN_LIMIT_LOW = 7; // D8, NC to GND
 constexpr int PIN_LIMIT_HIGH = 8;// D9, NC to GND
+constexpr int PIN_BUTTON = 9;   // D10, NO momentary switch to GND; pull-up
+constexpr int PIN_RGB = 43;     // D6, WS2812B data via 5V level shifter; UART0 TX not used
 constexpr int PIN_RX = 44;       // D7, verified LiDAR TX via appropriate level conversion
 constexpr int PIN_SDA = 5;       // D4
 constexpr int PIN_SCL = 6;       // D5
