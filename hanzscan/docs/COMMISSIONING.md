@@ -1,0 +1,46 @@
+# Kontrolní seznam prvního spuštění
+
+- [ ] Změřit napájení a skutečný TX LiDARu a ověřit 3,3V kompatibilitu.
+- [ ] S odpojeným VMOT nahrát výchozí firmware. Připojit se k AP
+  a ověřit počítadlo CRC validních rámců a otáčky. Na motoru nesmí
+  vzniknout pohyb, `motion=false`.
+- [ ] Zapojit NC koncové spínače; v UI obě uzavřená kontaktová vedení
+  musí hlásit bezpečný stav. Každý ručně otevřít a odpojit jeho vodič:
+  limit musí přejít do nebezpečného stavu. Zkontrolovat, že start selže.
+- [ ] Zjistit model většího motoru, jmenovitý proud, pár cívek,
+  skutečný driver a nastavit proud, mikrostepy a napájení dle dokumentace.
+- [ ] Ověřit **externí** EN pull-up, VMOT kondenzátor, jištění,
+  mechanické dorazy/vedení kabelů, funkci fyzického vypínače.
+- [ ] Bez připojeného LiDARu a/nebo při otevřeném limitu musí start
+  selhat i po odemčení.
+- [ ] Vytvořit lokální ignorovaný konfigurační soubor. Příklad:
+
+```cpp
+// include/config_local.h: příklad, hodnoty upravit podle skutečné mechaniky
+#pragma once
+#define SCAN_MOTION_ENABLED 1
+#define SCAN_AP_PASSWORD "ZMEN-na-vlastni-heslo"
+#define SCAN_STEPS_PER_REV 3200L
+#define SCAN_ARC_DEG 10
+#define SCAN_INCREMENT_DEG 2
+#define SCAN_DIR_HIGH 1
+// #define SCAN_MPU_ENABLED 1 // jen ověřené 3.3V I2C
+```
+
+- [ ] Nahrát nový firmware se stále vypnutým VMOT. Ručně nastavit
+  vyváženou osu na nulu; okolí volné. Ověřit dostupnost vypínače.
+  Zapnout VMOT, potvrdit ruční nulu, zahájit první **10°** scan.
+- [ ] Ověřit správný směr, žádné ztracené kroky, skutečné natočení,
+  pevnost a kabely. Při chybě fyzicky vypnout motor, opravit
+  `SCAN_DIR_HIGH` / `SCAN_STEPS_PER_REV` a znovu kalibrovat.
+- [ ] Zastavit přes UI a fyzicky vyzkoušet STOP; otevření každého
+  spínače, ztráta dat UART (bez přepojování napájených signálů),
+  odpojení prohlížeče během řezu musí skončit bez dalšího skenu.
+  Webové STOP má síťovou latenci, není bezpečnostní vypínač.
+- [ ] Porovnat PLY s známým předmětem, ověřit výšku a orientaci os,
+  kalibrovat offset. Teprve poté zvýšit ARC na 180° a opakovat.
+- [ ] Fyzické výsledky, motor/driver a změřený dosah zapsat do repozitáře.
+
+Nový sken vždy vyžaduje ruční nastavení nuly,
+motor je po skončení bez přídržného proudu. Při závadě se automaticky
+nerozjíždí. Při nedokončeném scan uložit již načtené PLY jako partial.
