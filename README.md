@@ -1,5 +1,7 @@
 # ETA Raggio – LiDAR test (LD00_L7)
 
+**Nový samostatný prototyp:** [HanzScan 3D – XIAO ESP32-S3 a motorová osa](hanzscan/README.md). Původní Raspberry Pi režimy níže zůstávají beze změny. Firmware je ve výchozím stavu bez motorového pohybu, čeká na fyzické ověření.
+
 Samostatné oživení rotačního LiDARu z robotického vysavače **ETA Raggio**, bez zásahů do produkčního HanzHubu.
 
 **Hostitel:** Raspberry Pi 4. **USB–UART:** CP2102. **Napájení LiDARu:** samostatný USB 5V zdroj.
