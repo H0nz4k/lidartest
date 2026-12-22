@@ -12,7 +12,8 @@
 using namespace hanzscan;
 HardwareSerial lidar(1);
 WebServer server(80);
-Decoder decoder;
+constexpr LidarModel selectedModel=SCAN_LIDAR_MODEL ? LidarModel::S9 : LidarModel::Eta;
+Decoder decoder(selectedModel);
 Revolution rev;
 PanelButton panelButton;
 ButtonArm buttonArm;
@@ -27,7 +28,7 @@ uint32_t runId = 0, lastFrame = 0, phaseTime = 0, lastStep = 0;
 unsigned slice = 0;
 long position = 0, target = 0;
 constexpr unsigned LAST_SLICE = (SCAN_ARC_DEG+SCAN_INCREMENT_DEG-1)/SCAN_INCREMENT_DEG;
-uint16_t speed = 0;
+float rpm = 0;
 bool mpuOk = false;
 int16_t ax=0, ay=0, az=0;
 uint32_t lastMpu = 0;
@@ -92,10 +93,11 @@ void status() {
     s += ",\"armTicket\":"; s += buttonArm.current(millis(),clientConnected());
     s += ",\"startedTicket\":"; s += startedTicket;
     s += ",\"sensor\":"; s += sensorLive() ? "true":"false";
+    s += ",\"lidarModel\":\""; s += modelName(selectedModel); s += "\"";
     s += ",\"limits\":"; s += safeLimits() ? "true":"false";
     s += ",\"frames\":"; s += decoder.good;
     s += ",\"crcErrors\":"; s += decoder.bad;
-    s += ",\"rpm\":"; s += String(speed/6.0f,1);
+    s += ",\"rpm\":"; s += String(rpm,1);
     s += ",\"run\":"; s += runId;
     s += ",\"slice\":"; s += slice;
     s += ",\"total\":"; s += LAST_SLICE+1;
@@ -237,9 +239,9 @@ void loop() {
     Frame f{};
     for(int n=0;n<512 && lidar.available();++n) {
         if(decoder.feed(uint8_t(lidar.read()),f)) {
-            lastFrame=millis();speed=f.speed;
+            lastFrame=millis();rpm=f.rpm;
             if(state==State::Capture) {
-                for(const auto& p:f.points) rev.feed(p);
+                for(unsigned i=0;i<f.count;++i) rev.feed(f.points[i]);
                 if(rev.overflow) fault("Slice capacity exceeded");
                 else if(rev.done) {
                     if(!rev.count) fault("No valid distances");

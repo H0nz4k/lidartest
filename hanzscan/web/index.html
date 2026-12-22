@@ -36,7 +36,7 @@ button:disabled{opacity:.42;cursor:not-allowed}button.primary{background:var(--a
 <button id="arm" disabled>Povolit fyzické START</button><button class="stop" id="stop" disabled>STOP motoru</button>
 <button id="save" disabled>Export PLY</button><button id="demo">Demo</button>
 <button id="resetView">Výchozí pohled</button>
-<select id="color" aria-label="Barevný režim"><option value="height">Výška</option><option value="intensity">Intenzita</option></select>
+<select id="color" aria-label="Barevný režim"><option value="height">Výška</option><option value="intensity">Kvalita / intenzita (raw)</option></select>
 </div>
 <p class="muted" id="message" role="status"></p>
 <div class="foot"><small id="panel">Tlačítko —</small><small id="diag">UART —</small><small id="imu">MPU —</small></div>
@@ -111,7 +111,7 @@ function renderStatus(s){
   $("axis").textContent= !s.limits?"Koncový spínač":!s.motion?"Zamčeno":s.state;
   $("panel").textContent=!s.panelButton?"Tlačítko: nepoužito":active(s)?"Tlačítko: STOP":
     s.armTicket?(armTicket===s.armTicket?"Tlačítko: START povolen (stiskni)":"Tlačítko: povoleno jinou stránkou"):"Tlačítko: START nepovolen";
-  $("diag").textContent="UART: "+fmt.format(s.frames)+" rámců · CRC chyby "+s.crcErrors;
+  $("diag").textContent=(s.lidarModel||"LiDAR")+" · UART: "+fmt.format(s.frames)+" rámců · chyby rámců "+s.crcErrors;
   $("imu").textContent=s.mpu?"MPU: "+s.accel.join(" / ")+" (raw)":"MPU: nepoužito";
   $("progress").max=s.total;$("progress").value=s.state==="done"?s.total:mode==="real"?Math.max(0,lastSlice+1):0;
   if(mode==="real")$("mode").textContent=s.state==="done"&&s.run===ownedRun?"Skutečný dokončený sken":"Skutečná data · "+s.state;

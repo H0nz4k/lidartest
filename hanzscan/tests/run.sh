@@ -5,6 +5,7 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_core.cpp -o "$tmp/test_core"
 "$tmp/test_core"
+python3 tests/test_compare_lidars.py
 node tests/test_geometry.js
 node tests/test_panel_ui.js
 python3 - "$tmp/app.js" <<'PY'

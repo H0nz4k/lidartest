@@ -9,14 +9,47 @@ static const uint8_t fixture[] = {
   0x54,0x2c,0x78,0x0e,0xc2,0x47,0x62,0x02,0xe5,0x63,0x02,0xe3,0x68,0x02,0xe5,0x6e,
   0x02,0xe3,0x74,0x02,0xe2,0x7b,0x02,0xe6,0x84,0x02,0xe2,0x8d,0x02,0xe4,0x97,0x02,
   0xe3,0xe4,0x01,0xe3,0xd2,0x01,0xe8,0xc1,0x01,0xe8,0xc9,0x4e,0x52,0x11,0x0e};
+// Actual S9 frame, 2026-12-22: 8 points, invalid flag 0x8000.
+static const uint8_t s9fixture[] = {
+    0x55,0xaa,0x03,0x08,0x35,0x4e,0xec,0xe9,
+    0x00,0x80,0x00,0x00,0x80,0x00,0x00,0x80,0x00,0x00,0x80,0x00,
+    0x00,0x80,0x00,0x66,0x01,0x04,0x00,0x80,0x00,0x00,0x80,0x00,
+    0x7b,0xeb,0x35,0x3d};
 int main(){
+    static_assert(sizeof(s9fixture)==36);
+    assert(s9Checksum(s9fixture)==0x3d35);
+    Decoder s9(LidarModel::S9);Frame s9f{};
+    for(auto b:s9fixture)s9.feed(b,s9f);
+    assert(s9.good==1&&s9.bad==0&&s9f.count==8);
+    assert(s9f.speed==0x4e35 && std::abs(s9f.rpm-312.828125f)<0.001f);
+    assert(s9f.points[0].angle==29569 && s9f.points[0].mm==0);
+    assert(s9f.points[5].mm==358&&s9f.points[5].intensity==4);
+    assert(s9f.points[7].angle==30192);
+    for(size_t i=0;i<sizeof(s9fixture);++i)s9.feed(s9fixture[i]^(i==12?1:0),s9f);
+    assert(s9.good==1&&s9.bad==1);
+    // Partial header and lost bytes must resynchronise without consuming a good frame.
+    for(uint8_t b:{0x55,0xaa,0x03,0x55,0xaa,0x03,0x08,0xff})s9.feed(b,s9f);
+    for(auto b:s9fixture)s9.feed(b,s9f);
+    assert(s9.good==2);
+    // Synthetic frame that crosses zero at known native S9 angles.
+    uint8_t wrap[36];std::memcpy(wrap,s9fixture,sizeof(wrap));
+    auto put=[](uint8_t* p,uint16_t v){p[0]=uint8_t(v);p[1]=uint8_t(v>>8);};
+    put(wrap+6,0xa000+358*64);put(wrap+32,0xa000+5*64);
+    put(wrap+34,s9Checksum(wrap));
+    for(auto b:wrap)s9.feed(b,s9f);
+    assert(s9f.points[0].angle==35800&&s9f.points[2].angle==0&&s9f.points[7].angle==500);
+    Decoder etaWrong(LidarModel::Eta),s9Wrong(LidarModel::S9);
+    for(auto b:s9fixture)etaWrong.feed(b,s9f);
+    for(auto b:fixture)s9Wrong.feed(b,s9f);
+    assert(!etaWrong.good&&!s9Wrong.good);
+    std::cout<<"PASS: S9 checksum, 8-sample frame, no-return flag, angle wrap, resync, model selection\n";
     static_assert(sizeof(fixture)==47);
     assert(crc8(fixture,46)==fixture[46]);
     Decoder d; Frame f{};
     assert(!d.feed(0x54,f)); assert(!d.feed(0x00,f));
     for(auto b:fixture)d.feed(b,f);
     assert(d.good==1 && d.bad==0);
-    assert(f.speed==3704 && f.points[0].angle==18370 && f.points[0].mm==610 && f.points[0].intensity==229);
+    assert(f.count==12 && std::abs(f.rpm-3704/6.0f)<0.001f && f.speed==3704 && f.points[0].angle==18370 && f.points[0].mm==610 && f.points[0].intensity==229);
     assert(f.points[11].angle==20169);
     for(size_t i=0;i<sizeof fixture;i++)d.feed(fixture[i]^(i==12?1:0),f);
     assert(d.bad==1 && d.good==1);

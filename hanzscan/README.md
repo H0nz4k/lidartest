@@ -1,4 +1,4 @@
-# HanzScan 3D – XIAO ESP32-S3 + ETA Raggio
+# HanzScan 3D – XIAO ESP32-S3 + 360 S9
 
 Samostatný experimentální skener: jedna svislá 360° rovina LiDARu,
 motorem otočená kolem svislé osy v rozsahu max. 180°. XIAO vytváří
@@ -10,10 +10,13 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 
 - ETA Raggio LD00_L7: skutečný 47B UART rámec z listopadu 2026,
   115200 baud, CRC-8 poly 0x4D; nový C++ dekodér s touto testovací sadou.
-- 360 S9: UART 115200 a 36B rámce dekódovány a kontrolní součet ověřen
-  na reálném odposlechu. Preferovaný kandidát díky hustším skenům;
-  zatím pouze offline Python dekodér, C++ firmware XIAO stále ETA.
-  Viz [srovnání LiDARů](docs/LIDAR_COMPARISON.md).
+- 360 S9: **výchozí model firmware**, UART 115200 8N1, 36B rámce
+  s 8 měřeními. Kontrolní součet i C++ dekodér ověřeny na všech
+  2602 úplných rámcích reálného odposlechu. ETA zůstává volitelný
+  přes SCAN_LIDAR_MODEL 0. Viz [srovnání LiDARů](docs/LIDAR_COMPARISON.md).
+- Napájení: návrh pro stávající BYD 4S2P, 14,4 V / 72 Wh (max. 16,8 V)
+  pro VMOT a buck 5 V / 3 A pro ostatní elektroniku. Před bateriovým
+  provozem a nabíjením ověřit BMS, konektor, zdroj, odběr a teplotu.
 - Firmware je návrh prototypu. Motor je z výroby tohoto firmware
   **zamčený**. Skutečné napětí UART, parametry motoru US-17HS4023, proud, převod,
   orientaci hlavy a přesnost je nutné ověřit na stole.
@@ -28,11 +31,12 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 ## Dokumentace a soubory
 
 - [Elektrické schéma, BOM, pinout](docs/HARDWARE.md)
+- [Bateriové napájení, ochrany a nabíjení](docs/POWER_4S.md)
 - [Mechanika, geometrie a kalibrace](docs/MECHANICS.md)
 - [Bezpečný první start a ověření](docs/COMMISSIONING.md)
 - [Výsledky testů a překladů](docs/VERIFICATION.md)
 - [Firmware](src/main.cpp), [konfigurace](include/config.h)
-- [Parser 47B rámců](include/scan_core.h)
+- [Parser S9 (36 B) a ETA (47 B)](include/scan_core.h)
 - [Webový klient a demo](web/index.html), [XYZ + PLY](web/geometry.js)
 - [Testy](tests/), [PlatformIO](platformio.ini)
 
@@ -51,14 +55,18 @@ pio run -t upload
 pio device monitor
 ```
 
-Při prvním flashování odpoj napájení motoru (VMOT). XIAO standardně
-napájej přes USB-C; LiDAR samostatným ověřeným 5V zdrojem.
+Při prvním flashování odpoj napájení motoru (VMOT). XIAO napájej
+přes USB-C; S9 samostatným ověřeným 5V zdrojem a se společnou GND.
+Před připojením TX k D7 ověř logickou úroveň. Přenosný režim ze
+4S packu až podle [POWER_4S](docs/POWER_4S.md). Nabíjení není funkcí
+firmware. Pro ETA vytvoř ignorované include/config_local.h
+s `#define SCAN_LIDAR_MODEL 0`; výchozí S9 je 1. Oba modely 115200.
 
 Připoj telefon k Wi-Fi **HanzScan-3D** (výchozí heslo pro izolovaný test
 `HanzScan-Bench`), otevři **http://192.168.4.1/**. Vlastní heslo nastav
 před používáním mimo bench v ignorovaném `include/config_local.h`.
 Skenování je zpočátku zakázané; v diagnostice se pouze sledují rámce,
-CRC a otáčky. Postup odemčení až po [ověření](docs/COMMISSIONING.md).
+kontrolní součet a otáčky. Postup odemčení až po [ověření](docs/COMMISSIONING.md).
 AP podporuje jedno připojené zařízení; nepřemosťovat do internetu.
 
 Pro offline demonstraci otevři soubor `web/index.html` v prohlížeči,
@@ -81,8 +89,8 @@ samostatná ověření; úspěšný hostitelský test je nenahrazuje.
    Bez stránky se samostatně neukládají naměřená data. Výchozí nejvýše 180°, krok 2° (91 řezů při 180°), pouze
    konfigurací lze po ověření změnit rozsah. Osa se pohybuje jen mezi řezy.
 3. Na každé poloze se ustálí 350 ms a odečte se jedna celá 360° otáčka
-   mezi dvěma po sobě jdoucími přechody úhlu přes nulu. CRC vadné rámce
-   a nulové vzdálenosti nejsou exportovány. Ztracený rámec může vytvořit díru.
+   mezi dvěma po sobě jdoucími přechody úhlu přes nulu. Rámce s chybným kontrolním součtem
+   a neplatné vzdálenosti (S9 0x8000, ETA nula) nejsou exportovány. Ztracený rámec může vytvořit díru.
 4. Řez se odešle prohlížeči; až po potvrzení identifikátoru scan/řez
    se provede další krok. Řez nepřekračuje 1024 nenulových bodů,
    přetečení je chyba, nikoli tiché oříznutí.
@@ -90,7 +98,7 @@ samostatná ověření; úspěšný hostitelský test je nenahrazuje.
    další řez nevznikne bez potvrzení, nejpozději po 8 s čekání se
    vypne driver. Nový scan vyžaduje ruční nulu. Základnu neotáčet
    při držení motorem; odpojit VMOT před manipulací.
-6. PLY obsahuje XYZ v metrech a intenzitu; při chybě lze exportovat
+6. PLY obsahuje XYZ v metrech a raw kvalitu/intenzitu z vybraného LiDARu; stupnice nejsou kalibrované ani vzájemně srovnatelné; při chybě lze exportovat
    částečný scan, případný název souboru ho odlišuje.
 
 HTTP je jen v izolované WPA2 síti, bez vzdáleného nasazení.

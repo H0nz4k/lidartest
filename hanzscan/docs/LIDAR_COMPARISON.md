@@ -65,8 +65,9 @@ V 91 polohách (180°/2°) cca 36,5 tis. vs 20,3 tis. teoretických měření
 při jedné celkové otáčce na polohu. Při podobné scéně cca 26,6 tis.
 vs 14,4 tis. nenulových bodů. Výsledek závisí na okolí.
 ETA má mírně vyšší datový tok měření za sekundu a fungující C++ dekodér.
-S9 je připraven pro offline dekódování; firmware XIAO a živý web
-zatím používají ETA. Nezávisle otestovat známé vzdálenosti na stejném
+S9 je nyní výchozí ve firmware XIAO (SCAN_LIDAR_MODEL 1), ETA je
+volitelný (0). C++ dekodér ověřen přehráním obou souborů; živý
+provoz na XIAO čeká na hardware. Nezávisle otestovat známé vzdálenosti na stejném
 místě, venku za různých světelných podmínek, spotřebu a provoz na boku.
 
 ## Reprodukce lokálně
@@ -74,7 +75,9 @@ místě, venku za různých světelných podmínek, spotřebu a provoz na boku.
 ```bash
 python3 hanzscan/tools/compare_lidars.py --eta captures/eta.bin --s9 captures/s9.bin
 python3 hanzscan/tests/test_compare_lidars.py
+g++ -std=c++17 -Ihanzscan/include hanzscan/tests/replay_captures.cpp -o /tmp/hanzscan-replay
+/tmp/hanzscan-replay captures/eta.bin captures/s9.bin
 ```
 
-Volitelně --csv-dir /tmp/hanzscan-compare pro export XYZ podkladů
+Volitelně --csv-dir /tmp/hanzscan-compare pro export podkladů
 (úhel, vzdálenost, kvalita, číslo rámce; ne hotová XYZ mapa).

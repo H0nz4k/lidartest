@@ -14,39 +14,88 @@ inline uint8_t crc8(const uint8_t* p, size_t n) {
     }
     return crc;
 }
+enum class LidarModel { Eta, S9 };
+inline const char* modelName(LidarModel model) {
+    return model == LidarModel::S9 ? "360 S9" : "ETA Raggio";
+}
+inline uint16_t s9Checksum(const uint8_t* p) {
+    // 17 little-endian words, uint32 rolling sum, folded to 15 bits.
+    // Matched all 2602 complete frames from the real 2026-12-22 capture.
+    uint32_t acc = 0;
+    for (size_t i=0; i<34; i+=2) acc = (acc << 1) + u16(p+i);
+    return uint16_t(((acc & 0x7fff) + (acc >> 15)) & 0x7fff);
+}
 struct Frame {
-    uint16_t speed;
+    uint16_t speed; // original wire field
+    float rpm;      // ETA degrees/s ÷ 6, S9 raw / 64 (matches observed rotation)
+    uint8_t count;  // ETA 12, S9 8; never iterate unused slots
     Point points[12];
 };
 class Decoder {
+    LidarModel model;
     uint8_t buf[47]{};
     size_t n = 0;
-    void resync() {
-        size_t i = 1;
-        while (i + 1 < n && !(buf[i] == 0x54 && buf[i+1] == 0x2c)) ++i;
-        if (i + 1 == n) i = buf[n-1] == 0x54 ? n-1 : n;
-        std::memmove(buf, buf+i, n-i);
-        n -= i;
+    size_t headerLen() const { return model==LidarModel::S9 ? 4 : 2; }
+    size_t frameLen() const { return model==LidarModel::S9 ? 36 : 47; }
+    uint8_t headerByte(size_t i) const {
+        constexpr uint8_t eta[] = {0x54,0x2c};
+        constexpr uint8_t s9[] = {0x55,0xaa,0x03,0x08};
+        return model==LidarModel::S9 ? s9[i] : eta[i];
     }
-public:
-    uint32_t good = 0, bad = 0;
-    bool feed(uint8_t b, Frame& out) {
-        if (!n && b != 0x54) return false;
-        if (n == 1 && b != 0x2c) { n = b == 0x54 ? 1 : 0; return false; }
-        buf[n++] = b;
-        if (n < sizeof(buf)) return false;
-        const uint16_t start = u16(buf+4), end = u16(buf+42);
-        if (crc8(buf,46) != buf[46] || start >= 36000 || end >= 36000) {
-            ++bad; resync(); return false;
+    void resync() {
+        // Find earliest suffix matching a full or partial header.
+        for (size_t i=1; i<n; ++i) {
+            const size_t available = n-i;
+            const size_t check = available<headerLen() ? available : headerLen();
+            bool match=true;
+            for (size_t j=0; j<check; ++j)
+                if (buf[i+j]!=headerByte(j)) {match=false;break;}
+            if (match) {std::memmove(buf,buf+i,available);n=available;return;}
         }
-        n = 0; ++good;
-        out.speed = u16(buf+2);
-        unsigned span = (unsigned(end)+36000-start)%36000;
-        for (unsigned i=0; i<12; ++i) {
-            unsigned a = (start + (span*i+5)/11)%36000;
-            out.points[i] = {uint16_t(a), u16(buf+6+i*3), buf[8+i*3]};
+        n=0;
+    }
+    bool decodeEta(Frame& out) const {
+        const uint16_t start=u16(buf+4),end=u16(buf+42);
+        if (crc8(buf,46)!=buf[46] || start>=36000 || end>=36000) return false;
+        out.speed=u16(buf+2);out.rpm=out.speed/6.0f;out.count=12;
+        const unsigned span=(unsigned(end)+36000-start)%36000;
+        for (unsigned i=0;i<out.count;++i) {
+            const unsigned angle=(start+(span*i+5)/11)%36000;
+            out.points[i]={uint16_t(angle),u16(buf+6+i*3),buf[8+i*3]};
         }
         return true;
+    }
+    bool decodeS9(Frame& out) const {
+        if (s9Checksum(buf)!=u16(buf+34)) return false;
+        // S9 angles are Q6 degrees with offset 0x2000 and high-bit flag.
+        const int start=int(u16(buf+6)&0x7fff)-0x2000;
+        const int end=int(u16(buf+32)&0x7fff)-0x2000;
+        constexpr unsigned TURN=360*64;
+        if (start<0 || end<0 || unsigned(start)>=TURN || unsigned(end)>=TURN) return false;
+        out.speed=u16(buf+4);out.rpm=out.speed/64.0f;out.count=8;
+        const unsigned span=(unsigned(end)+TURN-unsigned(start))%TURN;
+        for (unsigned i=0;i<out.count;++i) {
+            // Interpolate in native ticks, then round to the common 0.01° unit.
+            const uint32_t ticks7=uint32_t(start)*7+span*i;
+            const unsigned angle=((ticks7*100+224)/448)%36000;
+            uint16_t mm=u16(buf+8+i*3);
+            // 0x8000 means no return; reject other flagged high-bit readings too.
+            if (mm&0x8000) mm=0;
+            out.points[i]={uint16_t(angle),mm,buf[10+i*3]};
+        }
+        return true;
+    }
+public:
+    uint32_t good=0,bad=0;
+    explicit Decoder(LidarModel selected=LidarModel::Eta):model(selected) {}
+    bool feed(uint8_t b,Frame& out) {
+        if (!n && b!=headerByte(0)) return false;
+        buf[n++]=b;
+        if (n<=headerLen() && b!=headerByte(n-1)) {resync();return false;}
+        if (n<frameLen()) return false;
+        const bool ok=model==LidarModel::S9 ? decodeS9(out) : decodeEta(out);
+        if (!ok) {++bad;resync();return false;}
+        n=0;++good;return true;
     }
 };
 class Revolution {

@@ -6,7 +6,7 @@ LiDARu nesměňovat s druhou osou. Skener stojí na pevném stativu.
 
 ```mermaid
 flowchart TB
-  L["ETA LiDAR namontovaný na bok: paprsky ve svislé rovině"] --> B["Pohyblivý L-držák + volitelný MPU"]
+  L["360 S9 LiDAR namontovaný na bok: paprsky ve svislé rovině"] --> B["Pohyblivý L-držák + volitelný MPU"]
   B --> C["Svislá osa + ložisko: co nejblíže optickému středu"]
   C --> D["Přímá spojka → US-17HS4023 na pevné základně"]
   D --> E["Pevná podstava / stativ"]
@@ -70,7 +70,10 @@ Není to 3D mesh ani fotografie. PLY je bodové mračno.
   Za slunce se kvalita může změnit. Skutečný dosah ETA ani S9 zatím
   neznáme. Neuváděj deklarovaný dosah jiného modelu jako výsledek.
 
-Pro 180°/2° vzniká 91 řezů. ETA dosud naměřil cca 618 rpm,
-cca 2 300 bodů/s včetně nul. Orientačně jde o řád desítek tisíc
-bodů/sken, ne o miliony; opakované otáčky a menší krok lze řešit
-po reálné kalibraci. Výkon závisí na objektech a odrazu.
+Pro 180°/2° vzniká 91 řezů. S9 v aktuálním 10s odposlechu
+312 rpm, cca 2082 měření/s a 401 měření/otáčku (včetně neplatných),
+ETA 610 rpm a 223 měření/otáčku. S9 tedy 91 × ~401 = 36,5 tis.
+teoretických měření na scan při jedné otáčce na polohu; v pozorované
+scéně přibližně 26,6 tis. vrácených vzdáleností. Počet bodů a dosah
+venku i fyzická přesnost čekají na ověření; opakování otáček a menší
+krok lze řešit po kalibraci.

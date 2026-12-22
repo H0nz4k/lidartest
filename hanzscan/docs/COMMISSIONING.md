@@ -1,8 +1,17 @@
 # Kontrolní seznam prvního spuštění
 
-- [ ] Změřit napájení a skutečný TX LiDARu a ověřit 3,3V kompatibilitu.
+- [ ] Změřit napájení 5 V S9 a skutečný modrý TX LiDARu a ověřit
+  3,3V kompatibilitu. Použít bezpečné stolní napájení; ověřit odběr
+  při rozběhu, data a stabilitu při poloze na boku.
+- [ ] Před bateriovým provozem ověřit stav BYD 4S, funkční ochranu,
+  mapování konektoru i polaritu, DC pojistku/vypínače, buck 5V/3A
+  a špičkové napětí VMOT. Zatím nenabíjet mimo původní ověřený
+  systém; postup [POWER_4S.md](POWER_4S.md).
+- [ ] Se samostatnou regulovanou 5V větví (bez motorové větve) ověřit
+  5 V pod rozběhovou zátěží S9, výstup pohotovosti a práci Wi-Fi.
+  Teprve po ověření ochran připojit společnou bateriovou větev.
 - [ ] S odpojeným VMOT nahrát výchozí firmware. Připojit se k AP
-  a ověřit počítadlo CRC validních rámců a otáčky. Na motoru nesmí
+  a ověřit počítadlo rámců s platným kontrolním součtem a otáčky, model 360 S9. Na motoru nesmí
   vzniknout pohyb, `motion=false`.
 - [ ] Zapojit NC koncové spínače; v UI obě uzavřená kontaktová vedení
   musí hlásit bezpečný stav. Každý ručně otevřít a odpojit jeho vodič:
@@ -21,6 +30,7 @@
 ```cpp
 // include/config_local.h: příklad, hodnoty upravit podle skutečné mechaniky
 #pragma once
+#define SCAN_LIDAR_MODEL 1 // 360 S9, pro ETA použij 0
 #define SCAN_MOTION_ENABLED 1
 #define SCAN_AP_PASSWORD "ZMEN-na-vlastni-heslo"
 #define SCAN_STEPS_PER_REV 3200L

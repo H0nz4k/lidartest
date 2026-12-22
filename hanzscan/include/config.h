@@ -3,6 +3,9 @@
 #if __has_include("config_local.h")
 #include "config_local.h"
 #endif
+#ifndef SCAN_LIDAR_MODEL
+#define SCAN_LIDAR_MODEL 1  // 1 = 360 S9 (default), 0 = ETA Raggio
+#endif
 #ifndef SCAN_MOTION_ENABLED
 #define SCAN_MOTION_ENABLED 0
 #endif
@@ -61,6 +64,7 @@ constexpr unsigned SETTLE_MS = 350;
 constexpr unsigned CAPTURE_TIMEOUT_MS = 3000;
 constexpr unsigned CLIENT_TIMEOUT_MS = 8000;
 constexpr unsigned LIDAR_BAUD = 115200;
+static_assert(SCAN_LIDAR_MODEL == 0 || SCAN_LIDAR_MODEL == 1, "Select ETA (0) or S9 (1)");
 static_assert(SCAN_STEPS_PER_REV >= 200 && SCAN_STEPS_PER_REV <= 100000, "Calibrate steps per output turn");
 static_assert(SCAN_ARC_DEG > 0 && SCAN_ARC_DEG <= 180, "Travel must be within 180 degrees");
 static_assert(SCAN_INCREMENT_DEG > 0 && SCAN_INCREMENT_DEG <= SCAN_ARC_DEG && SCAN_INCREMENT_DEG <= 10, "Invalid increment");

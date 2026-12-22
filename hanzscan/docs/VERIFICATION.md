@@ -40,3 +40,25 @@ tohoto dokumentu. Nespojuj výsledky offline testů s ověřením zařízení.
 Testovací config_local.h byl po buildu odstraněn; v Gitu je výchozí
 zamčený firmware. Fyzický STOP je softwarový, nezávislý na webovém
 klientovi, ale nikoli na funkčnosti MCU; vypínač VMOT zůstává nutný.
+
+## Revize S9 + přenosné napájení BYD 4S – 2026-12-22
+
+| Kontrola | Výsledek |
+|---|---|
+| C++ S9 fixture, 8 bodů, checksum, neplatná vzdálenost, průchod úhlu přes nulu, resync, volba modelu | PASS |
+| C++ přehrání skutečného S9 93 696 B z RPi | PASS: 2 602 rámců / 0 chybných, 20 816 měření, 15 165 nenulových, max. 298 návratů v zachycené otáčce |
+| C++ přehrání skutečného ETA 88 576 B z RPi | PASS: 1 884 rámců / 0 chybných, 22 608 měření, 16 170 nenulových |
+| Python dekodér obou modelů a test korupce | PASS |
+| Dřívější mechanika, ovládací panel, web, geometrie, PLY | PASS host testy, Node VM, kontrola syntaxe |
+| XIAO PlatformIO – výchozí S9, zamčený pohyb | PASS; RAM 51 752 B (15,8 %), flash 767 565 B (23,0 %) |
+| XIAO PlatformIO – S9, odemčený 10° pohyb + MPU | PASS bez flashování |
+| XIAO PlatformIO – alternativní ETA, zamčený | PASS bez flashování |
+| Konektor baterie, ochrana 4S, buck, odběr a nabíjení | ČEKÁ NA HW; návrh POWER_4S.md není ověřená nabíječka/BMS |
+| S9 na XIAO, provoz na boku, kalibrace a venkovní dosah | ČEKÁ NA HW |
+
+Replay v C++ znovu aktivuje sběr celé otáčky po každém dokončení
+(nutný nový průchod nulou jako ve firmware), nepotlačuje neplatný
+bod před informací o úhlu. Maximální počet nenulových bodů je v limitu
+1024. Celé odposlechy zůstávají u uživatele a nejsou v Gitu.
+Reprodukce v LIDAR_COMPARISON.md. Lokální testovací config odstraněn;
+finální přeložená konfigurace má opět výchozí S9 a pohyb zakázaný.

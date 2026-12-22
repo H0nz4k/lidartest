@@ -1,7 +1,7 @@
 # Elektronika HanzScan 3D v1
 
 Určeno pro standardní **Seeed Studio XIAO ESP32-S3** (3,3V logika),
-ETA Raggio `LD00_L7_PWR_TRANS_180828`, motor **US-17HS4023** a A4988 typu Pololu carrier.
+LiDAR **360 S9** (výchozí; ETA Raggio LD00_L7 jako alternativa), motor **US-17HS4023** a A4988 typu Pololu carrier.
 Není to ověřený výrobní návrh PCB. Nezaměňovat údaje vysavače 360 S9:
 14,4 V na jeho štítku je napájení celého vysavače, nikoli LiDARu.
 
@@ -9,17 +9,20 @@ Není to ověřený výrobní návrh PCB. Nezaměňovat údaje vysavače 360 S9:
 
 ```mermaid
 flowchart LR
-  USB["USB-C 5 V (XIAO)"] --> X["XIAO ESP32-S3"]
-  L5["Ověřený 5 V zdroj"] --> L["ETA LD00_L7"]
-  MPS["Motorový zdroj, návrh 12 V DC"] --> F["Pojistka + fyzický vypínač VMOT"]
+  B["BYD 4S, 14,4 V / 72 Wh, max. 16,8 V"] --> PROT["Ověřená ochrana baterie + pojistka u P+"]
+  PROT --> SW["Hlavní vypínač DC"]
+  SW --> F["Fyzický vypínač VMOT"]
+  SW --> BUCK["DC/DC buck 5 V / 3 A"]
+  BUCK -->|USB-C napájení| X["XIAO ESP32-S3"]
+  BUCK --> L["360 S9, 5 V"]
   F --> A["A4988 + 100 µF u VMOT"]
   X -->|3V3 VDD, STEP, DIR, EN| A
   A -->|1A/1B + 2A/2B| M["US-17HS4023, 2 cívky"]
   L -->|"TX → ověřená 3,3V úroveň → D7"| X
   X <-->|"I²C D4/D5 (volitelné)"| I["MPU6050"]
   BTN["START/STOP (NO)"] -->|"D10"| X
-  R5["Regulovaných 5 V (LED)"] --> RGB["WS2812B, 1 pixel"]
-  R5 --> H["74AHCT125"]
+  BUCK --> RGB["WS2812B, 1 pixel"]
+  BUCK --> H["74AHCT125"]
   X -->|"D6"| H -->|"330–470 Ω"| RGB
   S["Dva NC koncové spínače"] -->|"D8/D9"| X
   G["Společná GND všech nízkonapěťových větví"] --- X
@@ -32,13 +35,14 @@ flowchart LR
   X <-->|"lokální Wi-Fi"| P["Mobil / notebook"]
 ```
 
-USB-C napájí XIAO, ověřená 5V regulovaná větev LiDAR a/nebo RGB
-(při dostatečném proudu a filtraci), VMOT pouze driver. Nespojovat
-výstupy nezávislých zdrojů 5 V ani je nepřivádět zpět do USB-C;
-společná je GND. Pro celé zařízení lze použít společný hlavní vypínač
-před příslušnými zdroji, samostatný vypínač VMOT musí být po ruce. Pro přenosnou verzi
-lze později navrhnout společnou baterii, jištění, regulátor a nabíjení
-podle skutečného odběru. V1 neřeší vlastní Li-ion nabíjecí obvod.
+Výchozí přenosné napájení je jeden BYD 4S akumulátor a 5V DC/DC
+měnič. Před použitím ověř ochrannou elektroniku a konektor podle
+[detailního schématu napájení a nabíjení](POWER_4S.md).
+Na stole lze použít místo baterie jištěné laboratorní zdroje:
+XIAO přes USB-C, S9/RGB přes regulovaných 5 V, VMOT samostatně.
+Nespojovat kladné výstupy nezávislých zdrojů; GND společná.
+Při programování odpojit motorové napájení a zajistit, aby signály
+nebyly přivedeny na nenapájené periferie.
 
 ## Pinout XIAO
 
@@ -50,7 +54,7 @@ podle skutečného odběru. V1 neřeší vlastní Li-ion nabíjecí obvod.
 | D4 | GPIO5 | MPU6050 SDA | volitelné, pull-up pouze 3,3 V |
 | D5 | GPIO6 | MPU6050 SCL | volitelné, pull-up pouze 3,3 V |
 | D6 | GPIO43 | RGB WS2812B DIN přes 74AHCT125 | 5V převod úrovně, sériový odpor |
-| D7 | GPIO44 | ověřený TX LiDARu | RX, 115200 8N1 |
+| D7 | GPIO44 | modrý TX S9 (ověřená úroveň) | RX, 115200 8N1 |
 | D8 | GPIO7 | limit MIN (NC) | COM→GND, NC→D8; 10 kΩ na 3V3 |
 | D9 | GPIO8 | limit MAX (NC) | COM→GND, NC→D9; 10 kΩ na 3V3 |
 | 3V3 | — | A4988 VDD | pouze logika driveru |
@@ -61,7 +65,26 @@ podle skutečného odběru. V1 neřeší vlastní Li-ion nabíjecí obvod.
 Použití Sense s kamerou/SD je mimo tento pinout. Pinout ověřen v
 [oficiální wiki Seeed](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/).
 
-### ETA Raggio UART
+### 360 S9 UART (výchozí)
+Modul Wirelss2018/12/13_V2.0, optická deska X1-Mainboard V1.0.1.
+Skutečný 10s záznam přes CP2102/RPi: 2602 rámců 36 B, 0 chyb checksumu,
+20816 měření. S9 se po připojení 5 V automaticky roztočilo.
+Potisk +5V a modrý TX identifikoval uživatel na tomto konkrétním modulu.
+
+| Vodič S9 | Připojení |
+|---|---|
+| Červený +5V | regulovaných 5 V z bucku (ověřit kontinuitu k potisku +5V) |
+| Černý GND | společná GND (ověřit kontinuitu) |
+| Modrý TX | D7 / GPIO44 přes vhodný převod úrovně, pokud není 3,3V CMOS |
+| Ostatní plošky / motor konektor | ponechat jako v originálním modulu; nepřivádět napětí ani řídicí povely |
+
+115200 baud, 8N1, pouze RX na XIAO. Nepoužívat barvy jako univerzální
+pinout jiné revize. Změřit skutečnou maximální logickou úroveň TX
+(osciloskop) a odběr při rozběhu, před připojením XIAO. Nepřipojit
+5V logiku přímo na GPIO a nenapájet S9 z napájecího pinu CP2102.
+Barevná kvalita S9 je raw, ne kalibrovaná intenzita ETA.
+
+### ETA Raggio UART (alternativa, SCAN_LIDAR_MODEL 0)
 
 Na původní desce vysavače byl konektor RADAR označen RX, TX, GND, +.
 **RX na té desce není automaticky RX modulu**; mohl přijímat TX LiDARu.
@@ -89,14 +112,14 @@ nominálně 0,1125°/impulz (ne zaručená přesnost).
 |---|---|
 | 1A, 1B | Dva vodiče první cívky US-17HS4023 |
 | 2A, 2B | Dva vodiče druhé cívky US-17HS4023 |
-| VMOT, GND | Jištěný motorový zdroj, návrh 12 V DC |
+| VMOT, GND | Chráněná 4S baterie (max. 16,8 V) přes hlavní a VMOT vypínač; bench alternativně 12 V |
 | VDD, GND | XIAO 3V3, společná zem |
 | STEP, DIR, !EN | D0, D1, D3 (10k pull-up na EN) |
 | MS1, MS2, MS3 | 3V3 (1/16 kroku) |
 | !RESET, !SLEEP | 3V3 dle modulu |
 
 Páry cívek určuj ohmmetrem, ne barvou. Motor se nepřipojuje přímo
-na 12 V. Pro Pololu A4988 platí Vref = 8 × Imax × Rsense. Je-li
+na baterii ani 12 V; pouze na proudově řízený driver. Pro Pololu A4988 platí Vref = 8 × Imax × Rsense. Je-li
 výslovně ověřen motor 0,7 A/fázi a odpor R100 = 0,1 Ω,
 horní příklad je 0,56 V; s R050 = 0,05 Ω je 0,28 V.
 Začni na nižším proudu a dolaď podle zátěže, teploty a jmenovitého
@@ -108,10 +131,11 @@ limitu. Vref není univerzální hodnota: klony a jiné revize se liší.
   aby výstupy driveru zůstaly vypnuté i při bootu/resetu XIAO.
 - MS1/MS2/MS3→3V3 pro 1/16 mikrokroku, jen pokud odpovídá konkrétní
   desce a `SCAN_STEPS_PER_REV`. Při jiném nastavení hodnotu změnit.
-- VMOT a jeho GND→samostatný zdroj v povoleném rozsahu carrieru
-  (Pololu A4988 8–35 V), například 12 V jen po ověření motoru a driveru.
-  U VMOT nejméně 100 µF elektrolyt (správná polarita, napěťová rezerva
-  proti zdroji a špičkám), krátké vodiče. Pojistka dle vodičů/zdroje.
+- VMOT a jeho GND→chráněná 4S větev (max. 16,8 V, Pololu A4988
+  8–35 V) nebo laboratorních 12 V při oživování. Předem ověř konkrétní
+  carrier, proud a motor. Přímo u VMOT nejméně 100 µF / 35 V elektrolyt
+  (správná polarita, krátké vodiče); dimenzovat a ověřit LC špičky.
+  Pojistku a vypínač dimenzovat podle vodičů i skutečné zátěže.
 - Cívka A→1A/1B, cívka B→2A/2B. Páry zjistit ohmmetrem **bez napětí**.
 - Před připojením motoru nastav proudový limit podle konkrétní
   desky, hodnoty Rsense a jmenovitého proudu motoru. Neodhadovat z velikosti
@@ -185,8 +209,12 @@ geometrie teď používá motorové kroky, ne záznam gyra.
 
 | Součástka | Stav |
 |---|---|
-| XIAO ESP32-S3 | uživatel má |
-| ETA Raggio LD00_L7 | ověřený UART, uživatel má |
+| XIAO ESP32-S3 | čeká na dostupnost |
+| 360 S9 LDS | uživatel má, UART 36 B ověřen přes RPi |
+| ETA Raggio LD00_L7 | záložní volba |
+| BYD 4S2P 14,4 V / 72 Wh | uživatel má, ochrana, konektor a stav ověřit |
+| DC/DC step-down 5 V / 3 A, vstup alespoň do 25 V | vybrat a ověřit pod zátěží |
+| Vhodná Li-ion 4S nabíječka 16,8 V | ověřit BMS/NTC a nabíjecí proud; viz POWER_4S.md |
 | US-17HS4023 | uživatel má; proud a rozměry ověřit |
 | A4988 | použit dříve; zkontrolovat motorovou dimenzi |
 | MPU6050 | volitelné; dříve použit |
