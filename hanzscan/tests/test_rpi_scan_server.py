@@ -253,6 +253,8 @@ class Tests(unittest.TestCase):
                 self.assertEqual(c.status()["passes_requested"],passes)
                 self.assertEqual(motor.history.current.value,0)
                 self.assertEqual(c.scan.meta["direction"],"right")
+                self.assertTrue(c.scan.meta["right_dir_high"])
+                self.assertTrue(c.status()["right_dir_high"])
                 self.assertEqual(c.scan.meta["theta_zero"],103)
                 self.assertEqual(tuple(c.scan.meta["motor_profile"]),(80,100,50))
                 self.assertEqual(args.theta_zero,0)
@@ -299,10 +301,11 @@ class Tests(unittest.TestCase):
         motor.history=StepHistory(mp.get_context("spawn"))
         with patch("rpi_scan_server.time.sleep",new=wait),patch("rpi_scan_server.time.monotonic_ns",new=clock):
             motor.move(-800,lambda:None)
-            self.assertFalse(motor.dir.value)
+            self.assertTrue(motor.dir.value)
+            self.assertEqual(motor.history.current.value,-800)
             self.assertAlmostEqual(edges[0]/1e9,.1,places=5)
             motor.move(800,lambda:None)
-            self.assertTrue(motor.dir.value)
+            self.assertFalse(motor.dir.value)
             self.assertAlmostEqual((edges[800]-edges[799])/1e9,.011,places=5)
             self.assertEqual(motor.pulses,len(edges))
             self.assertEqual(len(edges),1600)
@@ -316,9 +319,15 @@ class Tests(unittest.TestCase):
             edges.clear()
             motor.args=SimpleNamespace(reverse=True,motor_min_speed=300,motor_max_speed=3200,motor_ramp=800)
             motor.move(800,lambda:None)
-            self.assertFalse(motor.dir.value)
+            self.assertTrue(motor.dir.value)
             for i in [0,400,798]:
                 self.assertAlmostEqual((edges[i+1]-edges[i])/1e9,1/pulse_rate(i,800,800,300,3200),places=5)
+
+    def test_physical_dir_mapping(self):
+        for reverse in (False,True):
+            cfg=SimpleNamespace(reverse=reverse)
+            self.assertEqual(dir_high(-1,cfg),not reverse)
+            self.assertEqual(dir_high(1,cfg),reverse)
 
     def test_jog_and_direct_scan(self):
         with tempfile.TemporaryDirectory() as d:

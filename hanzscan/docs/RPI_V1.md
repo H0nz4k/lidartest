@@ -123,9 +123,10 @@ python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 -
   potvrzení, že je motor odpojen od mechaniky nebo je skutečně ověřená
   volná dráha 90° v daném směru včetně kabelů a dorazů. Opakované
   relativní pohyby nesčítat bez kontroly mechaniky. Vpravo znamená
-  DIR LOW a záporný úhel, vlevo DIR HIGH a kladný úhel při pohledu shora.
-  Dřívější tlačítka měla směry prohozené. Pro opačnou kabeláž použij
-  `--reverse`, který obrátí pouze úroveň DIR.
+  DIR HIGH a záporný úhel, vlevo DIR LOW a kladný úhel při pohledu shora.
+  Platí pro testy i oba režimy skenu. Pro opačnou kabeláž použij
+  `--reverse`, který obrátí pouze úroveň DIR. Nastavenou polaritu ukazuje
+  web v části Rychlost a rampa a ukládá ji do metadat jako `right_dir_high`.
 - Při přímém převodu 1:1 a DIP 1/16 odpovídá 3200 impulsů jedné otáčce.
   Výchozí profil je 100 až 100 STEP/s a rampa 200 impulsů. Při shodných
   rychlostech se rampa neprojeví. 90° znamená 800 impulsů (nominálně 8 s).

@@ -384,6 +384,11 @@ def timed_rows(received,frame,history,spr,sign,zero,pivot):
     return rows,missed
 
 
+def dir_high(delta,args):
+    # Viewed from above, right is negative yaw. Invert only the GPIO polarity.
+    return (delta < 0) != bool(getattr(args,"reverse",False))
+
+
 class Motor:
     def __init__(self, args):
         from gpiozero import OutputDevice, DigitalInputDevice
@@ -402,7 +407,7 @@ class Motor:
         if delta == 0:
             return
         guard()
-        self.dir.value = (delta > 0) != self.args.reverse
+        self.dir.value = dir_high(delta,self.args)
         # Let the rotor settle once on enable. DIR changes during a sweep
         # have a separate, short setup interval, not another 100 ms hold.
         time.sleep(.1 if self.pulses == 0 else .001)
@@ -806,6 +811,7 @@ class Controller:
                         bench=bool(self.motor and getattr(self.args,'bench_test',False)),
                         operation=self.operation,pulses=getattr(self.motor,'pulses',0),requested_pulses=self.requested_pulses,
                         gpio=getattr(self.motor,"pin_state",None),motor_profile=motor_profile(self.settings),
+                        right_dir_high=dir_high(-1,self.args),
                         motor_defaults=motor_profile(self.args),theta_default=getattr(self.args,"theta_zero",0),
                         step_timing=self.motor.history.timing() if hasattr(self.motor,"history") else None,
                         zeroed=bool(session and session == self.zero_owner and self.state == "ready"),
@@ -1015,7 +1021,7 @@ class Controller:
                 pass_speeds=args.pass_speeds,planned_motion_s=sum(args.pass_seconds),
                 requested_arc=abs(positions[0])*360/args.steps_per_rev,
                 direction="right" if positions[0]<0 else "left",
-                reverse_dir=bool(getattr(args,"reverse",False)),
+                reverse_dir=bool(getattr(args,"reverse",False)),right_dir_high=dir_high(-1,args),
                 captured_frames=0,unmatched_points=0,
                 timing="estimated UART frame/point time matched to commanded STEP history",
                 motor_profile=motor_profile(args)))
@@ -1258,7 +1264,7 @@ def main():
     p.add_argument("--max-angle",type=float,default=10)
     p.add_argument("--limits",action="store_true")
     p.add_argument("--verified-travel",action="store_true",help="Manual confirmation: mechanical travel, cable clearance and physical VMOT cutoff verified, no homing")
-    p.add_argument("--reverse",action="store_true")
+    p.add_argument("--reverse",action="store_true",help="Invert GPIO24 DIR (default: right HIGH, left LOW)")
     p.add_argument("--steps-per-rev",type=int,default=3200)
     p.add_argument("--motor-min-speed",type=float,default=100,help="STEP pulses/s (bench-verified default: 100)")
     p.add_argument("--motor-max-speed",type=float,default=100,help="STEP pulses/s (bench-verified default: 100)")

@@ -34,6 +34,7 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
   <p id="motion" class="muted">Připojuji ovladač…</p><p id="gpio" class="muted">GPIO —</p><p id="profile" class="muted"></p>
   <p id="timing" class="muted"></p>
   <details class="tuning"><summary>Rychlost a rampa</summary>
+    <p id="dir-map" class="muted"></p>
     <div class="speeds">
       <label>Min. STEP/s<input type="number" id="minpps" min="1" max="3200" step="any"></label>
       <label>Max. STEP/s<input type="number" id="maxpps" min="1" max="3200" step="any"></label>
@@ -113,6 +114,7 @@ function show(s){
  if(!initialized && s.motor_defaults){
   tuneIds.forEach((id,i)=>$(id).value=s.motor_defaults[i]);$("theta").value=s.theta_default??0;initialized=true;
  }
+ $("dir-map").textContent=typeof s.right_dir_high==="boolean"?"GPIO24 · "+(s.right_dir_high?"vpravo HIGH, vlevo LOW":"vpravo LOW, vlevo HIGH"):"";
  const profile=s.motor_profile;
  if(profile)$("profile").textContent=(active()?"Běží":s.requested_pulses?"Poslední pohyb":"Výchozí profil")+" · "+(profile[0]===profile[1]?profile[0]+" STEP/s bez rampy":profile[0]+"–"+profile[1]+" STEP/s · rampa "+profile[2]);
  const plan=s.sweep;
