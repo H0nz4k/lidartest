@@ -113,10 +113,34 @@ ukonči diagnostiku Ctrl+C a spusť:
 python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --key-file ~/.config/hanzscan/control-key --imu --rgb --allow-motion --max-angle 10
 ```
 
-Nejdříve ověř klidovou vodováhu, nastav mechanickou nulu při odpojeném
-VMOT, zkontroluj volnou dráhu a znovu zapni VMOT. Na telefonu potvrď nulu.
-Test osy jede tam a zpět o zadaný úhel. Sken zastaví na konci bez návratu.
-Každý nový test/sken vyžaduje novou mechanickou nulu. První rozsah je 10°.
+## Jednoduché testování motoru
+
+Pro první test s USB CP2102 spusť místo běžného režimu:
+
+```bash
+python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 --key-file ~/.config/hanzscan/control-key --imu --rgb --allow-motion --bench-test --max-angle 10
+```
+
+- Tlačítka ← 90°, 90° → a 90° ↔ jsou samostatné relativní testy,
+  bez LiDARu, MPU, GPS a předchozího potvrzování nuly. Každý pohyb vyžaduje
+  potvrzení, že je motor odpojen od mechaniky nebo je skutečně ověřená
+  volná dráha 90° v daném směru včetně kabelů a dorazů. Opakované
+  relativní pohyby nesčítat bez kontroly mechaniky. Směr šipek ověř na
+  konkrétním uchycení; `--reverse` jej obrátí.
+- Shodné nastavení s ověřeným bench skriptem: 3200 kroků/otáčku při
+  přímém převodu 1:1, 1/16 DIP, 300→3200 impulsů/s, ramp 800,
+  100 ms po nastavení směru a 500 ms pauza po každém úseku.
+  90° znamená 800 impulsů, tam/zpět 1600. Počítadlo měří odeslané
+  STEP impulsy, ne skutečné natočení.
+- STOP okamžitě deaktivuje ENABLE; po úspěchu, chybě nebo odpojení
+  se znovu vypne. Při ukončení procesu se bezpečné stavy nastaví
+  i přes `pinctrl`. Rezistor 10 kΩ na EN a odpojovač VMOT jsou nutné.
+- Pro sken nastav mechanickou nulu při odpojeném VMOT, zkontroluj
+  dráhu a znovu zapni VMOT. Zadej rozsah a klikni START SCAN; v jediném
+  potvrzovacím dialogu potvrď nulu a volnou dráhu. Vodováha je volitelná.
+  Sken končí bez automatického návratu. Nový sken vyžaduje novou nulu.
+
+První rozsah skenu je 10°; `--bench-test` ho nezvětšuje.
 Po ověření skutečného převodu, směru, kabelů a NC spínačů lze zvyšovat
 rozsah s `--limits --max-angle 180`; nikdy před ověřením obou konců.
 Výchozích 3200 kroků/otáčku je nominální hodnota, ne měřená poloha.

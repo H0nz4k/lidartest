@@ -223,19 +223,23 @@ class Motor:
         self.dir = OutputDevice(24,initial_value=False)
         self.limits = [DigitalInputDevice(i,pull_up=True) for i in (5,6)] if args.limits else []
         self.args = args
+        self.pulses = 0
 
     def safe(self):
         # NC switches closed to ground; active-low input reads True when closed.
         return all(s.value for s in self.limits)
 
     def move(self, delta, guard):
+        if delta == 0:
+            return
         self.dir.value = (delta > 0) != self.args.reverse
-        time.sleep(.01)
+        time.sleep(.1)  # proven bench script
         count = abs(delta)
         for i in range(count):
             guard()
-            delay = 1/(2*pulse_rate(i,count,800,300,1600))
+            delay = 1/(2*pulse_rate(i,count,800,300,3200))
             self.step.on()
+            self.pulses += 1
             time.sleep(delay)
             self.step.off()
             time.sleep(delay)
@@ -319,6 +323,9 @@ class Controller:
         self.zero_until = self.last_phone = self.owner_time = 0
         self.state,self.error,self.angle = "idle",None,None
         self.cloud,self.scan = [],None
+        self.operation = None
+        self.requested_pulses = 0
+        self.last_command = {}
 
     def heartbeat(self,session):
         with self.lock:
@@ -334,6 +341,8 @@ class Controller:
                 self.state,self.zero_owner,self.angle = "idle",None,None
             return dict(**self.sensors.status(),state=self.state,error=self.error,angle=self.angle,
                         motion=self.motor is not None,max_angle=self.args.max_angle,
+                        bench=bool(self.motor and getattr(self.args,'bench_test',False)),
+                        operation=self.operation,pulses=getattr(self.motor,'pulses',0),requested_pulses=self.requested_pulses,
                         zeroed=bool(session and session == self.zero_owner and self.state == "ready"),
                         points=scan.meta["points"] if scan else 0,slices=scan.meta["slices"] if scan else 0,
                         scan=scan.meta["id"] if scan else None,export=bool(scan and (scan.path/"scan.ply").exists()),
@@ -347,17 +356,37 @@ class Controller:
             self.state,self.error,self.angle = "ready",None,0
 
     def start(self,session,kind,data):
-        arc = float(data["arc"])
-        if not math.isfinite(arc) or not 0 < arc <= self.args.max_angle:
-            raise ValueError("Úhel mimo bezpečný rozsah")
-        inc = int(data.get("increment",2))
-        if inc not in (1,2,5,10):
-            raise ValueError("Krok musí být 1/2/5/10°")
-        gps = gps_value(data.get("gps"))
-        positions = targets(arc,inc,self.args.steps_per_rev)
+        if kind == "jog":
+            if not getattr(self.args,"bench_test",False):
+                raise ValueError("90° test vyžaduje --bench-test")
+            if data.get("confirmed") is not True:
+                raise ValueError("Potvrď volnou dráhu motoru pro 90° test")
+            count = round(self.args.steps_per_rev/4)
+            mode = data.get("direction")
+            if mode not in ("left","right","roundtrip"):
+                raise ValueError("Neznámý směr testu")
+            positions = {"left":[-count],"right":[count],"roundtrip":[count,0]}[mode]
+            gps = None
+        else:
+            arc = float(data["arc"])
+            if not math.isfinite(arc) or not 0 < arc <= self.args.max_angle:
+                raise ValueError(f"Úhel musí být v rozsahu 0–{self.args.max_angle:g}°")
+            inc = int(data.get("increment",2))
+            if inc not in (1,2,5,10):
+                raise ValueError("Krok musí být 1/2/5/10°")
+            gps = gps_value(data.get("gps"))
+            positions = targets(arc,inc,self.args.steps_per_rev)
+            if kind == "test":
+                positions = [positions[-1],0]
         with self.lock:
-            if self.closing or self.job or not self.motor or session != self.zero_owner or time.monotonic() > self.zero_until:
-                raise ValueError("Nejprve potvrď mechanickou nulu; pohyb nesmí být aktivní")
+            self.check_sequence(session,data.get("seq"))
+            if self.closing or self.job or not self.motor:
+                raise ValueError("Pohyb není povolen nebo již probíhá")
+            # Atomic confirmation with START eliminates the old UI arming race.
+            # Legacy /api/zero remains available for existing clients.
+            legacy_zero = session == self.zero_owner and time.monotonic() <= self.zero_until
+            if kind != "jog" and data.get("confirmed") is not True and not legacy_zero:
+                raise ValueError("Potvrď mechanickou nulu a volnou dráhu")
             if not self.motor.safe():
                 raise ValueError("Koncový spínač otevřen")
             if kind == "scan" and not self.sensors.status()["lidar"]:
@@ -365,6 +394,9 @@ class Controller:
             self.cancel.clear()
             self.owner,self.owner_time,self.zero_owner = session,time.monotonic(),None
             self.state,self.error,self.angle = "running",None,0
+            self.operation = kind
+            self.motor.pulses = 0
+            self.requested_pulses = sum(abs(y-x) for x,y in zip([0]+positions,positions))
             self.job = threading.Thread(target=self.run,args=(kind,positions,gps),daemon=True)
             self.job.start()
 
@@ -393,7 +425,7 @@ class Controller:
             with self.lock:
                 self.guard()
                 self.motor.en.on()
-            for target in (positions if kind == "scan" else [positions[-1],0]):
+            for target in positions:
                 self.guard()
                 self.motor.move(target-position,self.guard)
                 position = target
@@ -411,6 +443,11 @@ class Controller:
                         self.cloud.extend(rows)
                         if len(self.cloud)>80000:
                             self.cloud=self.cloud[::2]
+                else:
+                    until = time.monotonic()+.5  # same pause as the proven bench script
+                    while time.monotonic()<until:
+                        self.guard()
+                        time.sleep(.025)
             self.guard()
         except InterruptedError as exc:
             status,error = "stopped",str(exc)
@@ -430,8 +467,25 @@ class Controller:
                 self.state,self.error,self.angle = status,error,None
                 self.owner,self.job = None,None
 
-    def stop(self):
+    def check_sequence(self,session,seq):
+        # Called with the controller lock. A delayed START cannot overtake a
+        # later STOP from the same browser. Legacy requests omit sequence.
+        if seq is None:
+            return
+        if not isinstance(seq,int) or isinstance(seq,bool) or seq < 1:
+            raise ValueError("Neplatné pořadí příkazu")
+        if seq <= self.last_command.get(session,0):
+            raise ValueError("Příkaz je zastaralý")
+        self.last_command[session] = seq
+        if len(self.last_command)>128:
+            for k in list(self.last_command):
+                if k not in (session,self.owner):
+                    self.last_command.pop(k)
+                    break
+
+    def stop(self,session=None,seq=None):
         with self.lock:
+            self.check_sequence(session,seq)
             self.zero_owner = None
             self.cancel.set()
             # Driver remains under GPIO ownership; disable current immediately,
@@ -562,10 +616,10 @@ def handler(ctrl,key):
                     return
                 if self.path=="/api/zero":
                     ctrl.zero(session,data.get("confirmed") is True)
-                elif self.path in ("/api/test","/api/scan"):
+                elif self.path in ("/api/test","/api/scan","/api/jog"):
                     ctrl.start(session,self.path.split("/")[-1],data)
                 elif self.path=="/api/stop":
-                    ctrl.stop()
+                    ctrl.stop(session,data.get("seq"))
                 else:
                     self.send({"error":"Nenalezeno"},404)
                     return
@@ -583,6 +637,7 @@ def main():
     p.add_argument("--data",type=Path,default=Path.home()/"hanzscan-data")
     p.add_argument("--key-file",type=Path,required=True)
     p.add_argument("--allow-motion",action="store_true")
+    p.add_argument("--bench-test",action="store_true",help="Enable explicit 90-degree motor bench jogs; clear mechanical travel required")
     p.add_argument("--max-angle",type=float,default=10)
     p.add_argument("--limits",action="store_true")
     p.add_argument("--reverse",action="store_true")
@@ -594,6 +649,8 @@ def main():
     p.add_argument("--rgb",action="store_true")
     p.add_argument("--common-anode",action="store_true")
     a=p.parse_args()
+    if a.bench_test and not a.allow_motion:
+        p.error("--bench-test requires --allow-motion")
     if not 0<a.max_angle<=180 or (a.max_angle>10 and not a.limits) or not 200<=a.steps_per_rev<=100000 or not math.isfinite(a.theta_zero) or not all(math.isfinite(x) and abs(x)<=2 for x in a.pivot):
         p.error("Rozsah >10° vyžaduje ověřené koncové spínače; max 180°")
     key=a.key_file.read_text().strip()

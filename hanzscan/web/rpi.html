@@ -1,48 +1,144 @@
-<!doctype html><html lang="cs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HanzScan V1</title>
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HanzScan V1</title>
 <style>
-*{box-sizing:border-box}body{background:#0d131b;color:#e5edf5;font:15px system-ui,sans-serif;margin:0}main{max-width:780px;margin:auto;padding:16px;display:grid;gap:12px}header{display:flex;align-items:center;justify-content:space-between}h1{font-size:22px;margin:0}h2{font-size:15px;margin:0 0 10px;color:#c3d6e5}section{border:1px solid #293847;border-radius:12px;padding:14px;background:#141e29}button,input,select{font:inherit;color:inherit;background:#20313f;border:1px solid #3b5062;border-radius:8px;padding:10px;min-width:0}button{cursor:pointer;min-height:44px}button:disabled{opacity:.4;cursor:default}input{width:100%}input[type=checkbox]{width:auto;accent-color:#42d3b0}label{display:grid;gap:4px;color:#acbdcb;font-size:13px}.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row>*{flex:1}.status{font-size:13px;color:#99b2c6}.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:#c9a450;margin-right:8px}.stop{background:#842b39;border-color:#c75959;font-weight:700}.start{background:#11674e;border-color:#32ac89;font-weight:700}.muted{color:#90a5b7;font-size:13px}.error{color:#ff9b9b;min-height:20px;overflow-wrap:anywhere}.readout{display:grid;grid-template-columns:1fr 1fr;gap:12px;text-align:center}.axis{font-size:23px;font-variant-numeric:tabular-nums}.levelwrap{display:flex;justify-content:center;align-items:center;gap:18px;flex-wrap:wrap}.level{width:170px;height:170px;position:relative;background:radial-gradient(circle,#1e3b39 0 9%,#1a2a35 10% 39%,#223541 40% 41%,#17242f 42%);border:1px solid #7894a8;border-radius:50%;overflow:hidden}.level:before,.level:after{content:"";position:absolute;background:#6c8497;opacity:.65}.level:before{width:1px;height:100%;left:50%}.level:after{height:1px;width:100%;top:50%}#bubble{position:absolute;width:24px;height:24px;background:#e8c154;border-radius:50%;border:2px solid #fff;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;display:none}canvas{width:100%;height:300px;background:#0a1018;border:1px solid #293847;border-radius:8px;touch-action:none}.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}.check{display:flex;align-items:center;gap:8px;margin:12px 0}.pill{font-size:12px;border:1px solid #3b5062;border-radius:30px;padding:5px 10px}#gpsnote{margin:8px 0}details{margin-top:8px}summary{cursor:pointer;color:#aec4d5}
-
-:root{color-scheme:dark;--accent:#51dfb1;--panel:#131e2a}body{background:radial-gradient(ellipse at 50% 0,#223445 0,#0d131b 480px);padding-bottom:91px}
-main{max-width:980px;gap:14px;padding:18px}header{padding:7px 0 3px}h1{font-size:25px;letter-spacing:-.8px;display:flex;align-items:center;gap:9px}h1 .muted{letter-spacing:1px;color:#7a99ab}
-.brand{height:28px;width:28px;border:1px solid #51dfb1;border-radius:8px;position:relative;background:repeating-radial-gradient(circle,#51dfb155 0 1px,transparent 2px 6px);display:inline-block}
-.brand:after{content:"";position:absolute;width:14px;height:2px;left:13px;top:13px;background:#51dfb1;transform-origin:left;transform:rotate(-40deg)}
-section{background:linear-gradient(140deg,#172432,#111b26);border:1px solid #30404e;border-radius:15px;box-shadow:0 6px 24px #0002;padding:16px}
-h2{font-size:14px;letter-spacing:.3px;color:#b5cbdc;margin-bottom:14px}button{transition:background .15s;border-radius:10px;font-weight:600}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #51dfb1;outline-offset:2px}button:active:not(:disabled){filter:brightness(1.2)}
-.connection{padding:12px 16px}.connection .row input{flex:2}.connection p{margin:8px 0 0}.error:empty{display:none}.pill{display:flex;align-items:center;gap:6px;white-space:nowrap}.pill:before{content:"";width:8px;height:8px;background:#e8c154;border-radius:50%}.pill.connected:before{background:#51dfb1;box-shadow:0 0 9px #51dfb188}
-.levelwrap{gap:24px}.level{width:180px;height:180px;border:2px solid #496575;background:radial-gradient(circle,transparent 0 8%,#59d9b140 8% 9%,transparent 9% 25%,#7896aa55 25% 26%,transparent 26% 40%,#7896aa55 40% 41%,transparent 41% 48%,#7896aa55 48% 49%,transparent 49%),conic-gradient(from 0deg,#233e4a 0 90deg,#1d313e 90deg 180deg,#233e4a 180deg 270deg,#1d313e 270deg);box-shadow:inset 0 0 24px #070d1280}
-.level:before,.level:after{background:#9db7c7;opacity:.5}.levelmark{position:absolute;font-size:12px;color:#a8c3d4;z-index:1}.north{top:8px;left:50%;transform:translateX(-50%)}.south{bottom:8px;left:50%;transform:translateX(-50%)}.east{right:7px;top:50%;transform:translateY(-50%)}.west{left:7px;top:50%;transform:translateY(-50%)}
-#bubble{box-shadow:0 0 14px #e8c15477,inset 0 0 5px #fff8;transition:left .2s,top .2s,background .2s}
-.readout{gap:14px;min-width:145px}.axis{font-size:25px;font-weight:650;letter-spacing:-1px;margin-top:3px}.axisline{width:100%;height:7px;position:relative;border-radius:9px;background:linear-gradient(90deg,#d9a14d55,#4dada399 45%,#4dada399 55%,#d9a14d55);margin-top:7px}.axisline:before{position:absolute;content:"";background:#b4c8d2;height:13px;width:1px;left:50%;top:-3px}.axisline i{position:absolute;background:#e8c154;width:8px;height:13px;border-radius:3px;left:50%;top:-3px;transform:translateX(-50%);display:none}
-#levelstatus{font-weight:600;text-align:center;margin:15px 0 0}.levelnote{text-align:center;margin-bottom:0}
-.actions{position:fixed;z-index:5;bottom:0;left:50%;transform:translateX(-50%);width:min(980px,100%);padding:12px 18px max(12px,env(safe-area-inset-bottom));background:#0d1722f5;border-top:1px solid #344858;box-shadow:0 -8px 28px #0006;display:grid;grid-template-columns:1.6fr 1fr;gap:10px}.actions button{min-height:50px;letter-spacing:.5px;font-weight:750}.start{background:#137859}.stop{background:#7f2e3c}.check{padding:9px 10px;background:#101b25;border-radius:8px}.check input{width:19px;height:19px;flex-shrink:0}
-canvas{height:290px;background:#0a1018}.cloudhead{display:flex;justify-content:space-between;align-items:center}.cloudhead span{font-variant-numeric:tabular-nums;color:#51dfb1}
-@media(min-width:740px){main{grid-template-columns:1fr 1fr;align-items:start}header,.connection,.cloudcard{grid-column:1/-1}.gpscard{grid-column:1/-1}.levelcard,.controlcard{height:100%}.levelwrap{gap:15px}.level{width:170px;height:170px}canvas{height:400px}.gpscard .grid{grid-template-columns:repeat(3,1fr)}}
-@media(max-width:390px){main{padding:12px;gap:10px}section{padding:12px}.level{width:145px;height:145px}.levelwrap{gap:12px}.readout{gap:7px;min-width:135px}.axis{font-size:22px}.levelmark{font-size:10px}.north{top:3px}.south{bottom:3px}.east{right:4px}.west{left:4px}.actions{padding-left:12px;padding-right:12px}.connection .row input{width:56%}}
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
-</style></head>
-<body><main><header><h1><span class="brand" aria-hidden="true"></span>HanzScan <span class="muted">V1</span></h1><span class="pill" id="link">Odpojeno</span></header>
-<section class="connection"><div class="row"><input id="key" type="password" placeholder="Ovládací klíč" autocomplete="off"><button id="connect">Připojit</button></div><p class="status" id="state">Čeká na připojení</p><p class="error" id="error" role="alert"></p></section>
-<section class="levelcard"><h2>Vodováha • MPU-6050</h2><div class="levelwrap"><div class="level" aria-label="Dvouosá vodováha"><span class="levelmark north">Y+</span><span class="levelmark south">Y−</span><span class="levelmark east">X+</span><span class="levelmark west">X−</span><div id="bubble"></div></div><div><div class="readout"><div><div class="muted">Příčný náklon</div><div class="axis" id="roll">—</div><div class="axisline"><i id="rollbar"></i></div></div><div><div class="muted">Podélný náklon</div><div class="axis" id="pitch">—</div><div class="axisline"><i id="pitchbar"></i></div></div></div><p id="levelstatus" class="muted">Čeká na senzor</p></div></div><p class="muted levelnote">Deska MPU vodorovně, součástkami nahoru. Měř pouze v klidu; úhel je orientační.</p></section>
-<section class="controlcard"><h2>Ovládání skenu</h2><div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="10" value="10"></label><label>Rozestup řezů<select id="inc"><option value="1">1°</option><option value="2" selected>2°</option><option value="5">5°</option><option value="10">10°</option></select></label></div><p id="arcnote" class="error" role="status"></p><label class="check"><input type="checkbox" id="confirmed">Mechanická nula nastavena, dráha volná</label><div class="row"><button id="zero" disabled>Potvrdit nulu</button><button id="test" disabled>Test osy ↔</button></div><div class="actions"><button class="start" id="start" disabled>START SCAN</button><button class="stop" id="stop" disabled>STOP</button></div><p class="muted" id="motion">Motor není povolen. STOP nenahrazuje fyzický vypínač VMOT.</p></section>
-<section class="gpscard"><h2>Poloha stanoviště (volitelné)</h2><div class="row"><button id="gps">Načíst GPS telefonu</button></div><p id="gpsnote" class="muted">Poloha zůstává na Raspberry Pi.</p><div class="grid"><label>Zeměpisná šířka<input id="lat" type="number" step="any" placeholder="50…"></label><label>Zeměpisná délka<input id="lon" type="number" step="any" placeholder="14…"></label><label>Přesnost (m)<input id="accuracy" type="number" min="0" step="any"></label></div></section>
-<section class="cloudcard"><h2 class="cloudhead">Mračno bodů <span id="counts" class="muted">0 bodů</span></h2><canvas id="cloud" aria-label="Interaktivní náhled skutečných bodů"></canvas><div class="row" style="margin-top:8px"><button id="zoomout">−</button><button id="zoomin">+</button><button id="ply" disabled>PLY</button><button id="meta" disabled>JSON</button></div><p class="muted">Přetažením otáčíš pohledem. Souřadnice jsou zatím nekalibrované.</p></section>
-</main><script>
+:root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
+main{max-width:940px;margin:auto;padding:16px;display:grid;gap:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:0;z-index:10;background:var(--bg);padding:6px 0}h1{font-size:23px;margin:0;font-weight:700;letter-spacing:-.6px}h2{font-size:15px;margin:0 0 10px}p{margin:7px 0}
+small,.muted,label{font-size:13px;color:var(--muted)}.chip{background:#1b2b37;border:1px solid var(--line);border-radius:20px;padding:5px 10px;font-size:13px;white-space:nowrap}.chip.ok{color:var(--green)}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+button,input,select{font:inherit;color:inherit;background:#253846;border:1px solid #435765;border-radius:8px;padding:10px;min-width:0}button{cursor:pointer;min-height:44px;font-weight:650}button:disabled{opacity:.42;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--green);outline-offset:2px}input{width:100%}label{display:grid;gap:5px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}.login input{flex:3}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.start{background:#117e5f;border-color:#42b991}.stop{background:#8c3240;border-color:#db687a}
+.readout{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap;font-variant-numeric:tabular-nums}.big{font-size:20px;font-weight:700}.ok{color:var(--green)}.bad{color:var(--red)}#error:empty{display:none}#error{background:#73343a55;border:1px solid #a34a54;color:#ffd2d2;border-radius:8px;padding:10px;margin:0;white-space:pre-wrap;overflow-wrap:anywhere}
+#stop{min-width:88px;box-shadow:0 5px 15px #0005}.motorhead{display:flex;justify-content:space-between;align-items:center}.motorhead h2{margin:0}.motorbuttons{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:11px 0}.meter{height:5px;background:#0e1821;border-radius:20px;overflow:hidden}.meter div{height:100%;width:0;background:var(--green)}
+.levelmini{display:flex;gap:14px;align-items:center}.level{width:82px;height:82px;position:relative;flex-shrink:0;border:1px solid #6f899b;border-radius:50%;background:repeating-radial-gradient(circle,#688d9f44 0 1px,transparent 2px 13px)}.level:before,.level:after{content:"";position:absolute;background:#6c8497}.level:before{width:1px;height:100%;left:50%}.level:after{height:1px;width:100%;top:50%}#bubble{width:14px;height:14px;border:1px solid #fff;background:#edc568;border-radius:50%;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;z-index:1}.levelvalues{flex:1}#roll,#pitch{font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}canvas{width:100%;height:240px;background:#0b141d;border:1px solid var(--line);border-radius:8px;touch-action:none}details{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--panel)}summary{cursor:pointer;font-weight:600}details[open] summary{margin-bottom:10px}.gpsgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}#gpsnote{margin:7px 0}
+@media(min-width:740px){main{grid-template-columns:1fr 1fr;align-items:start}header,.login,.statusbar,.motor,.cloud,#error{grid-column:1/-1}.motorbuttons{grid-template-columns:1fr 1fr 1fr}.cloud canvas{height:320px}.scan,.levelcard{min-height:150px}}@media(max-width:450px){main{padding:10px}.motorbuttons button{padding:10px 4px}.gpsgrid{grid-template-columns:1fr 1fr}.levelcard{padding:10px}.login button{flex:1}}
+</style>
+</head>
+<body>
+<main>
+<header><h1>HanzScan <span class="muted">V1</span></h1><span id="link" class="chip">Odpojeno</span><button class="stop" id="stop" disabled>STOP</button></header>
+<section class="login"><div class="row"><input id="key" type="password" aria-label="Ovládací klíč" placeholder="Ovládací klíč" autocomplete="off"><button id="connect">Připojit</button></div></section>
+<div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
+<p id="error" role="alert"></p>
+<section class="motor">
+  <div class="motorhead"><h2>Motor • test pohybu</h2></div>
+  <div class="motorbuttons"><button id="left" disabled>← 90°</button><button id="right" disabled>90° →</button><button id="roundtrip" disabled>90° ↔</button></div>
+  <div class="readout"><span id="pulses" class="big">0 impulsů</span><span id="angle" class="muted">Poloha neměřena</span></div>
+  <div class="meter" aria-label="Průběh impulsů"><div id="progress"></div></div>
+  <p id="motion" class="muted">Připoj se k ovladači. STOP nenahrazuje odpojovač VMOT.</p>
+</section>
+<section class="scan">
+  <h2>3D sken</h2>
+  <div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="10" value="10"></label><label>Rozestup řezů<select id="inc"><option value="1">1°</option><option value="2" selected>2°</option><option value="5">5°</option><option value="10">10°</option></select></label></div>
+  <div class="actions" style="margin-top:10px"><button class="start" id="start" disabled>START SCAN</button><span id="scanlimit" class="muted" style="align-self:center">Max. 10°</span></div>
+</section>
+<section class="levelcard">
+  <h2>Vodováha <span class="muted">volitelná</span></h2>
+  <div class="levelmini"><div class="level" aria-label="Dvouosá vodováha"><div id="bubble"></div></div><div class="levelvalues"><div class="grid"><div><span class="muted">Příčný</span><div id="roll">—</div></div><div><span class="muted">Podélný</span><div id="pitch">—</div></div></div><p id="levelstatus" class="muted">Senzor nedostupný</p></div></div>
+</section>
+<section class="cloud"><div class="readout"><h2>Mračno bodů</h2><span id="counts" class="muted">0 bodů • 0 řezů</span></div><canvas id="cloud" aria-label="Živé naměřené body"></canvas>
+  <div class="row" style="margin-top:8px"><button id="zoomout">−</button><button id="zoomin">+</button><button id="ply" disabled>PLY</button><button id="meta" disabled>JSON</button></div>
+  <p class="muted">Přetažením měníš pohled. Data zatím nejsou metrickým způsobem kalibrována.</p>
+</section>
+<details><summary>Poloha GPS (volitelné)</summary><button id="gps" style="width:100%">Načíst GPS telefonu</button><p id="gpsnote" class="muted">Poloha se uloží na Raspberry Pi.</p><div class="gpsgrid"><label>Šířka<input id="lat" type="number" step="any"></label><label>Délka<input id="lon" type="number" step="any"></label><label>Přesnost (m)<input id="accuracy" type="number" min="0" step="any"></label></div></details>
+</main>
+<script>
 "use strict";
-const $=id=>document.getElementById(id), session=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
-let key="",state=null,zeroed=false,busy=false,polling=false,points=[],lastPoints=-1,yaw=.4,pitch=.5,zoom=1,drag=null;
-const buttons=["zero","test","start","stop","ply","meta"];
-async function api(path,body){const options={headers:{"X-HanzScan-Key":key}};if(body!==undefined){options.method="POST";options.headers["Content-Type"]="application/json";options.body=JSON.stringify({...body,session});}const r=await fetch("/api/"+path,options);const data=await r.json();if(!r.ok)throw Error(data.error||r.status);return data;}
-function controls(){const running=state&&["running","stopping"].includes(state.state),arcOK=!!state&&Number($("arc").value)>0&&Number($("arc").value)<=state.max_angle&&$("arc").checkValidity();$("arc").style.borderColor=state&&!arcOK?"#f59c79":"";$("arcnote").textContent=state&&!arcOK?"Zadej úhel 1–"+state.max_angle+"° (povolený rozsah).":"";$("zero").disabled=!state?.motion||running||!$("confirmed").checked||busy;$("test").disabled=!state?.motion||running||!zeroed||!arcOK||busy;$("start").disabled=!state?.lidar||!state?.motion||running||!zeroed||!arcOK||busy;$("stop").disabled=!state;$("ply").disabled=!state?.export;$("meta").disabled=!state?.scan;}
-function level(v){const b=$("bubble");if(!v){b.style.display="none";$("rollbar").style.display=$("pitchbar").style.display="none";$("roll").textContent=$("pitch").textContent="—";$("levelstatus").textContent="MPU-6050 nedostupný";return;}b.style.display="block";for(const [id,val] of [["rollbar",v.roll],["pitchbar",v.pitch]]){const el=$(id);el.style.display="block";el.style.left=(50+Math.max(-46,Math.min(46,val*3)))+"%";el.style.background=v.stable&&Math.abs(val)<=1?"#51dfb1":"#e8c154";}$("roll").textContent=v.roll.toFixed(1)+"°";$("pitch").textContent=v.pitch.toFixed(1)+"°";const x=v.roll*5,y=v.pitch*5,m=Math.max(1,Math.hypot(x,y)/(b.parentElement.clientWidth/2-18));b.style.left="calc(50% + "+x/m+"px)";b.style.top="calc(50% + "+y/m+"px)";const ok=v.stable&&Math.abs(v.roll)<=1&&Math.abs(v.pitch)<=1;b.style.background=ok?"#3cd8a8":"#e8c154";$("levelstatus").textContent=!v.stable?"Nestabilní / nesprávná orientace":ok?"Vyrovnáno ±1°":"Vyrovnej základnu";}
-function show(s){state=s;const names={idle:"Připraveno k nastavení",ready:"Mechanická nula potvrzena",running:"Probíhá pohyb",stopping:"Zastavuji…",complete:"Hotovo",stopped:"Zastaveno",error:"Chyba"};$("link").textContent="Připojeno";$("link").classList.add("connected");$("state").textContent=(names[s.state]||s.state)+" • LiDAR "+(s.lidar?"OK":"bez dat")+" • "+s.frames+" rámců";$("error").textContent=s.error||"";$("arc").max=s.max_angle;$("motion").textContent=(s.motion?"Rozsah max. "+s.max_angle+"°":"Pohyb zakázán")+(s.angle===null?"":" • příkaz "+s.angle.toFixed(1)+"°")+". STOP nenahrazuje vypínač VMOT.";$("counts").textContent=s.points+" bodů • "+s.slices+" řezů";zeroed=!!s.zeroed;level(s.level);controls();}
-async function poll(){if(!key||polling||busy)return;polling=true;try{const s=await api("heartbeat",{});show(s);if(s.points!==lastPoints){const p=await api("cloud");points=p;lastPoints=s.points;draw();}}catch(e){state=null;zeroed=false; $("link").textContent="Odpojeno";$("link").classList.remove("connected");$("error").textContent=e.message;level(null);controls();}finally{polling=false;}}
-$("connect").onclick=()=>{key=$("key").value.trim();zeroed=false;lastPoints=-1;poll();};setInterval(poll,350);$("confirmed").onchange=controls;$("arc").oninput=controls;
-function gps(){if(!$("lat").value&&!$("lon").value)return null;return {lat:Number($("lat").value),lon:Number($("lon").value),accuracy:$("accuracy").value===""?null:Number($("accuracy").value)};}
-async function act(name){if(busy&&name!=="stop")return;busy=true;controls();try{const body=name==="zero"?{confirmed:$("confirmed").checked}:name==="stop"?{}:{arc:Number($("arc").value),increment:Number($("inc").value),gps:gps()};if((name==="scan"||name==="test")&&(!$("arc").checkValidity()||(($("lat").value==="")!==($("lon").value===""))))throw Error("Zkontroluj rozsah a GPS.");const s=await api(name,body);if(name!=="zero"){$("confirmed").checked=false;}show(s);}catch(e){$("error").textContent=e.message;zeroed=false;}finally{busy=false;controls();}}
-$("zero").onclick=()=>act("zero");$("start").onclick=()=>act("scan");$("test").onclick=()=>act("test");$("stop").onclick=()=>act("stop");
-$("gps").onclick=()=>{if(!window.isSecureContext||!navigator.geolocation){$("gpsnote").textContent="HTTP hotspot: prohlížeč nepovoluje GPS. Vlož souřadnice z mapy ručně.";return;}navigator.geolocation.getCurrentPosition(p=>{$("lat").value=p.coords.latitude;$("lon").value=p.coords.longitude;$("accuracy").value=Math.round(p.coords.accuracy);$("gpsnote").textContent="Poloha načtena (přesnost ~"+Math.round(p.coords.accuracy)+" m).";},e=>{$("gpsnote").textContent=e.message;},{enableHighAccuracy:true,timeout:15000,maximumAge:0});};
-async function download(path){try{const r=await fetch("/api/"+path,{headers:{"X-HanzScan-Key":key}});if(!r.ok)throw Error("Soubor není hotový");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download=r.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1]||path;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){$("error").textContent=e.message;}}
+const $=id=>document.getElementById(id);
+const session=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
+let key="",state=null,localError="",pending=false,polling=false,revision=0,sequence=0,points=[],lastCloud=null,yaw=.4,pitch=.5,zoom=1,drag=null;
+const active=()=>state&&["running","stopping"].includes(state.state);
+async function api(path,body){
+ const opt={headers:{"X-HanzScan-Key":key}};
+ if(body!==undefined){opt.method="POST";opt.headers["Content-Type"]="application/json";opt.body=JSON.stringify({...body,session});}
+ const r=await fetch("/api/"+path,opt);const data=await r.json();if(!r.ok)throw Error(data.error||r.status);return data;
+}
+function controls(){
+ const connected=!!state,available=connected&&state.motion&&!active()&&!pending;
+ for(const id of ["left","right","roundtrip"])$(id).disabled=!(available&&state.bench);
+ $("start").disabled=!available;
+ $("stop").disabled=!connected;
+ $("ply").disabled=!state?.export;$("meta").disabled=!state?.scan;
+}
+function error(){ $("error").textContent=localError||state?.error||""; }
+function level(v){
+ const b=$("bubble");
+ if(!v){b.style.display="none";$("roll").textContent=$("pitch").textContent="—";$("levelstatus").textContent="Senzor nedostupný • neblokuje sken";return;}
+ b.style.display="block";$("roll").textContent=v.roll.toFixed(1)+"°";$("pitch").textContent=v.pitch.toFixed(1)+"°";
+ const x=v.roll*2,y=v.pitch*2,m=Math.max(1,Math.hypot(x,y)/32);b.style.left="calc(50% + "+x/m+"px)";b.style.top="calc(50% + "+y/m+"px)";
+ const ok=v.stable&&Math.abs(v.roll)<=1&&Math.abs(v.pitch)<=1;b.style.background=ok?"#4ed6ab":"#edc568";
+ $("levelstatus").textContent=ok?"Vyrovnáno ±1°":"Náklon • neblokuje sken";
+}
+function show(s){
+ state=s;const names={idle:"Připraveno",ready:"Připraveno",running:s.operation==="scan"?"Skenování":"Test motoru",stopping:"Zastavuji…",complete:"Hotovo",stopped:"Zastaveno",error:"Chyba"};
+ $("link").textContent="Připojeno";$("link").classList.add("ok");$("state").textContent=names[s.state]||s.state;
+ $("lidar").textContent=s.lidar?"LiDAR OK · "+s.frames+" rámců":"LiDAR bez dat";$("lidar").classList.toggle("ok",!!s.lidar);
+ $("mpu").textContent=s.level?"MPU OK":"MPU —";$("mpu").classList.toggle("ok",!!s.level);
+ $("motion").textContent=!s.motion?"Pohyb zakázán – spusť s --allow-motion.":!s.bench?"Test 90° je vypnutý – použij --bench-test.":"Test 90° je dostupný. Volná dráha musí být ověřená.";
+ $("arc").max=s.max_angle;$("scanlimit").textContent="Max. "+s.max_angle+"°";if(Number($("arc").value)>s.max_angle)$("arc").value=String(s.max_angle);
+ $("pulses").textContent=(s.pulses||0)+(s.requested_pulses?" / "+s.requested_pulses:"")+" impulsů STEP";
+ $("progress").style.width=(s.requested_pulses?Math.min(100,100*(s.pulses||0)/s.requested_pulses):0)+"%";
+ $("angle").textContent=s.angle==null?"Poloha neměřena":"Příkaz "+s.angle.toFixed(1)+"°";
+ $("counts").textContent=s.points+" bodů • "+s.slices+" řezů";level(s.level);error();controls();
+}
+async function poll(){
+ if(!key||polling)return;polling=true;const rev=revision;
+ try{
+  const s=await api("heartbeat",{});
+  if(rev!==revision||pending)return;
+  show(s);
+  const marker=s.scan+":"+s.points;
+  if(marker!==lastCloud){const p=await api("cloud");if(rev===revision){points=p;lastCloud=marker;draw();}}
+ }catch(e){if(rev===revision&&!pending){state=null;localError=e.message;$("link").textContent="Odpojeno";$("link").classList.remove("ok");$("state").textContent="Odpojeno";level(null);error();controls();}}
+ finally{polling=false;}
+}
+$("connect").onclick=()=>{key=$("key").value.trim();localError="";lastCloud=null;revision++;poll();};
+function position(){const la=$("lat").value,lo=$("lon").value;if(!la&&!lo)return null;if(!la||!lo)throw Error("Vyplň obě GPS souřadnice.");return {lat:Number(la),lon:Number(lo),accuracy:$("accuracy").value===""?null:Number($("accuracy").value)};}
+async function act(name,body){
+ if(pending&&name!=="stop")return;
+ pending=true;localError="";const rev=++revision;controls();error();
+ try{const s=await api(name,{...body,seq:++sequence});if(rev===revision)show(s);}
+ catch(e){if(rev===revision){localError=e.message;error();}}
+ finally{if(rev===revision){pending=false;controls();}}
+}
+function jog(direction){
+ const desc={left:"90° vlevo",right:"90° vpravo",roundtrip:"90° tam a zpět"}[direction];
+ if(!window.confirm("Test "+desc+". Motor je volný nebo je ověřena celá dráha včetně kabelů a dorazů. Pokračovat?"))return;
+ act("jog",{direction,confirmed:true});
+}
+$("left").onclick=()=>jog("left");$("right").onclick=()=>jog("right");$("roundtrip").onclick=()=>jog("roundtrip");
+$("start").onclick=()=>{
+ try{
+  const arc=Number($("arc").value);
+  if(!state||!Number.isFinite(arc)||arc<1||arc>state.max_angle)throw Error("Zadej rozsah 1–"+(state?.max_angle||10)+"°.");
+  const gps=position();
+  if(window.confirm("Spustit sken "+arc+"°? Mechanická nula je nastavená a dráha volná."))act("scan",{arc,increment:Number($("inc").value),gps,confirmed:true});
+ }catch(e){localError=e.message;error();}
+};
+$("stop").onclick=()=>{act("stop",{});};
+$("gps").onclick=()=>{
+ if(!window.isSecureContext||!navigator.geolocation){$("gpsnote").textContent="HTTP hotspot nepovoluje GPS. Zadej souřadnice ručně.";return;}
+ navigator.geolocation.getCurrentPosition(p=>{$("lat").value=p.coords.latitude;$("lon").value=p.coords.longitude;$("accuracy").value=Math.round(p.coords.accuracy);$("gpsnote").textContent="Poloha načtena.";},e=>{$("gpsnote").textContent=e.message;},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
+};
+async function download(path){
+ try{const r=await fetch("/api/"+path,{headers:{"X-HanzScan-Key":key}});if(!r.ok)throw Error("Soubor není hotový");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download=r.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1]||path;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){localError=e.message;error();}
+}
 $("ply").onclick=()=>download("ply");$("meta").onclick=()=>download("metadata");
-const canvas=$("cloud"),ctx=canvas.getContext("2d");function draw(){const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio,2);canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr);ctx.fillStyle="#0a1018";ctx.fillRect(0,0,w,h);ctx.strokeStyle="#263644";for(let i=-4;i<=4;i++){ctx.beginPath();ctx.moveTo(w/2+i*w/10,0);ctx.lineTo(w/2+i*w/10,h);ctx.stroke();}if(!points.length){ctx.fillStyle="#90a5b7";ctx.textAlign="center";ctx.fillText("Zatím žádné naměřené body",w/2,h/2);return;}let max=1;for(const p of points)max=Math.max(max,Math.hypot(...p.slice(0,3)));const scale=Math.min(w,h)*.43/max*zoom;for(const [x,y,z] of points){const a=x*Math.cos(yaw)-y*Math.sin(yaw),b=x*Math.sin(yaw)+y*Math.cos(yaw),c=z*Math.cos(pitch)-b*Math.sin(pitch);ctx.fillStyle="hsl("+Math.max(20,Math.min(190,105+z*13))+" 75% 65%)";ctx.fillRect(w/2+a*scale,h/2-c*scale,2,2);}}
-canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.009;pitch+=(e.clientY-drag[1])*.009;drag=[e.clientX,e.clientY];draw();};canvas.onpointerup=canvas.onpointercancel=()=>drag=null;$("zoomout").onclick=()=>{zoom=Math.max(.2,zoom/1.2);draw();};$("zoomin").onclick=()=>{zoom=Math.min(8,zoom*1.2);draw();};window.addEventListener("resize",draw);draw();
-</script></body></html>
+const canvas=$("cloud"),ctx=canvas.getContext("2d");
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio,2);canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr);ctx.fillStyle="#0b141d";ctx.fillRect(0,0,w,h);
+ if(!points.length){ctx.fillStyle="#a2b7c7";ctx.textAlign="center";ctx.font="14px system-ui";ctx.fillText("Spusť sken pro zobrazení bodů",w/2,h/2);return;}
+ ctx.strokeStyle="#263644";for(let i=-4;i<=4;i++){ctx.beginPath();ctx.moveTo(w/2+i*w/10,0);ctx.lineTo(w/2+i*w/10,h);ctx.stroke();}
+ let max=1;for(const p of points)max=Math.max(max,Math.hypot(...p.slice(0,3)));
+ const scale=Math.min(w,h)*.43/max*zoom;
+ for(const [x,y,z] of points){const a=x*Math.cos(yaw)-y*Math.sin(yaw),b=x*Math.sin(yaw)+y*Math.cos(yaw),c=z*Math.cos(pitch)-b*Math.sin(pitch);ctx.fillStyle="hsl("+Math.max(20,Math.min(190,105+z*13))+" 75% 65%)";ctx.fillRect(w/2+a*scale,h/2-c*scale,2,2);}
+}
+canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.009;pitch+=(e.clientY-drag[1])*.009;drag=[e.clientX,e.clientY];draw();};canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+$("zoomout").onclick=()=>{zoom=Math.max(.2,zoom/1.2);draw();};$("zoomin").onclick=()=>{zoom=Math.min(8,zoom*1.2);draw();};window.addEventListener("resize",draw);setInterval(poll,350);draw();
+</script>
+</body>
+</html>

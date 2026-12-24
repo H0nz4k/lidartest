@@ -8,6 +8,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from threading import Thread
+from unittest.mock import patch
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 
@@ -63,6 +64,53 @@ class Tests(unittest.TestCase):
         calls=[]
         self.assertTrue(park_motor_pins(lambda cmd,**kwargs:calls.append(cmd)))
         self.assertEqual(calls,[["pinctrl","set","25","op","dh"],["pinctrl","set","23","op","dl"]])
+
+    def test_exact_motor_pulse_profile(self):
+        class Pin(FakeOutput):
+            def __init__(self):
+                super().__init__();self.value=False;self.edges=0
+            def on(self):
+                super().on();self.edges+=1
+        motor=Motor.__new__(Motor)
+        motor.args=SimpleNamespace(reverse=False);motor.step=Pin();motor.dir=Pin();motor.pulses=0
+        with patch("rpi_scan_server.time.sleep") as wait:
+            motor.move(800,lambda:None)
+            self.assertTrue(motor.dir.value)
+            self.assertEqual(wait.call_args_list[0].args,(.1,))
+            self.assertAlmostEqual(wait.call_args_list[1].args[0],1/600)
+            self.assertAlmostEqual(wait.call_args_list[801].args[0],1/(2*pulse_rate(400,800,800,300,3200)))
+            motor.move(-800,lambda:None)
+            self.assertFalse(motor.dir.value)
+        self.assertEqual(motor.pulses,1600)
+        self.assertEqual(motor.step.edges,1600)
+        self.assertFalse(motor.step.active)
+
+    def test_jog_and_direct_scan(self):
+        with tempfile.TemporaryDirectory() as d:
+            args=SimpleNamespace(data=Path(d),bench_test=True,max_angle=10,steps_per_rev=3200,theta_sign=1,theta_zero=0,pivot=(0,0,0))
+            m=FakeMotor();sensor=FakeSensors();c=Controller(args,sensor,m);session="session1234567890"
+            original_status=sensor.status
+            sensor.status=lambda:dict(original_status(),lidar=False,level=None)
+            for mode,want in (("right",[800]),("left",[-800]),("roundtrip",[800,-800])):
+                m.moves.clear()
+                c.start(session,"jog",{"direction":mode,"confirmed":True})
+                job=c.job
+                if job: job.join(4)
+                self.assertEqual(c.state,"complete")
+                self.assertEqual(m.moves,want)
+                self.assertFalse(m.en.active)
+            sensor.status=original_status
+            c.start(session,"scan",{"arc":2,"confirmed":True,"seq":1})
+            job=c.job
+            if job: job.join(4)
+            self.assertEqual(c.state,"complete")
+            self.assertEqual(c.scan.meta["points"],4)
+            c.stop(session,3)
+            with self.assertRaises(ValueError):
+                c.start(session,"jog",{"direction":"right","confirmed":True,"seq":2})
+            args.bench_test=False
+            with self.assertRaises(ValueError):
+                c.start(session,"jog",{"direction":"right","confirmed":True})
 
     def test_parser(self):
         p=Parser()
@@ -127,6 +175,32 @@ class Tests(unittest.TestCase):
         self.assertEqual(rgb_state({"state":"running","phone":True,"lidar":True},.01),(0,0,1))
         self.assertEqual(rgb_state({"state":"idle","phone":True,"lidar":True},.01),(0,1,0))
         self.assertEqual(rgb_state({"state":"error","phone":True,"lidar":True},.01),(1,0,0))
+
+    def test_http_jog_and_scan(self):
+        with tempfile.TemporaryDirectory() as d:
+            args=SimpleNamespace(data=Path(d),bench_test=True,max_angle=10,steps_per_rev=3200,theta_sign=1,theta_zero=0,pivot=(0,0,0))
+            motor=FakeMotor();c=Controller(args,FakeSensors(),motor)
+            srv=ThreadingHTTPServer(("127.0.0.1",0),handler(c,"correct-key"))
+            thread=Thread(target=srv.serve_forever,daemon=True);thread.start()
+            base=f"http://127.0.0.1:{srv.server_port}"
+            def post(path,**body):
+                req=Request(base+"/api/"+path,data=json.dumps(dict(session="1234567890123456",**body)).encode(),headers={"X-HanzScan-Key":"correct-key"})
+                return json.loads(urlopen(req).read())
+            try:
+                self.assertTrue(post("heartbeat")["bench"])
+                status=post("jog",direction="right",confirmed=True,seq=1)
+                self.assertEqual(status["requested_pulses"],800)
+                job=c.job
+                if job: job.join(4)
+                self.assertEqual(motor.moves,[800])
+                self.assertFalse(motor.en.active)
+                post("scan",arc=2,confirmed=True,seq=2)
+                job=c.job
+                if job: job.join(4)
+                self.assertEqual(post("heartbeat")["points"],4)
+                self.assertFalse(motor.en.active)
+            finally:
+                c.shutdown();srv.shutdown();srv.server_close();thread.join()
 
     def test_http(self):
         c=Controller(SimpleNamespace(max_angle=10),FakeSensors(),None)
