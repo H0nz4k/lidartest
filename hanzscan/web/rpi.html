@@ -32,9 +32,9 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
   <p id="motion" class="muted">Připojuji ovladač…</p><p id="gpio" class="muted">GPIO —</p><p id="profile" class="muted"></p>
 </section>
 <section class="scan">
-  <h2>3D sken</h2>
-  <div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="10" value="10"></label><label>Rozestup řezů<select id="inc"><option value="1">1°</option><option value="2" selected>2°</option><option value="5">5°</option><option value="10">10°</option></select></label></div>
-  <div class="actions" style="margin-top:10px"><button class="start" id="start" disabled>START SCAN</button><span id="scanlimit" class="muted" style="align-self:center">Max. 10°</span></div>
+  <h2>Plynulý 3D sken</h2>
+  <div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="180" value="180"></label><label>Průjezdy<select id="passes"><option value="1">1×</option><option value="2" selected>2× – tam/zpět</option><option value="4">4×</option><option value="6">6×</option></select></label></div>
+  <label style="margin-top:8px">Směr prvního průjezdu<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label><div class="actions" style="margin-top:10px"><button class="start" id="start" disabled>START SCAN</button><span id="scanlimit" class="muted" style="align-self:center">Max. 10°</span></div>
 </section>
 <section class="levelcard">
   <h2>Vodováha <span class="muted">volitelná</span></h2>
@@ -75,7 +75,7 @@ function level(v){
 }
 function show(s){
  if(!state)localError="";
- state=s;const names={idle:"Připraveno",ready:"Připraveno",running:s.operation==="scan"?"Skenování":"Test motoru",stopping:"Zastavuji…",complete:"Hotovo",stopped:"Zastaveno",error:"Chyba"};
+ state=s;const names={idle:"Připraveno",ready:"Připraveno",running:s.operation==="sweep"?"Plynulé skenování":s.operation==="scan"?"Skenování":"Test motoru",stopping:"Zastavuji…",complete:"Hotovo",stopped:"Zastaveno",error:"Chyba"};
  $("link").textContent="Připojeno";$("link").classList.add("ok");$("state").textContent=names[s.state]||s.state;
  $("lidar").textContent=s.lidar?"LiDAR OK · "+s.frames+" rámců":"LiDAR bez dat";$("lidar").classList.toggle("ok",!!s.lidar);
  $("mpu").textContent=s.level?"MPU OK":"MPU —";$("mpu").classList.toggle("ok",!!s.level);
@@ -85,7 +85,7 @@ function show(s){
  $("pulses").textContent=(s.pulses||0)+(s.requested_pulses?" / "+s.requested_pulses:"")+" impulsů STEP";
  $("progress").style.width=(s.requested_pulses?Math.min(100,100*(s.pulses||0)/s.requested_pulses):0)+"%";
  $("angle").textContent=s.angle==null?"Poloha neměřena":"Příkaz "+s.angle.toFixed(1)+"°";
- $("counts").textContent=s.points+" bodů • "+s.slices+" řezů";level(s.level);error();controls();
+ $("counts").textContent=s.points+" bodů • "+(s.scan_mode==="continuous"?s.passes+"/"+s.passes_requested+" průjezdů":s.slices+" řezů");level(s.level);error();controls();
 }
 async function poll(){
  if(polling)return;polling=true;const rev=revision;
@@ -118,7 +118,8 @@ $("start").onclick=()=>{
   const arc=Number($("arc").value);
   if(!state||!Number.isFinite(arc)||arc<1||arc>state.max_angle)throw Error("Zadej rozsah 1–"+(state?.max_angle||10)+"°.");
   const gps=position();
-  if(window.confirm("Spustit sken "+arc+"°? Mechanická nula je nastavená a dráha volná."))act("scan",{arc,increment:Number($("inc").value),gps,confirmed:true});
+  const passes=Number($("passes").value),direction=$("sweepdir").value;
+  if(window.confirm("Plynulý sken "+arc+"°, "+passes+" průjezdů? Výchozí poloha, dráha a kabely jsou ověřené."))act("sweep",{arc,passes,direction,gps,confirmed:true});
  }catch(e){localError=e.message;error();}
 };
 $("stop").onclick=()=>{act("stop",{});};

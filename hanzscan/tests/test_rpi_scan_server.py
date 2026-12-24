@@ -58,11 +58,28 @@ class WorkerFakeMotor:
     def move(self,delta,guard):
         for _ in range(abs(delta)):
             guard()
+            self.history.record(self.history.current.value+(1 if delta>0 else -1))
             self.pulses+=1
             self.shared_pulses.value=self.pulses
             time.sleep(.001)
     def off(self): self.en.off()
     def close(self): self.off()
+
+
+class FakeLiveSensors(FakeSensors):
+    def open_stream(self):
+        stream=LiveFrames()
+        self.stopping=threading.Event()
+        frame=decode_frame(packet(0),"s9")
+        def produce():
+            while not self.stopping.wait(.005):
+                stream.add(time.monotonic(),frame)
+        self.thread=Thread(target=produce,daemon=True)
+        self.thread.start()
+        return stream
+    def close_stream(self,stream):
+        self.stopping.set()
+        self.thread.join()
 
 
 class Tests(unittest.TestCase):
@@ -133,6 +150,47 @@ class Tests(unittest.TestCase):
             m.close()
         self.assertIsNone(m.process)
 
+    def test_history_signed_and_timed_rows(self):
+        h=StepHistory(mp.get_context("spawn"))
+        h.record(0,1000);h.record(10,1010);h.record(20,1020);h.record(10,1030)
+        self.assertIsNone(h.at(.999))
+        self.assertEqual(h.at(1.015),10)
+        self.assertEqual(h.at(1.025),20)
+        self.assertEqual(h.at(1.035),10)
+        rows,missed=timed_rows(1.04,decode_frame(packet(0),"s9"),h,3200,1,0,(0,0,0))
+        self.assertEqual(missed,0)
+        self.assertEqual(len(rows),8)
+        self.assertTrue(all(abs(r[4]-1.125)<1e-8 for r in rows))
+
+    def test_continuous_two_pass_scan(self):
+        with tempfile.TemporaryDirectory() as d:
+            args=SimpleNamespace(data=Path(d),bench_test=True,max_angle=180,steps_per_rev=3200,theta_sign=1,theta_zero=0,pivot=(0,0,0),limits=False,reverse=False)
+            motor=MotorProcess(args,WorkerFakeMotor,park=lambda:dict(ok=True,summary="parked",readings=[]))
+            c=Controller(args,FakeLiveSensors(),motor)
+            session="session1234567890"
+            try:
+                c.start(session,"sweep",{"arc":18,"passes":2,"direction":"right","confirmed":True})
+                job=c.job
+                if job: job.join(4)
+                self.assertEqual(c.state,"complete",c.error)
+                self.assertEqual(c.scan.meta["passes"],2)
+                self.assertEqual(c.scan.meta["mode"],"continuous")
+                self.assertGreater(c.scan.meta["points"],0)
+                self.assertEqual(motor.pulses,320)
+                self.assertIsNone(motor.process)
+                with c.scan.csv.open() as src:
+                    yaws=[float(r["yaw_deg"]) for r in csv.DictReader(src)]
+                self.assertGreater(max(yaws),10)
+                self.assertLess(min(yaws),3)
+                self.assertTrue(any(b>a for a,b in zip(yaws,yaws[1:])))
+                self.assertTrue(any(b<a for a,b in zip(yaws,yaws[1:])))
+                self.assertTrue((c.scan.path/"scan.ply").exists())
+            finally:
+                c.shutdown()
+                job=c.job
+                if job: job.join(4)
+                motor.close()
+
     def test_exact_motor_pulse_profile(self):
         class Pin(FakeOutput):
             def __init__(self):
@@ -153,7 +211,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(motor.step.edges,1600)
         self.assertFalse(motor.step.active)
         self.assertEqual(motor_profile(motor.args),(100,100,200))
-        self.assertEqual(motion_timeout(800,motor.args),13)
+        self.assertEqual(motion_timeout(800,motor.args),15)
         with patch("rpi_scan_server.time.sleep") as wait:
             motor.args=SimpleNamespace(reverse=False,motor_min_speed=300,motor_max_speed=3200,motor_ramp=800)
             motor.move(800,lambda:None)

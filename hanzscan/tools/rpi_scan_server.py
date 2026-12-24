@@ -5,6 +5,7 @@ import csv
 import json
 import math
 import multiprocessing as mp
+import queue
 import os
 import re
 import secrets
@@ -92,6 +93,7 @@ class Sensors:
         self.level = None
         self.level_time = 0
         self.threads = []
+        self.stream = None
 
     def start(self):
         for target in [self.serial_loop] + ([self.imu_loop] if self.imu else []):
@@ -112,15 +114,21 @@ class Sensors:
                 with serial.Serial(self.port, 115200, timeout=.1) as uart:
                     uart.reset_input_buffer()
                     while not self.stop.is_set():
-                        data = uart.read(256)
-                        for frame in parser.feed(data):
-                            now = time.monotonic()
-                            turn = turns.add(frame, now)
+                        # Read available bytes, not a blocking 256-byte batch.
+                        data = uart.read(min(256,max(1,uart.in_waiting)))
+                        frames = list(parser.feed(data))
+                        now = time.monotonic()
+                        for i,frame in enumerate(frames):
+                            received = now-(len(frames)-1-i)*36*10/115200
+                            turn = turns.add(frame,received)
                             with self.lock:
                                 self.frames += 1
-                                self.frame_time, self.rpm = now, frame.rpm
+                                self.frame_time, self.rpm = received,frame.rpm
                                 if turn:
                                     self.turn = turn
+                                stream = self.stream
+                            if stream is not None:
+                                stream.add(received,frame)
             except Exception:
                 with self.lock:
                     self.frame_time, self.turn = 0, None
@@ -165,6 +173,19 @@ class Sensors:
                         frames=self.frames, rpm=self.rpm,
                         level=self.level if now-self.level_time < 1 else None)
 
+    def open_stream(self):
+        with self.lock:
+            if self.stream is not None:
+                raise RuntimeError("LiDAR stream již běží")
+            self.stream=LiveFrames()
+            return self.stream
+
+    def close_stream(self,stream):
+        with self.lock:
+            if self.stream is stream:
+                self.stream=None
+
+
     def capture(self, after, guard):
         deadline = time.monotonic()+4
         while time.monotonic() < deadline:
@@ -174,6 +195,18 @@ class Sensors:
                     return self.turn[2]
             time.sleep(.025)
         raise RuntimeError("LiDAR: chybí kompletní 360° otáčka")
+
+
+class LiveFrames:
+    def __init__(self):
+        self.queue=queue.Queue(maxsize=2048)
+        self.dropped=0
+
+    def add(self,received,frame):
+        try:
+            self.queue.put_nowait((received,frame))
+        except queue.Full:
+            self.dropped+=1
 
 
 def probe(bus, addr):
@@ -222,7 +255,65 @@ def motor_profile(args):
 
 
 def motion_timeout(delta,args):
-    return abs(delta)/motor_profile(args)[0]+5
+    return 1.25*abs(delta)/motor_profile(args)[0]+5
+
+
+class StepHistory:
+    """Shared ring of commanded STEP positions and monotonic millisecond times."""
+    SIZE=4096
+    MASK=0xFFFFFFFF
+
+    def __init__(self,ctx):
+        self.time=ctx.RawArray("I",self.SIZE)
+        self.pos=ctx.RawArray("i",self.SIZE)
+        self.count=ctx.RawValue("I",0)
+        self.current=ctx.RawValue("i",0)
+
+    def reset(self):
+        self.count.value=0
+        self.current.value=0
+
+    def record(self,position,when=None):
+        seq=self.count.value
+        idx=seq%self.SIZE
+        self.time[idx]=monotonic_ms() if when is None else when&self.MASK
+        self.pos[idx]=position
+        self.current.value=position
+        self.count.value=seq+1
+
+    def at(self,when):
+        target=int(when*1000)&self.MASK
+        end=self.count.value
+        for seq in range(end-1,max(-1,end-self.SIZE-1),-1):
+            idx=seq%self.SIZE
+            stamp=self.time[idx]
+            position=self.pos[idx]
+            if ((target-stamp)&self.MASK)<0x80000000:
+                # Reject data if the writer wrapped over this slot mid-read.
+                if self.count.value-seq<=self.SIZE:
+                    return position
+                return None
+        return None
+
+
+def timed_rows(received,frame,history,spr,sign,zero,pivot):
+    """Approximate acquisition time using UART serialization and LiDAR RPM."""
+    span=(frame.end-frame.start)%360
+    duration=span/(frame.rpm*6) if frame.rpm>0 else 0
+    end=received-36*10/115200
+    rows=[]
+    missed=0
+    for i,(theta,d,q) in enumerate(frame.points):
+        if d is None:
+            continue
+        stamp=end-duration*(1-i/max(1,len(frame.points)-1))
+        position=history.at(stamp)
+        if position is None:
+            missed+=1
+            continue
+        yaw=360*position/spr
+        rows.append((*xyz(theta,d,yaw,sign,zero,pivot),q,yaw,theta,d))
+    return rows,missed
 
 
 class Motor:
@@ -250,6 +341,8 @@ class Motor:
             guard()
             delay = 1/(2*pulse_rate(i,count,ramp,minimum,maximum))
             self.step.on()
+            if getattr(self,"history",None) is not None:
+                self.history.record(self.history.current.value+(1 if delta>0 else -1))
             self.pulses += 1
             if getattr(self,"shared_pulses",None) is not None:
                 self.shared_pulses.value = self.pulses
@@ -312,9 +405,9 @@ def monotonic_ms():
     return int(time.monotonic()*1000) & 0xFFFFFFFF
 
 
-def motor_worker(args,pipe,flags,motor_class=Motor):
+def motor_worker(args,pipe,flags,history,motor_class=Motor):
     """One process per motion job. Own GPIO only while the job is active."""
-    stop, enabled, limits_ok, fault, beat, pulses = flags
+    stop, enabled, limits_ok, fault, beat, pulses, passes = flags
     motor = None
     signal.signal(signal.SIGINT,signal.SIG_IGN)
     def terminate(*_):
@@ -334,6 +427,8 @@ def motor_worker(args,pipe,flags,motor_class=Motor):
         # Same gpiozero objects and initial EN inactive as the proven script.
         motor=motor_class(args)
         motor.shared_pulses=pulses
+        motor.history=history
+        history.record(0)
         motor.pulses=0
         pulses.value=0
         limits_ok.value=int(motor.safe())
@@ -346,10 +441,16 @@ def motor_worker(args,pipe,flags,motor_class=Motor):
             if not pipe.poll(.01):
                 continue
             command,value=pipe.recv()
-            if command!="move":
+            if command=="move":
+                guard()
+                motor.move(value,guard)
+            elif command=="sweep":
+                for delta in value:
+                    guard()
+                    motor.move(delta,guard)
+                    passes.value+=1
+            else:
                 raise ValueError("Neznámý příkaz motoru")
-            guard()
-            motor.move(value,guard)
             pipe.send(("ok",None))
     except (EOFError,BrokenPipeError):
         pass
@@ -377,6 +478,8 @@ class MotorProcess:
             self.ctx.RawValue("B",v) for v in (1,0,1,0))
         self.beat=self.ctx.RawValue("I",monotonic_ms())
         self.counter=self.ctx.RawValue("I",0)
+        self.completed_passes=self.ctx.RawValue("I",0)
+        self.history=StepHistory(self.ctx)
         self.process,self.pipe=None,None
         self.en=self
         self.lifecycle=threading.RLock()
@@ -410,10 +513,12 @@ class MotorProcess:
             self.limits_ok.value=1
             self.beat.value=monotonic_ms()
             self.counter.value=0
+            self.completed_passes.value=0
+            self.history.reset()
             self.pipe,child=self.ctx.Pipe()
             self.process=self.ctx.Process(target=motor_worker,
                 args=(self.args,child,(self.stop_flag,self.enabled,self.limits_ok,
-                    self.fault,self.beat,self.counter),self.motor_class),
+                    self.fault,self.beat,self.counter,self.completed_passes),self.history,self.motor_class),
                 name="hanzscan-stepper-job",daemon=True)
             self.process.start()
             child.close()
@@ -432,8 +537,13 @@ class MotorProcess:
                 raise
 
     def move(self,delta,guard):
-        if not delta:
-            return
+        if delta:
+            self.motion("move",delta,abs(delta),guard)
+
+    def sweep(self,deltas,guard):
+        self.motion("sweep",deltas,sum(abs(d) for d in deltas),guard)
+
+    def motion(self,command,value,total_steps,guard):
         with self.ipc_lock:
             process,pipe=self.process,self.pipe
             if process is None or pipe is None or not process.is_alive():
@@ -441,8 +551,8 @@ class MotorProcess:
             try:
                 guard()
                 self.beat.value=monotonic_ms()
-                pipe.send(("move",delta))
-                end=time.monotonic()+motion_timeout(delta,self.args)
+                pipe.send((command,value))
+                end=time.monotonic()+motion_timeout(total_steps,self.args)
                 while not pipe.poll(.01):
                     guard()
                     if time.monotonic()>end or not process.is_alive():
@@ -499,23 +609,28 @@ class ScanFile:
         tmp.write_text(json.dumps(self.meta,ensure_ascii=False,indent=2,allow_nan=False))
         tmp.replace(self.path/"metadata.json")
 
-    def append(self, points, yaw, sign, zero, pivot):
-        rows = [(*xyz(t,d,yaw,sign,zero,pivot),q,yaw,t,d) for t,d,q in points if d is not None]
-        with self.csv.open("a",newline="") as f:
-            csv.writer(f).writerows(rows)
-            f.flush()
-            os.fsync(f.fileno())
-        self.meta["slices"] += 1
+    def append_rows(self,rows,add_slice=False):
+        if rows:
+            with self.csv.open("a",newline="") as f:
+                csv.writer(f).writerows(rows)
+                f.flush()
+                os.fsync(f.fileno())
+        self.meta["slices"] += int(add_slice)
         self.meta["points"] += len(rows)
         self.save()
         return [r[:4] for r in rows]
+
+    def append(self, points, yaw, sign, zero, pivot):
+        rows = [(*xyz(t,d,yaw,sign,zero,pivot),q,yaw,t,d) for t,d,q in points if d is not None]
+        return self.append_rows(rows,add_slice=True)
 
     def finish(self, status, error):
         self.meta.update(status=status,error=error)
         self.save()
         with self.csv.open() as src, (self.path/"scan.ply.tmp").open("w") as out:
-            rows = list(csv.reader(src))[1:]
-            out.write(f"ply\nformat ascii 1.0\nelement vertex {len(rows)}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar quality\nend_header\n")
+            rows = csv.reader(src)
+            next(rows,None)
+            out.write(f"ply\nformat ascii 1.0\nelement vertex {self.meta['points']}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar quality\nend_header\n")
             for r in rows:
                 out.write(" ".join(r[:4])+"\n")
         (self.path/"scan.ply.tmp").replace(self.path/"scan.ply")
@@ -555,6 +670,10 @@ class Controller:
                         gpio=getattr(self.motor,"pin_state",None),motor_profile=motor_profile(self.args),
                         zeroed=bool(session and session == self.zero_owner and self.state == "ready"),
                         points=scan.meta["points"] if scan else 0,slices=scan.meta["slices"] if scan else 0,
+                        scan_mode=scan.meta.get("mode","slices") if scan else None,
+                        passes=scan.meta.get("passes",0) if scan else 0,
+                        passes_requested=scan.meta.get("passes_requested",0) if scan else 0,
+                        captured_frames=scan.meta.get("captured_frames",0) if scan else 0,
                         scan=scan.meta["id"] if scan else None,export=bool(scan and (scan.path/"scan.ply").exists()),
                         phone=time.monotonic()-self.last_phone < LEASE and self.last_phone > 0)
 
@@ -581,13 +700,23 @@ class Controller:
             arc = float(data["arc"])
             if not math.isfinite(arc) or not 0 < arc <= self.args.max_angle:
                 raise ValueError(f"Úhel musí být v rozsahu 0–{self.args.max_angle:g}°")
-            inc = int(data.get("increment",2))
-            if inc not in (1,2,5,10):
-                raise ValueError("Krok musí být 1/2/5/10°")
             gps = gps_value(data.get("gps"))
-            positions = targets(arc,inc,self.args.steps_per_rev)
-            if kind == "test":
-                positions = [positions[-1],0]
+            if kind == "sweep":
+                passes=int(data.get("passes",1))
+                direction=data.get("direction","right")
+                if not 1<=passes<=6 or direction not in ("left","right"):
+                    raise ValueError("Průjezdy 1–6, směr vlevo/vpravo")
+                end=round(arc*self.args.steps_per_rev/360)*(1 if direction=="right" else -1)
+                if not end:
+                    raise ValueError("Úhel je příliš malý")
+                positions=[end if i%2==0 else 0 for i in range(passes)]
+            else:
+                inc=int(data.get("increment",2))
+                if inc not in (1,2,5,10):
+                    raise ValueError("Krok musí být 1/2/5/10°")
+                positions=targets(arc,inc,self.args.steps_per_rev)
+                if kind=="test":
+                    positions=[positions[-1],0]
         with self.lock:
             self.check_sequence(session,data.get("seq"))
             if self.closing or self.job or not self.motor:
@@ -599,7 +728,7 @@ class Controller:
                 raise ValueError("Potvrď mechanickou nulu a volnou dráhu")
             if not self.motor.safe():
                 raise ValueError(getattr(self.motor,"pin_state",{}).get("summary","Koncový spínač otevřen"))
-            if kind == "scan" and not self.sensors.status()["lidar"]:
+            if kind in ("scan","sweep") and not self.sensors.status()["lidar"]:
                 raise ValueError("LiDAR neposílá platné rámce")
             self.cancel.clear()
             self.owner,self.owner_time,self.zero_owner = session,time.monotonic(),None
@@ -607,7 +736,7 @@ class Controller:
             self.operation = kind
             self.motor.pulses = 0
             self.requested_pulses = sum(abs(y-x) for x,y in zip([0]+positions,positions))
-            self.job = threading.Thread(target=self.run,args=(kind,positions,gps),daemon=True)
+            self.job = threading.Thread(target=self.run_sweep if kind=="sweep" else self.run,args=(kind,positions,gps),daemon=True)
             self.job.start()
 
     def guard(self):
@@ -676,6 +805,95 @@ class Controller:
             with self.lock:
                 self.state,self.error,self.angle = status,error,None
                 self.owner,self.job = None,None
+
+    def run_sweep(self,kind,positions,gps):
+        # One continuous motion per pass, no stop-and-settle at each LiDAR frame.
+        scan=stream=None
+        pending=[]
+        status,error,position="complete",None,0
+        last_flush=time.monotonic()
+        args=self.args
+
+        def flush():
+            nonlocal last_flush
+            if pending:
+                cloud=scan.append_rows(pending)
+                pending.clear()
+                with self.lock:
+                    self.cloud.extend(cloud)
+                    if len(self.cloud)>80000:
+                        self.cloud=self.cloud[::2]
+            last_flush=time.monotonic()
+
+        def drain(check=True):
+            if check:
+                self.guard()
+                if not self.sensors.status()["lidar"]:
+                    raise RuntimeError("LiDAR přestal posílat platné rámce")
+                if stream.dropped:
+                    raise RuntimeError("Přetečení fronty LiDARu")
+            while True:
+                try:
+                    received,frame=stream.queue.get_nowait()
+                except queue.Empty:
+                    break
+                rows,missed=timed_rows(received,frame,self.motor.history,args.steps_per_rev,
+                    args.theta_sign,args.theta_zero,args.pivot)
+                pending.extend(rows)
+                scan.meta["captured_frames"]+=1
+                scan.meta["unmatched_points"]+=missed
+            scan.meta["passes"]=self.motor.completed_passes.value
+            with self.lock:
+                self.angle=self.motor.history.current.value*360/args.steps_per_rev
+            if len(pending)>=512 or (pending and time.monotonic()-last_flush>.5):
+                flush()
+
+        try:
+            self.guard()
+            scan=ScanFile(args.data,dict(gps=gps,level=self.sensors.status()["level"],
+                steps_per_rev=args.steps_per_rev,theta_sign=args.theta_sign,theta_zero=args.theta_zero,
+                pivot_m=args.pivot,geometry="vertical_plane_manual_calibration",
+                mode="continuous",passes=0,passes_requested=len(positions),
+                requested_arc=abs(positions[0])*360/args.steps_per_rev,
+                direction="right" if positions[0]>0 else "left",
+                captured_frames=0,unmatched_points=0,
+                timing="estimated UART frame/point time matched to commanded STEP history",
+                motor_profile=motor_profile(args)))
+            with self.lock:
+                self.scan,self.cloud=scan,[]
+                self.guard()
+                self.motor.en.on()
+            stream=self.sensors.open_stream()
+            deltas=[target-prev for prev,target in zip([0]+positions,positions)]
+            # Send all sweeps at once. The motor worker never waits for the
+            # parent, the LiDAR, or a disk flush at reversal boundaries.
+            self.motor.sweep(deltas,drain)
+            drain()
+        except InterruptedError as exc:
+            status,error="stopped",str(exc)
+        except Exception as exc:
+            status,error="error",str(exc)
+        finally:
+            if stream is not None:
+                self.sensors.close_stream(stream)
+            try:
+                self.motor.off()
+            except Exception as exc:
+                status,error="error","Motor OFF: "+str(exc)
+            if scan is not None:
+                try:
+                    if stream is not None:
+                        drain(check=False)
+                        flush()
+                    if status=="complete" and not scan.meta["points"]:
+                        status,error="error","LiDAR: žádné body se nepodařilo přiřadit k úhlu"
+                    scan.finish(status,error)
+                except Exception as exc:
+                    status,error="error",str(exc)
+            with self.lock:
+                self.state,self.error,self.angle=status,error,None
+                self.owner,self.job=None,None
+
 
     def check_sequence(self,session,seq):
         # Called with the controller lock. A delayed START cannot overtake a
@@ -837,7 +1055,7 @@ def handler(ctrl):
                     return
                 if self.path=="/api/zero":
                     ctrl.zero(session,data.get("confirmed") is True)
-                elif self.path in ("/api/test","/api/scan","/api/jog"):
+                elif self.path in ("/api/test","/api/scan","/api/jog","/api/sweep"):
                     ctrl.start(session,self.path.split("/")[-1],data)
                 elif self.path=="/api/stop":
                     ctrl.stop(session,data.get("seq"))

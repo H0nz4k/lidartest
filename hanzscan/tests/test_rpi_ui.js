@@ -7,9 +7,9 @@ let fail=false,confirm=true;
 const context=vm.createContext({document:{getElementById:el},window:{addEventListener(){},isSecureContext:false,confirm:()=>confirm},crypto:{getRandomValues:a=>a.fill(2)},devicePixelRatio:1,setInterval(){},setTimeout(){},navigator:{},fetch:async(url,opt)=>{
  const body=opt.body?JSON.parse(opt.body):null;calls.push({url,body});assert.equal(opt.headers["X-HanzScan-Control"],"1");if(fail)throw Error("offline");
  if(url==="/api/jog"){assert.equal(body.confirmed,true);s={...s,state:"running",operation:"jog",requested_pulses:800};}
- if(url==="/api/scan"){
+ if(url==="/api/sweep"){
    if(!s.lidar)return {ok:false,json:async()=>({error:"LiDAR neposílá platné rámce"})};
-   assert.equal(body.confirmed,true);s={...s,state:"running",operation:"scan"};
+   assert.equal(body.confirmed,true);s={...s,state:"running",operation:"sweep"};
  }
  if(url==="/api/stop")s={...s,state:"stopped"};
  if(url==="/api/clear")s={...s,points:0,slices:0,scan:null,export:false};
@@ -20,7 +20,7 @@ vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
 const ev=x=>vm.runInContext(x,context);
 const latest=()=>calls.at(-1);
 (async()=>{
- el("arc").value="10";el("inc").value="2";
+ el("arc").value="10";el("passes").value="2";el("sweepdir").value="right";
  await ev("poll()");
  assert.equal(el("left").disabled,false);assert.equal(el("right").disabled,false);
  assert.equal(el("start").disabled,false);assert.match(el("levelstatus").textContent,/neblokuje sken/);
@@ -33,11 +33,11 @@ const latest=()=>calls.at(-1);
  await ev('act("stop",{})');
  await ev('act("jog",{direction:"roundtrip",confirmed:true})');assert.equal(latest().body.direction,"roundtrip");
  await ev('act("stop",{})');
- el("arc").value="45";el("start").onclick();assert.match(el("error").textContent,/10°/);assert(!calls.some(c=>c.url==="/api/scan"));
- el("arc").value="10";await ev('act("scan",{arc:10,increment:2,confirmed:true})');assert.match(el("error").textContent,/LiDAR/);
+ el("arc").value="45";el("start").onclick();assert.match(el("error").textContent,/10°/);assert(!calls.some(c=>c.url==="/api/sweep"));
+ el("arc").value="10";await ev('act("sweep",{arc:10,passes:2,direction:"right",confirmed:true})');assert.match(el("error").textContent,/LiDAR/);
  await ev("poll()");assert.match(el("error").textContent,/LiDAR/);
  s={...s,lidar:true};await ev("poll()");
- await ev('act("scan",{arc:10,increment:2,confirmed:true})');assert.equal(el("start").disabled,true);assert.equal(el("state").textContent,"Skenování");
+ await ev('act("sweep",{arc:10,passes:2,direction:"right",confirmed:true})');assert.equal(el("start").disabled,true);assert.equal(el("state").textContent,"Plynulé skenování");
  await ev('act("stop",{})');
  s={...s,scan:"test-scan",points:50,slices:1,export:true};await ev("poll()");assert.equal(el("clear").disabled,false);
  await ev('act("clear",{})');assert.equal(el("counts").textContent,"0 bodů • 0 řezů");assert.equal(el("clear").disabled,true);

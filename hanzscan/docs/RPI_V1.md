@@ -145,7 +145,7 @@ python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 -
 - Pro sken nastav mechanickou nulu při odpojeném VMOT, zkontroluj
   dráhu a znovu zapni VMOT. Zadej rozsah a klikni START SCAN; v jediném
   potvrzovacím dialogu potvrď nulu a volnou dráhu. Vodováha je volitelná.
-  Sken končí bez automatického návratu. Nový sken vyžaduje novou nulu.
+  Při sudém počtu průjezdů sken končí na výchozí pozici, při lichém na konci. Nový sken vyžaduje potvrzenou výchozí polohu.
 
 První rozsah skenu je 10°; `--bench-test` ho nezvětšuje.
 Po ověření skutečného převodu, směru, kabelů a NC spínačů lze zvyšovat
@@ -225,14 +225,26 @@ sudo systemctl enable --now hanzscan-v1.service
 systemctl status hanzscan-v1.service --no-pager
 ```
 
-## Sken a data
+## Plynulý 3D sken a data
 
-LiDAR dekóduje jen příchozí UART, neposílá příkazy. Na každé poloze
-vyčká 350 ms a odečte jednu celou otáčku mezi dvěma nulami. Při ztrátě
-telefonu zastaví pohyb po nejvýše 5 s od posledního heartbeat plus
-doba právě probíhajícího impulzu/IO; pouze softwarová pojistka.
-Při ztrátě platných dat zastaví po časovém limitu. Udržuj stránku v
-popředí a displej aktivní. Není to autonomní terénní SLAM.
+Výchozí webový režim nepoužívá kroky po úhlech ani čekání na celé otáčky
+LiDARu. Nastav rozsah (např. 180°), 2/4/6 průjezdů a počáteční směr.
+Dva průjezdy = tam a zpět, čtyři = dva cykly, šest = tři cykly.
+Při 100 impulsech/s a 3200 impulsech/otáčku trvá jeden 180° průjezd
+nominálně 16 sekund. Mezi průjezdy je jen 100 ms ověřená pauza po změně
+DIR; všechny průjezdy předá hlavní proces motoru najednou.
+
+S9 se čte průběžně. Každý platný bod dostane odhad času měření podle
+času příjmu UART, délky rámce a RPM, spárovaný s historií skutečně
+odeslaných STEP impulsů a znaménkem směru. Není to hardwarová časová
+synchronizace ani enkodérová poloha. Prozatím může být mračno přibližné;
+ztracené kroky či vůle narušují registraci průjezdů. Metadata uvádějí
+počet průjezdů, rámců, bodů bez dostupné historie a použitý profil.
+Body se průběžně ukládají do CSV, PLY vzniká po dokončení/STOP.
+
+Po ztrátě telefonu nebo výpadku platných dat LiDARu se pohyb bezpečně
+zruší, nikoli čeká na další řez. Starý režim po řezech zůstává jen pro
+kompatibilitu dřívějšího API, web nyní spouští plynulý režim.
 
 Každý sken je v nové složce `~/hanzscan-data/`:
 - `points.csv` průběžně ukládané XYZ, raw kvalita, oba úhly, vzdálenost;
