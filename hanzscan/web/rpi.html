@@ -43,7 +43,8 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
 </section>
 <section class="scan">
   <h2>Plynulý 3D sken</h2>
-  <div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="180" value="180"></label><label>Průjezdy<select id="passes"><option value="1">1×</option><option value="2" selected>2× – tam/zpět</option><option value="4">4×</option><option value="6">6×</option></select></label></div>
+  <div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="180" value="180"></label><label>Průjezdy (1–100)<input id="passes" type="number" inputmode="numeric" min="1" max="100" step="1" value="2" list="presets"><datalist id="presets"><option value="1"></option><option value="2"></option><option value="4"></option><option value="6"></option><option value="8"></option><option value="10"></option><option value="12"></option><option value="16"></option><option value="20"></option><option value="24"></option><option value="30"></option><option value="40"></option><option value="50"></option><option value="60"></option><option value="80"></option><option value="100"></option></datalist></label></div>
+  <small>2 průjezdy = jednou tam a zpět. Sudý počet vrátí hlavu na start.</small>
   <div class="grid" style="margin-top:8px"><label>Korekce LiDARu (°)<input id="theta" type="number" step="any"></label><label>Směr prvního průjezdu<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div><div class="actions" style="margin-top:10px"><button class="start" id="start" disabled>START SCAN</button><span id="scanlimit" class="muted" style="align-self:center">Max. 10°</span></div>
 </section>
 <section class="levelcard">
@@ -73,7 +74,7 @@ function controls(){
  const connected=!!state,available=connected&&state.motion&&!active()&&!pending;
  for(const id of ["left","right","roundtrip"])$(id).disabled=!(available&&state.bench);
  $("start").disabled=!available;
- for(const id of [...tuneIds,"theta"])$(id).disabled=!available;
+ for(const id of [...tuneIds,"theta","arc","passes","sweepdir"])$(id).disabled=!available;
  $("stop").disabled=!connected;
  $("ply").disabled=!state?.export;$("meta").disabled=!state?.scan;$("clear").disabled=!state?.scan||active()||pending;
 }
@@ -150,6 +151,7 @@ $("start").onclick=()=>{
   if(!state||!Number.isFinite(arc)||arc<1||arc>state.max_angle)throw Error("Zadej rozsah 1–"+(state?.max_angle||10)+"°.");
   const gps=position();
   const passes=Number($("passes").value),direction=$("sweepdir").value;
+  if(!Number.isInteger(passes)||passes<1||passes>100)throw Error("Zadej celý počet průjezdů od 1 do 100.");
   if(window.confirm("Plynulý sken "+arc+"°, "+(direction==="right"?"nejprve vpravo":"nejprve vlevo")+", "+passes+" průjezdů? Výchozí poloha, dráha a kabely jsou ověřené."))act("sweep",{arc,passes,direction,gps,confirmed:true});
  }catch(e){localError=e.message;error();}
 };

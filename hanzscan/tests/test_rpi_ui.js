@@ -45,6 +45,15 @@ const latest=()=>calls.at(-1);
  assert.match(el("timing").textContent,/9.99–10.10/);
  await ev('act("sweep",{arc:10,passes:2,direction:"right",confirmed:true})');assert.equal(el("start").disabled,true);assert.equal(el("state").textContent,"Plynulé skenování");assert.equal(latest().body.theta_zero,102.8);
  await ev('act("stop",{})');
+ for(const value of ["","0","6.5","101"]){
+   el("passes").value=value;const before=calls.length;el("start").onclick();
+   assert.match(el("error").textContent,/1 do 100/);assert.equal(calls.length,before);
+ }
+ for(const passes of [12,100]){
+   el("passes").value=String(passes);el("start").onclick();await new Promise(resolve=>setImmediate(resolve));
+   assert.equal(latest().url,"/api/sweep");assert.equal(latest().body.passes,passes);
+   assert.equal(el("passes").disabled,true);await ev('act("stop",{})');
+ }
  s={...s,scan:"test-scan",points:50,slices:1,export:true};await ev("poll()");assert.equal(el("clear").disabled,false);
  await ev('act("clear",{})');assert.equal(el("counts").textContent,"0 bodů • 0 řezů");assert.equal(el("clear").disabled,true);
  ev('level({roll:.5,pitch:-.5,stable:true})');assert.equal(el("levelstatus").textContent,"Vyrovnáno ±1°");

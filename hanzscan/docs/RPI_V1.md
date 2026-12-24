@@ -233,8 +233,12 @@ systemctl status hanzscan-v1.service --no-pager
 ## Plynulý 3D sken a data
 
 Výchozí webový režim nepoužívá kroky po úhlech ani čekání na celé otáčky
-LiDARu. Nastav rozsah (např. 180°), 2/4/6 průjezdů a počáteční směr.
-Dva průjezdy = tam a zpět, čtyři = dva cykly, šest = tři cykly.
+LiDARu. Nastav rozsah (např. 180°), 1 až 100 průjezdů a počáteční směr.
+Do pole Průjezdy můžeš zadat libovolné celé číslo v tomto rozsahu.
+Dva průjezdy jsou jeden cyklus tam a zpět. Po 12 průjezdech (6 cyklech)
+se hlava vrátí na start. Lichý počet ji nechá na protější straně.
+U dlouhých skenů počítej s místem pro CSV i PLY. Server odesílá hotové
+soubory po 64 KiB, aby nemusel držet celý export v paměti.
 Při 100 impulsech/s a 3200 impulsech/otáčku trvá jeden 180° průjezd
 nominálně 16 sekund. Před prvním impulsem je prodleva 100 ms,
 po změně DIR mezi průjezdy 1 ms. Hlavní proces předá všechny průjezdy

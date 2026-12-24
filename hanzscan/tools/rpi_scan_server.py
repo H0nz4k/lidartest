@@ -11,6 +11,7 @@ import os
 import re
 import secrets
 import signal
+import shutil
 import subprocess
 import sys
 import threading
@@ -25,6 +26,7 @@ from motor_test import pulse_rate
 HEADER = b"\x55\xaa\x03\x08"
 DEFAULT_SERIAL = "/dev/serial0"
 LEASE = 5
+MAX_PASSES = 100
 RGB_PINS = (20, 16, 21)  # R, G, B; physical 38, 36, 40 (bench verified)
 WEB = Path(__file__).resolve().parents[1] / "web" / "rpi.html"
 
@@ -765,10 +767,14 @@ class Controller:
                 settings.theta_zero=float(data.get("theta_zero",self.args.theta_zero))
                 if not math.isfinite(settings.theta_zero):
                     raise ValueError("Neplatná korekce úhlu LiDARu")
-                passes=int(data.get("passes",1))
+                passes=data.get("passes",1)
+                if isinstance(passes,str) and passes.isdecimal():
+                    passes=int(passes)
+                if type(passes) is not int or not 1<=passes<=MAX_PASSES:
+                    raise ValueError(f"Zadej celý počet průjezdů od 1 do {MAX_PASSES}")
                 direction=data.get("direction","right")
-                if not 1<=passes<=6 or direction not in ("left","right"):
-                    raise ValueError("Průjezdy 1–6, směr vlevo/vpravo")
+                if direction not in ("left","right"):
+                    raise ValueError("Zvol směr vlevo nebo vpravo")
                 end=round(arc*self.args.steps_per_rev/360)*(-1 if direction=="right" else 1)
                 if not end:
                     raise ValueError("Úhel je příliš malý")
@@ -1061,9 +1067,13 @@ def handler(ctrl):
 
         def send(self,data,status=200,typ="application/json",filename=None):
             content=data if isinstance(data,bytes) else json.dumps(data,allow_nan=False).encode()
+            self.headers_for(len(content),status,typ,filename)
+            self.wfile.write(content)
+
+        def headers_for(self,size,status,typ,filename):
             self.send_response(status)
             self.send_header("Content-Type",typ)
-            self.send_header("Content-Length",str(len(content)))
+            self.send_header("Content-Length",str(size))
             self.send_header("Cache-Control","no-store")
             self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("X-Frame-Options","DENY")
@@ -1071,7 +1081,6 @@ def handler(ctrl):
             if filename:
                 self.send_header("Content-Disposition",f'attachment; filename="{filename}"')
             self.end_headers()
-            self.wfile.write(content)
 
         def local_command(self):
             if self.headers.get("X-HanzScan-Control") != "1":
@@ -1101,7 +1110,10 @@ def handler(ctrl):
                 if not file or not file.exists():
                     self.send({"error":"Soubor není hotový"},404)
                     return
-                self.send(file.read_bytes(),typ="application/octet-stream",filename=scan.path.name+"-"+name)
+                # Long sweeps can export hundreds of MB on a Pi with 1 GB RAM.
+                with file.open("rb") as src:
+                    self.headers_for(os.fstat(src.fileno()).st_size,200,"application/octet-stream",scan.path.name+"-"+name)
+                    shutil.copyfileobj(src,self.wfile,length=64*1024)
             else:
                 self.send({"error":"Nenalezeno"},404)
 

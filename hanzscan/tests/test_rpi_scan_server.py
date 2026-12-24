@@ -162,30 +162,41 @@ class Tests(unittest.TestCase):
         self.assertEqual(len(rows),8)
         self.assertTrue(all(abs(r[4]-1.125)<1e-8 for r in rows))
 
-    def test_continuous_two_pass_scan(self):
+    def test_continuous_scan(self):
+        for passes,arc in [(2,18),(12,4),(100,1)]:
+            with self.subTest(passes=passes):
+                self.check_continuous_scan(passes,arc)
+
+    def check_continuous_scan(self,passes,arc):
         with tempfile.TemporaryDirectory() as d:
             args=SimpleNamespace(data=Path(d),bench_test=True,max_angle=180,steps_per_rev=3200,theta_sign=1,theta_zero=0,pivot=(0,0,0),limits=False,reverse=False)
             motor=MotorProcess(args,WorkerFakeMotor,park=lambda:dict(ok=True,summary="parked",readings=[]))
             c=Controller(args,FakeLiveSensors(),motor)
             session="session1234567890"
             try:
-                c.start(session,"sweep",{"arc":18,"passes":2,"direction":"right","confirmed":True,"theta_zero":103,"min_pps":80,"ramp":50})
+                for invalid in [0,-1,6.7,True,101]:
+                    with self.assertRaises(ValueError):
+                        c.start(session,"sweep",{"arc":arc,"passes":invalid,"confirmed":True})
+                    self.assertIsNone(c.job)
+                c.start(session,"sweep",{"arc":arc,"passes":passes,"direction":"right","confirmed":True,"theta_zero":103,"min_pps":80,"ramp":50})
                 job=c.job
                 if job: job.join(4)
                 self.assertEqual(c.state,"complete",c.error)
-                self.assertEqual(c.scan.meta["passes"],2)
+                self.assertEqual(c.scan.meta["passes"],passes)
+                self.assertEqual(c.status()["passes_requested"],passes)
+                self.assertEqual(motor.history.current.value,0)
                 self.assertEqual(c.scan.meta["direction"],"right")
                 self.assertEqual(c.scan.meta["theta_zero"],103)
                 self.assertEqual(tuple(c.scan.meta["motor_profile"]),(80,100,50))
                 self.assertEqual(args.theta_zero,0)
                 self.assertEqual(c.scan.meta["mode"],"continuous")
                 self.assertGreater(c.scan.meta["points"],0)
-                self.assertEqual(motor.pulses,320)
+                self.assertEqual(motor.pulses,round(arc*3200/360)*passes)
                 self.assertIsNone(motor.process)
                 with c.scan.csv.open() as src:
                     yaws=[float(r["yaw_deg"]) for r in csv.DictReader(src)]
-                self.assertLess(min(yaws),-10)
-                self.assertGreater(max(yaws),-3)
+                self.assertLess(min(yaws),-arc/2)
+                self.assertGreater(max(yaws),-arc/2)
                 self.assertTrue(any(b>a for a,b in zip(yaws,yaws[1:])))
                 self.assertTrue(any(b<a for a,b in zip(yaws,yaws[1:])))
                 self.assertTrue((c.scan.path/"scan.ply").exists())
@@ -410,6 +421,10 @@ class Tests(unittest.TestCase):
                 self.assertEqual(post("heartbeat")["points"],4)
                 self.assertFalse(motor.en.active)
                 saved=c.scan.path
+                for route,filename in [("ply","scan.ply"),("metadata","metadata.json")]:
+                    with urlopen(base+"/api/"+route) as response:
+                        self.assertEqual(response.read(),(saved/filename).read_bytes())
+                        self.assertEqual(int(response.headers["Content-Length"]),(saved/filename).stat().st_size)
                 cleared=post("clear")
                 self.assertEqual(cleared["points"],0)
                 self.assertIsNone(cleared["scan"])
