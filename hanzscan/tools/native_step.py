@@ -1,0 +1,39 @@
+"""ctypes bridge to the GPIO23-only STEP clock. No Python per edge."""
+import ctypes as c
+import errno
+import os
+
+class State(c.Structure):
+    _fields_=[(key,c.c_void_p) for key in
+              "stop beat pulses times positions count current intervals shortest longest worst".split()]
+
+
+def check(rc):
+    if rc==-errno.ECANCELED:
+        raise InterruptedError("STOP")
+    if rc<0:
+        raise RuntimeError(f"STEP GPIO23: {os.strerror(-rc)}")
+    return rc
+
+
+class NativeStep:
+    def __init__(self,path):
+        self.lib=c.CDLL(str(path))
+        self.lib.step_open.argtypes=[]
+        self.lib.step_low.argtypes=[c.c_int]
+        self.lib.step_run.argtypes=[c.c_int,c.POINTER(State),c.c_uint,c.c_uint,c.c_int,
+                                    c.c_double,c.c_double,c.c_int]
+        self.fd=check(self.lib.step_open())
+
+    def run(self,delta,profile,h,stop,beat,pulses,lease):
+        values=(stop,beat,pulses,h.time,h.pos,h.count,h.current,h.intervals,h.shortest,h.longest,h.worst)
+        state=State(*(c.addressof(v) for v in values))
+        check(self.lib.step_run(self.fd,c.byref(state),h.SIZE,lease,delta,*profile))
+
+    def off(self):
+        check(self.lib.step_low(self.fd))
+
+    def close(self):
+        if self.fd>=0:
+            os.close(self.fd)
+            self.fd=-1

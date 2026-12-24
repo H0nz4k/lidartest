@@ -1,10 +1,10 @@
 const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
 const elements=new Map(),calls=[];
-const ctx={scale(){},fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(){}};
+const ctx={getImageData(x,y,w,h){return {data:new Uint8ClampedArray(w*h*4)}},putImageData(){},scale(){},fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(){}};
 function el(id){if(!elements.has(id))elements.set(id,{textContent:"",value:"",disabled:false,style:{},clientWidth:180,clientHeight:250,parentElement:{clientWidth:180},classList:{add(){},remove(){},toggle(){}},getContext:()=>ctx});return elements.get(id);}
 let s={right_dir_high:true,theta_default:103,motor_defaults:[100,100,200],motor_profile:[100,100,200],state:"idle",lidar:false,frames:40,motion:true,bench:true,max_angle:10,points:0,slices:0,angle:null,export:false,scan:null,level:null,pulses:0,requested_pulses:0};
 let fail=false,confirm=true;
-const context=vm.createContext({document:{getElementById:el},window:{addEventListener(){},isSecureContext:false,confirm:()=>confirm},crypto:{getRandomValues:a=>a.fill(2)},devicePixelRatio:1,setInterval(){},setTimeout(){},navigator:{},fetch:async(url,opt)=>{
+const context=vm.createContext({document:{getElementById:el},window:{addEventListener(){},isSecureContext:false,confirm:()=>confirm},crypto:{getRandomValues:a=>a.fill(2)},TextDecoder,devicePixelRatio:1,setInterval(){},setTimeout(){},navigator:{},fetch:async(url,opt)=>{
  const body=opt.body?JSON.parse(opt.body):null;calls.push({url,body});assert.equal(opt.headers["X-HanzScan-Control"],"1");if(fail)throw Error("offline");
  if(url==="/api/jog"){assert.equal(body.confirmed,true);s={...s,state:"running",operation:"jog",requested_pulses:800};}
  if(url==="/api/sweep"){
@@ -55,10 +55,13 @@ const latest=()=>calls.at(-1);
    assert.equal(latest().url,"/api/sweep");assert.equal(latest().body.passes,passes);
    assert.equal(el("passes").disabled,true);await ev('act("stop",{})');
  }
+ el("align").checked=true;el("voxel").value="5";el("exportmode").value="distance";
  el("hd").checked=true;el("hd").onchange();el("hdspeed").value="50";el("background").checked=true;
  assert.equal(el("hdspeed").disabled,false);
  el("start").onclick();await new Promise(resolve=>setImmediate(resolve));
  assert.equal(latest().body.high_density,true);assert.equal(latest().body.background,true);
+ assert.equal(latest().body.voxel_mm,5);assert.equal(latest().body.color_mode,"distance");
+ assert.equal(latest().body.align,true);
  assert.equal(latest().body.hd_speed,50);assert(!("min_pps" in latest().body));
  s={...s,sweep:{remaining_s:95,background:true,high_density:true,speed:53}};await ev("poll()");
  assert.match(el("eta").textContent,/1 min 35 s/);assert.match(el("profile").textContent,/53 STEP/);
@@ -69,6 +72,14 @@ const latest=()=>calls.at(-1);
  await ev('act("clear",{})');assert.equal(el("counts").textContent,"0 bodů • 0 řezů");assert.equal(el("clear").disabled,true);
  ev('level({roll:.5,pitch:-.5,stable:true})');assert.equal(el("levelstatus").textContent,"Vyrovnáno ±1°");
  el("gps").onclick();assert.match(el("gpsnote").textContent,/HTTP hotspot/);
+ s={...s,level:{calibrated:true,roll:0,pitch:0,stable:true}};
+ await ev('act("level",{confirmed:true,reset:false})');
+ assert.equal(latest().url,"/api/level");assert.equal(el("uncalibrate").disabled,false);
+ context.file=new Blob(["ply\nformat ascii 1.0\nelement vertex 2\nproperty float x\nproperty float y\nproperty float z\nend_header\n1 2 3\n0 0 0\n"]);
+ await ev("readPly(file)");assert.equal(ev("current().length"),2);
+ el("view-top").onclick();assert.equal(ev("mode"),"top");
+ el("palette").value="distance";el("palette").onchange();assert.equal(el("legend").textContent,"0 m → 4 m");
+ el("live").onclick();assert.equal(ev("offline"),null);
  fail=true;await ev("poll()");assert.equal(el("link").textContent,"Odpojeno");assert.equal(el("start").disabled,true);
  console.log("PASS: RPi UI independent jog, direct START, STOP, error persistence, GPS and optional level");
 })().catch(e=>{console.error(e);process.exitCode=1;});

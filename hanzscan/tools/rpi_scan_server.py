@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """HanzScan V1: local, authenticated Raspberry Pi controller, no automatic motion."""
 import argparse
+from collections import deque
+from scan_processing import estimate_csv,rotated_rows,write_color
 import copy
 import csv
 import json
@@ -86,7 +88,15 @@ class Turns:
 
 
 class Sensors:
-    def __init__(self, port, imu):
+    def __init__(self, port, imu, data=None):
+        self.reference_file=Path(data)/"imu-zero.json" if data else None
+        self.reference=None
+        self.gravity=deque(maxlen=16)
+        if self.reference_file and self.reference_file.exists():
+            ref=json.loads(self.reference_file.read_text())
+            if len(ref)!=2 or not all(math.isfinite(x) for x in ref):
+                raise ValueError("Chybná kalibrace MPU")
+            self.reference=ref
         self.port, self.imu = port, imu
         self.lock = threading.Lock()
         self.stop = threading.Event()
@@ -158,17 +168,50 @@ class Sensors:
                     b = bus.read_i2c_block_data(addr, 0x3B, 6)
                     v = [int.from_bytes(bytes(b[i:i+2]), "big", signed=True)/16384 for i in (0, 2, 4)]
                     smoothed = v if smoothed is None else [a*.8+b*.2 for a,b in zip(smoothed,v)]
-                    level = tilt(smoothed)
                     with self.lock:
-                        self.level, self.level_time = level, time.monotonic()
+                        self.gravity.append(v)
+                        self.level,self.level_time=self.read_level(smoothed),time.monotonic()
                     self.stop.wait(.05)
             except Exception:
                 with self.lock:
                     self.level = None
+                    self.gravity.clear()
                 self.stop.wait(1)
             finally:
                 if bus is not None:
                     bus.close()
+
+    def read_level(self,v):
+        raw=tilt(v)
+        if self.reference is None:
+            return dict(raw,calibrated=False)
+        r,p=map(math.radians,self.reference)
+        x,y,z=v
+        y,z=y*math.cos(r)-z*math.sin(r),y*math.sin(r)+z*math.cos(r)
+        x,z=x*math.cos(p)+z*math.sin(p),-x*math.sin(p)+z*math.cos(p)
+        return dict(tilt((x,y,z)),calibrated=True,raw=raw,reference=self.reference)
+
+    def set_level(self,reset):
+        with self.lock:
+            if not self.reference_file:
+                raise ValueError("Chybí úložiště kalibrace")
+            if reset:
+                self.reference_file.unlink(missing_ok=True)
+                self.reference=None
+            else:
+                if len(self.gravity)<16 or time.monotonic()-self.level_time>.3:
+                    raise ValueError("MPU není připravené. Nech skener sekundu v klidu.")
+                avg=[sum(col)/len(self.gravity) for col in zip(*self.gravity)]
+                if not .90<math.hypot(*avg)<1.1 or max(math.dist(v,avg) for v in self.gravity)>.035:
+                    raise ValueError("MPU není v klidu. Vyrovnej základnu a počkej sekundu.")
+                raw=tilt(avg)
+                ref=[raw["roll"],raw["pitch"]]
+                tmp=self.reference_file.with_suffix(".tmp")
+                tmp.write_text(json.dumps(ref))
+                tmp.replace(self.reference_file)
+                self.reference=ref
+            if self.gravity:
+                self.level=self.read_level([sum(col)/len(self.gravity) for col in zip(*self.gravity)])
 
     def status(self):
         with self.lock:
@@ -310,7 +353,7 @@ def motion_timeout(delta,args):
 
 
 class StepHistory:
-    """Shared ring of commanded STEP positions and monotonic millisecond times."""
+    """Shared ring of commanded STEP positions and monotonic microsecond times."""
     SIZE=4096
     MASK=0xFFFFFFFF
 
@@ -344,13 +387,17 @@ class StepHistory:
     def record(self,position,when=None):
         seq=self.count.value
         idx=seq%self.SIZE
-        self.time[idx]=monotonic_ms() if when is None else when&self.MASK
+        self.time[idx]=(time.monotonic_ns()//1000 if when is None else round(when*1000))&self.MASK
         self.pos[idx]=position
         self.current.value=position
         self.count.value=seq+1
 
     def at(self,when):
-        target=int(when*1000)&self.MASK
+        item=self.sample(when)
+        return item[0] if item else None
+
+    def sample(self,when):
+        target=round(when*1_000_000)&self.MASK
         end=self.count.value
         for seq in range(end-1,max(-1,end-self.SIZE-1),-1):
             idx=seq%self.SIZE
@@ -359,28 +406,56 @@ class StepHistory:
             if ((target-stamp)&self.MASK)<0x80000000:
                 # Reject data if the writer wrapped over this slot mid-read.
                 if self.count.value-seq<=self.SIZE:
-                    return position
+                    return position,seq
                 return None
         return None
 
 
-def timed_rows(received,frame,history,spr,sign,zero,pivot):
+class FrameClock:
+    """Track scan phase in UART order. Never rewind estimated sample time."""
+    def __init__(self,pass_steps):
+        self.steps=pass_steps
+        self.last=None
+        self.angle=None
+        self.corrections=0
+
+    def interval(self,frame,end,duration):
+        start=end-duration
+        if self.last is not None:
+            gap=(frame.start-self.angle)%360
+            if frame.rpm>0 and gap<45:
+                predicted=self.last+gap/(6*frame.rpm)
+                # Reduce USB delivery jitter. Re-lock on longer discontinuities.
+                if abs(predicted-start)<.020:
+                    start=min(start,predicted+.08*(start-predicted))
+            if start<self.last:
+                self.corrections+=1
+                start=self.last
+        self.angle=frame.end
+        self.last=max(start,min(end,start+duration))
+        return start,self.last
+
+
+def timed_rows(received,frame,history,spr,sign,zero,pivot,clock=None):
     """Approximate acquisition time using UART serialization and LiDAR RPM."""
     span=(frame.end-frame.start)%360
     duration=span/(frame.rpm*6) if frame.rpm>0 else 0
     end=received-36*10/115200
+    start,end=clock.interval(frame,end,duration) if clock else (end-duration,end)
     rows=[]
     missed=0
     for i,(theta,d,q) in enumerate(frame.points):
         if d is None:
             continue
-        stamp=end-duration*(1-i/max(1,len(frame.points)-1))
-        position=history.at(stamp)
-        if position is None:
+        stamp=start+(end-start)*i/max(1,len(frame.points)-1)
+        item=history.sample(stamp)
+        if item is None:
             missed+=1
             continue
+        position,seq=item
         yaw=360*position/spr
-        rows.append((*xyz(theta,d,yaw,sign,zero,pivot),q,yaw,theta,d))
+        extra=(1+max(0,seq-1)//clock.steps,round(stamp*1e6),seq) if clock else ()
+        rows.append((*xyz(theta,d,yaw,sign,zero,pivot),q,yaw,theta,d,*extra))
     return rows,missed
 
 
@@ -393,7 +468,11 @@ class Motor:
     def __init__(self, args):
         from gpiozero import OutputDevice, DigitalInputDevice
         self.en = OutputDevice(25,active_high=False,initial_value=False)
-        self.step = OutputDevice(23,initial_value=False)
+        if getattr(args,"native_step",None):
+            from native_step import NativeStep
+            self.step=NativeStep(args.native_step)
+        else:
+            self.step=OutputDevice(23,initial_value=False)
         self.dir = OutputDevice(24,initial_value=False)
         self.limits = [DigitalInputDevice(i,pull_up=True) for i in (5,6)] if args.limits else []
         self.args = args
@@ -415,6 +494,11 @@ class Motor:
         minimum,maximum,ramp = motor_profile(self.args)
         history=getattr(self,"history",None)
         shared=getattr(self,"shared_pulses",None)
+        if getattr(self.args,"native_step",None):
+            self.step.run(delta,(minimum,maximum,ramp),history,self.stop_flag,self.beat,shared,WORKER_LEASE_MS)
+            self.pulses=shared.value
+            guard()
+            return
         sign=1 if delta>0 else -1
         clock=time.monotonic_ns
         deadline=clock()
@@ -425,7 +509,7 @@ class Motor:
             self.step.on()
             edge=clock()
             if history is not None:
-                history.record(history.current.value+sign,edge//1_000_000)
+                history.record(history.current.value+sign,edge/1_000_000)
                 if previous is not None:
                     history.observe(edge-previous,last_period)
             previous,last_period=edge,period
@@ -523,6 +607,7 @@ def motor_worker(args,pipe,flags,history,motor_class=Motor):
     try:
         # Same gpiozero objects and initial EN inactive as the proven script.
         motor=motor_class(args)
+        motor.stop_flag,motor.beat=stop,beat
         motor.shared_pulses=pulses
         motor.history=history
         history.record(0)
@@ -704,7 +789,8 @@ class ScanFile:
         self.path.mkdir(parents=True)
         self.meta = dict(meta,id=self.path.name,status="partial",slices=0,points=0)
         self.csv = self.path/"points.csv"
-        self.csv.write_text("x_m,y_m,z_m,quality_raw,yaw_deg,theta_deg,distance_mm\n")
+        suffix=",pass_id,estimated_monotonic_us,step_seq" if meta.get("mode")=="continuous" else ""
+        self.csv.write_text("x_m,y_m,z_m,quality_raw,yaw_deg,theta_deg,distance_mm"+suffix+"\n")
         self.save()
 
     def save(self):
@@ -745,15 +831,11 @@ class ScanFile:
         import tempfile
         from contextlib import closing
 
+        mm=self.meta.get("voxel_mm",10)
+        scale=1000/mm
         def samples():
-            with self.csv.open() as src:
-                rows=csv.reader(src)
-                next(rows,None)
-                for i,row in enumerate(rows):
-                    if i%1024==0 and cancel.is_set():
-                        raise InterruptedError("STOP")
-                    x,y,z=map(float,row[:3])
-                    yield (math.floor(x*100),math.floor(y*100),math.floor(z*100),x,y,z,int(row[3]))
+            for x,y,z,q in rotated_rows(self,cancel):
+                yield (math.floor(x*scale),math.floor(y*scale),math.floor(z*scale),x,y,z,q)
 
         # File-backed table with bounded page cache, even on a 1 GB Pi.
         with tempfile.TemporaryDirectory(dir=self.path) as tmp, closing(sqlite3.connect(str(Path(tmp)/"bins.db"))) as db:
@@ -764,7 +846,7 @@ class ScanFile:
                 ON CONFLICT(a,b,c) DO UPDATE SET x=x+excluded.x,y=y+excluded.y,
                 z=z+excluded.z,q=q+excluded.q,n=n+1""",samples())
             count=db.execute("SELECT COUNT(*) FROM bins WHERE n>=2").fetchone()[0]
-            self.meta.update(filter_voxel_mm=10,filter_min_points=2,filtered_points=count)
+            self.meta.update(filter_voxel_mm=mm,filter_min_points=2,filtered_points=count)
             if not count:
                 self.meta["filter_note"]="Žádná buňka neměla dva body. Použij původní PLY."
                 return
@@ -822,6 +904,11 @@ class Controller:
                         captured_frames=scan.meta.get("captured_frames",0) if scan else 0,
                         scan=scan.meta["id"] if scan else None,export=bool(scan and (scan.path/"scan.ply").exists()),
                         sweep=sweep_status(self.settings,getattr(self.motor,"pulses",0)) if self.operation=="sweep" else {},
+                        step_engine="C" if getattr(self.args,"native_step",None) else "Python",
+                        color_export=bool(scan and (scan.path/"color.ply").exists()),
+                        voxel_mm=scan.meta.get("voxel_mm",10) if scan else 10,
+                        processing=scan.meta.get("processing","") if scan else "",
+                        aligned_count=scan.meta.get("aligned_count",0) if scan else 0,
                         filtered=bool(scan and (scan.path/"filtered.ply").exists()),
                         filter_note=scan.meta.get("filter_note","") if scan else "",
                         phone=time.monotonic()-self.last_phone < LEASE and self.last_phone > 0)
@@ -868,6 +955,13 @@ class Controller:
                     raise ValueError("Úhel je příliš malý")
                 positions=[end if i%2==0 else 0 for i in range(passes)]
                 sweep_plan(settings,data,passes,abs(end))
+                settings.voxel_mm=data.get("voxel_mm",10)
+                settings.color_mode=data.get("color_mode","height")
+                settings.align=data.get("align",True) is True
+                if type(settings.voxel_mm) is not int or settings.voxel_mm not in (3,5,10,20):
+                    raise ValueError("Velikost buňky musí být 3, 5, 10 nebo 20 mm")
+                if settings.color_mode not in ("height","distance"):
+                    raise ValueError("Neznámé barvení")
             else:
                 inc=int(data.get("increment",2))
                 if inc not in (1,2,5,10):
@@ -976,6 +1070,7 @@ class Controller:
         status,error,position="complete",None,0
         last_flush=time.monotonic()
         args=self.settings
+        clock=FrameClock(args.pass_steps)
 
         def flush():
             nonlocal last_flush
@@ -1001,7 +1096,7 @@ class Controller:
                 except queue.Empty:
                     break
                 rows,missed=timed_rows(received,frame,self.motor.history,args.steps_per_rev,
-                    args.theta_sign,args.theta_zero,args.pivot)
+                    args.theta_sign,args.theta_zero,args.pivot,clock)
                 pending.extend(rows)
                 scan.meta["captured_frames"]+=1
                 scan.meta["unmatched_points"]+=missed
@@ -1018,6 +1113,8 @@ class Controller:
                 pivot_m=args.pivot,geometry="vertical_plane_manual_calibration",
                 mode="continuous",passes=0,passes_requested=len(positions),
                 background=args.background,high_density=bool(args.pass_speeds),
+                step_engine="C" if getattr(args,"native_step",None) else "Python",
+                voxel_mm=args.voxel_mm,color_mode=args.color_mode,align_requested=args.align,
                 pass_speeds=args.pass_speeds,planned_motion_s=sum(args.pass_seconds),
                 requested_arc=abs(positions[0])*360/args.steps_per_rev,
                 direction="right" if positions[0]<0 else "left",
@@ -1055,15 +1152,33 @@ class Controller:
                         if self.state=="running":
                             self.state="saving"
                     scan.meta["step_timing"]=self.motor.history.timing()
+                    scan.meta["frame_clock_clamps"]=clock.corrections
                     if status=="complete" and not scan.meta["points"]:
                         status,error="error","LiDAR: žádné body se nepodařilo přiřadit k úhlu"
                     scan.finish(status,error)
-                    if status=="complete" and args.pass_speeds:
-                        try:
-                            scan.filter_cloud(self.cancel)
-                        except Exception as exc:
-                            # Preserve the raw scan even on a full disk or cancelled filter.
-                            scan.meta["filter_note"]=f"Filtr nedokončen ({exc}). Použij původní PLY."
+                    if status=="complete":
+                        notes=[]
+                        for phase in ["Zarovnávám","Barvím","Filtruji"]:
+                            if self.cancel.is_set():
+                                notes.append("Zpracování přerušeno. Původní PLY je uložené.")
+                                break
+                            scan.meta["processing"]=phase
+                            try:
+                                if phase=="Zarovnávám":
+                                    if args.align and len(positions)>1:
+                                        scan.meta["alignment"]=estimate_csv(scan,self.cancel)
+                                        scan.meta["aligned_count"]=sum(bool(r["deg"]) for r in scan.meta["alignment"])
+                                elif phase=="Barvím":
+                                    write_color(scan,self.cancel)
+                                else:
+                                    scan.filter_cloud(self.cancel)
+                            except InterruptedError:
+                                notes.append("Zpracování přerušeno. Původní PLY je uložené.")
+                                break
+                            except Exception as exc:
+                                notes.append(f"{phase} – {exc}")
+                        scan.meta["processing"]=""
+                        scan.meta["filter_note"]=" ".join(notes+[scan.meta.get("filter_note","")]).strip()
                         scan.save()
                 except Exception as exc:
                     status,error="error",str(exc)
@@ -1206,10 +1321,10 @@ def handler(ctrl):
                 with ctrl.lock:
                     sample=ctrl.cloud[::max(1,math.ceil(len(ctrl.cloud)/6000))]
                 self.send(sample)
-            elif self.path in ("/api/ply","/api/filtered","/api/metadata"):
+            elif self.path in ("/api/ply","/api/filtered","/api/color","/api/metadata","/api/preview"):
                 with ctrl.lock:
                     scan=ctrl.scan
-                name={"/api/ply":"scan.ply","/api/filtered":"filtered.ply","/api/metadata":"metadata.json"}[self.path]
+                name={"/api/preview":"preview.bin","/api/color":"color.ply","/api/ply":"scan.ply","/api/filtered":"filtered.ply","/api/metadata":"metadata.json"}[self.path]
                 file=scan.path/name if scan else None
                 if not file or not file.exists():
                     self.send({"error":"Soubor není hotový"},404)
@@ -1236,7 +1351,13 @@ def handler(ctrl):
                 if self.path=="/api/heartbeat":
                     self.send(ctrl.heartbeat(session))
                     return
-                if self.path=="/api/zero":
+                if self.path=="/api/level":
+                    with ctrl.lock:
+                        ctrl.check_sequence(session,data.get("seq"))
+                        if ctrl.job or ctrl.closing or data.get("confirmed") is not True:
+                            raise ValueError("Kalibrace je možná jen v klidu po potvrzení")
+                        ctrl.sensors.set_level(data.get("reset") is True)
+                elif self.path=="/api/zero":
                     ctrl.zero(session,data.get("confirmed") is True)
                 elif self.path in ("/api/test","/api/scan","/api/jog","/api/sweep"):
                     ctrl.start(session,self.path.split("/")[-1],data)
@@ -1259,6 +1380,7 @@ def main():
     p.add_argument("--port",type=int,default=8768)
     p.add_argument("--serial",default=DEFAULT_SERIAL,help="UART GPIO (default) or USB adapter /dev/ttyUSB0")
     p.add_argument("--data",type=Path,default=Path.home()/"hanzscan-data")
+    p.add_argument("--native-step",type=Path,help="Native Linux GPIO23 STEP library for Pi 3B+")
     p.add_argument("--allow-motion",action="store_true")
     p.add_argument("--bench-test",action="store_true",help="Enable explicit 90-degree motor bench jogs; clear mechanical travel required")
     p.add_argument("--max-angle",type=float,default=10)
@@ -1283,7 +1405,11 @@ def main():
     if not 0<a.max_angle<=180 or (a.max_angle>10 and not (a.limits or a.verified_travel)) or not 200<=a.steps_per_rev<=100000 or not math.isfinite(a.theta_zero) or not all(math.isfinite(x) and abs(x)<=2 for x in a.pivot):
         p.error("Rozsah >10° vyžaduje --limits nebo --verified-travel; max 180°")
     a.data.mkdir(parents=True,exist_ok=True)
-    sensors=Sensors(a.serial,a.imu)
+    if a.native_step:
+        if a.limits:
+            p.error("S koncovými spínači použij režim bez --native-step")
+        a.native_step=a.native_step.resolve(strict=True)
+    sensors=Sensors(a.serial,a.imu,a.data)
     motor=MotorProcess(a) if a.allow_motion else None
     ctrl=Controller(a,sensors,motor)
     rgb=None

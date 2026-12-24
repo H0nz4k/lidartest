@@ -18,11 +18,20 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
 @media(min-width:740px){main{grid-template-columns:1fr 1fr;align-items:start}header,.login,.statusbar,.motor,.cloud,#error{grid-column:1/-1}.motorbuttons{grid-template-columns:1fr 1fr 1fr}.cloud canvas{height:320px}.scan,.levelcard{min-height:150px}}@media(max-width:450px){main{padding:10px}.motorbuttons button{padding:10px 4px}.gpsgrid{grid-template-columns:1fr 1fr}.levelcard{padding:10px}.login button{flex:1}}
 .tuning{margin-top:8px;padding:8px 0;border:none}.speeds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.speeds label{min-width:0}#timing{font-variant-numeric:tabular-nums}
 .scan .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.scan label{min-width:0}.scan .switch{display:flex;align-items:center;gap:9px;color:var(--text);min-height:44px}.switch input{width:20px;height:20px;accent-color:var(--green)}#hdinfo{margin:0 0 10px;color:var(--green)}#eta{color:var(--green);font-weight:650;font-variant-numeric:tabular-nums}#eta:empty,#filter-note:empty{display:none}.cloud .row{flex-wrap:wrap}.cloud .row button{min-width:54px}.cloud #filtered{min-width:110px}
+.viewer-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:8px 0}
+.viewer-tools button,.viewer-tools select,.file-open{padding:7px 10px;font-size:13px;min-height:38px}
+.file-open{cursor:pointer;display:flex;align-items:center;background:#253846;border:1px solid #435765;border-radius:8px;color:#e3edf3;font-weight:650}
+.viewer-tools label{display:flex;gap:6px;align-items:center}.viewer-tools input[type=checkbox]{width:17px;height:17px;accent-color:var(--green)}
+.viewer-tools input[type=range]{width:80px;accent-color:var(--green)}
+.palette-bar{display:inline-block;width:94px;height:8px;border-radius:6px;background:linear-gradient(to right,#4b53d9,#21adf4,#37dcaa,#fdd457,#f86149)}
+#preview{overflow-wrap:anywhere}#viewer canvas{height:clamp(290px,48vh,510px);cursor:grab}#viewer.wide canvas{height:70vh}#viewer.wide{position:fixed;inset:62px 4px 4px;z-index:8;overflow:auto;background:#101c29}
+body:has(#viewer.wide){overflow:hidden}#viewer.wide~*{visibility:hidden}
+section{min-width:0}select{max-width:100%}.levelcard .row{flex-wrap:wrap}.levelcard .row button{min-width:100px}
 </style>
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V1</span></h1><span id="link" class="chip">Odpojeno</span><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V1.2</span></h1><span id="link" class="chip">Odpojeno</span><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -49,10 +58,15 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
     <label class="switch"><input id="hd" type="checkbox">High Density</label>
     <label>Základ HD (STEP/s)<input id="hdspeed" type="number" value="50" min="2" max="3018" step="any" disabled></label>
   </div>
-  <p id="hdinfo" class="muted" hidden>Střídá rychlost mezi průjezdy a na konci přidá filtrované PLY.</p>
+  <p id="hdinfo" class="muted" hidden>Střídá rychlost mezi průjezdy. Barvení a filtr proběhnou po vypnutí motoru.</p>
   <div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="180" value="180"></label><label>Průjezdy (1–100)<input id="passes" type="number" inputmode="numeric" min="1" max="100" step="1" value="2" list="presets"><datalist id="presets"><option value="1"></option><option value="2"></option><option value="4"></option><option value="6"></option><option value="8"></option><option value="10"></option><option value="12"></option><option value="16"></option><option value="20"></option><option value="24"></option><option value="30"></option><option value="40"></option><option value="50"></option><option value="60"></option><option value="80"></option><option value="100"></option></datalist></label></div>
   <small>2 průjezdy = jednou tam a zpět. Sudý počet vrátí hlavu na start.</small>
   <div class="grid" style="margin-top:8px"><label>Korekce LiDARu (°)<input id="theta" type="number" step="any"></label><label>Směr prvního průjezdu<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div>
+  <div class="grid" style="margin-top:8px">
+   <label>Filtr · buňka<select id="voxel"><option value="3">3 mm</option><option value="5" selected>5 mm</option><option value="10">10 mm</option><option value="20">20 mm</option></select></label>
+   <label>Barevné PLY<select id="exportmode"><option value="height">Výška</option><option value="distance">Vzdálenost</option></select></label>
+  </div>
+  <label class="switch"><input id="align" type="checkbox" checked>Zarovnat průjezdy po skenu</label>
   <label class="switch"><input id="background" type="checkbox" checked>Pokračovat i bez prohlížeče</label>
   <small>Po zamknutí nebo výpadku Wi-Fi poběží sken dál. Pro vzdálený STOP potřebuješ spojení.</small>
   <p id="eta"></p>
@@ -61,11 +75,29 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
 <section class="levelcard">
   <h2>Vodováha <span class="muted">volitelná</span></h2>
   <div class="levelmini"><div class="level" aria-label="Dvouosá vodováha"><div id="bubble"></div></div><div class="levelvalues"><div class="grid"><div><span class="muted">Příčný</span><div id="roll">—</div></div><div><span class="muted">Podélný</span><div id="pitch">—</div></div></div><p id="levelstatus" class="muted">Senzor nedostupný</p></div></div>
+  <p id="calstate" class="muted"></p>
+  <div class="row"><button id="calibrate" disabled>Nastavit nulu</button><button id="uncalibrate" disabled>Zrušit nulu</button></div>
+  <p class="muted">Nulu ulož na vyrovnané základně v klidu. Platí jen pro vodováhu.</p>
 </section>
-<section class="cloud"><div class="readout"><h2>Mračno bodů</h2><span id="counts" class="muted">0 bodů • 0 řezů</span><button id="clear" disabled>Vymazat mračno</button></div><canvas id="cloud" aria-label="Živé naměřené body"></canvas>
-  <div class="row" style="margin-top:8px"><button id="zoomout">−</button><button id="zoomin">+</button><button id="ply" disabled>PLY</button><button id="filtered" hidden disabled>PLY · filtr</button><button id="meta" disabled>JSON</button></div>
+<section class="cloud" id="viewer"><div class="readout"><h2>Mračno bodů</h2><span id="counts" class="muted">0 bodů • 0 řezů</span><button id="clear" disabled>Vymazat mračno</button></div>
+  <div class="viewer-tools">
+   <button id="view-3d">3D</button><button id="view-top">Shora</button><button id="view-front">Čelně</button><button id="view-side">Z boku</button>
+   <label><input id="pan" type="checkbox">Posun</label><button id="expand">Zvětšit</button>
+  </div>
+  <div class="viewer-tools">
+   <select id="palette" aria-label="Barvy náhledu"><option value="height">Výška</option><option value="distance">Vzdálenost</option></select>
+   <span class="palette-bar"></span><small id="legend">−2 m → +2 m</small>
+   <label>Bod<input type="range" min="1" max="5" id="diameter" value="2"></label>
+   <label>Dosah<select id="clip"><option value="0">Vše</option><option value="1">1 m</option><option value="2">2 m</option><option value="3">3 m</option><option value="5">5 m</option></select></label>
+  </div>
+  <canvas id="cloud" aria-label="Živé naměřené body"></canvas>
+  <div class="viewer-tools">
+    <label class="file-open">Otevřít PLY<input id="openply" type="file" accept=".ply" hidden></label>
+    <button id="live" hidden>Zpět ke skeneru</button><small id="preview"></small>
+  </div>
+  <div class="row" style="margin-top:8px"><button id="zoomout">−</button><button id="zoomin">+</button><button id="ply" disabled>PLY</button><button id="colorply" hidden disabled>PLY · RGB</button><button id="filtered" hidden disabled>PLY · filtr</button><button id="meta" disabled>JSON</button></div>
   <p class="muted" id="filter-note"></p>
-  <p class="muted">Přetažením měníš pohled. Data zatím nejsou metrickým způsobem kalibrována.</p>
+  <p class="muted">Tažením otáčej, dvěma prsty posouvej a přibližuj. Na počítači použij Shift a kolečko. Měřítko je orientační.</p>
 </section>
 <details><summary>Poloha GPS (volitelné)</summary><button id="gps" style="width:100%">Načíst GPS telefonu</button><p id="gpsnote" class="muted">Poloha se uloží na Raspberry Pi.</p><div class="gpsgrid"><label>Šířka<input id="lat" type="number" step="any"></label><label>Délka<input id="lon" type="number" step="any"></label><label>Přesnost (m)<input id="accuracy" type="number" min="0" step="any"></label></div></details>
 </main>
@@ -86,10 +118,13 @@ function controls(){
  const connected=!!state,available=connected&&state.motion&&!active()&&!pending;
  for(const id of ["left","right","roundtrip"])$(id).disabled=!(available&&state.bench);
  $("start").disabled=!available;
- for(const id of [...tuneIds,"theta","arc","passes","sweepdir","hd","background"])$(id).disabled=!available;
+ for(const id of [...tuneIds,"theta","arc","passes","sweepdir","hd","background","align","voxel","exportmode"])$(id).disabled=!available;
  $("hdspeed").disabled=!available||!$("hd").checked;
  $("hdinfo").hidden=!$("hd").checked;
  $("filtered").hidden=!state?.filtered;$("filtered").disabled=!state?.filtered;
+ $("calibrate").disabled=!state?.level||active()||pending;
+ $("uncalibrate").disabled=!state?.level?.calibrated||active()||pending;
+ $("colorply").hidden=!state?.color_export;$("colorply").disabled=!state?.color_export;
  $("stop").disabled=!connected;
  $("ply").disabled=!state?.export;$("meta").disabled=!state?.scan;$("clear").disabled=!state?.scan||active()||pending;
 }
@@ -115,13 +150,16 @@ function show(s){
   tuneIds.forEach((id,i)=>$(id).value=s.motor_defaults[i]);$("theta").value=s.theta_default??0;initialized=true;
  }
  $("dir-map").textContent=typeof s.right_dir_high==="boolean"?"GPIO24 · "+(s.right_dir_high?"vpravo HIGH, vlevo LOW":"vpravo LOW, vlevo HIGH"):"";
+ $("calstate").textContent=s.level?.calibrated?"Vlastní nula · uložená na Pi":"Bez korekce uchycení";
+ if(s.step_engine)$("dir-map").textContent+=" · STEP "+s.step_engine;
+ if(s.processing)$("state").textContent=s.processing+"…";
  const profile=s.motor_profile;
  if(profile)$("profile").textContent=(active()?"Běží":s.requested_pulses?"Poslední pohyb":"Výchozí profil")+" · "+(profile[0]===profile[1]?profile[0]+" STEP/s bez rampy":profile[0]+"–"+profile[1]+" STEP/s · rampa "+profile[2]);
  const plan=s.sweep;
  const running=s.state==="running"&&s.operation==="sweep"&&plan;
  if(plan?.high_density)$("profile").textContent="High Density"+(running&&plan.speed?" · "+plan.speed+" STEP/s":"");
  $("eta").textContent=running?"Zbývá asi "+duration(plan.remaining_s)+" pohybu"+(plan.background?" · běží na Pi i bez spojení":" · vyžaduje spojení"):"";
- $("filter-note").textContent=s.filter_note||(s.filtered?"Filtr 10 mm · průměr z alespoň dvou bodů v buňce. PLY obsahuje všechna měření.":"");
+ $("filter-note").textContent=s.filter_note||(s.filtered?"Filtr "+s.voxel_mm+" mm · korigováno "+(s.aligned_count||0)+" průjezdů. PLY obsahuje původní data, RGB a filtr používají korekce.":"");
  const t=s.step_timing;
  $("timing").textContent=t?.n?"Rozestupy STEP "+t.min_ms.toFixed(2)+"–"+t.max_ms.toFixed(2)+" ms · největší odchylka "+t.max_error_ms.toFixed(2)+" ms":"";
  $("gpio").textContent=s.gpio?.summary||"GPIO —";$("gpio").title=(s.gpio?.readings||[]).join(" | ");$("gpio").classList.toggle("ok",!!s.gpio?.ok);
@@ -137,8 +175,20 @@ async function poll(){
   const s=await api("heartbeat",{});
   if(rev!==revision||pending)return;
   show(s);
-  const marker=s.scan+":"+s.points;
-  if(marker!==lastCloud){const p=await api("cloud");if(rev===revision){points=p;lastCloud=marker;draw();}}
+  const marker=s.scan+":"+s.points+":"+s.color_export;
+  if(marker!==lastCloud&&!offline){
+   let data,label="Živý náhled";
+   if(s.color_export&&!active()){
+    const response=await fetch("/api/preview",{headers:{"X-HanzScan-Control":"1"}});
+    if(response.ok){
+     const a=new Float32Array(await response.arrayBuffer());data=[];
+     for(let i=0;i+2<a.length;i+=3)data.push([a[i],a[i+1],a[i+2]]);
+     label="Po zpracování";
+    }
+   }
+   if(!data)data=await api("cloud");
+   if(rev===revision){updateCloud(data,label);lastCloud=marker;}
+  }
  }catch(e){if(rev===revision&&!pending){state=null;localError=e.message;$("gpio").textContent="GPIO — odpojeno";$("link").textContent="Odpojeno";$("link").classList.remove("ok");$("state").textContent="Odpojeno";level(null);error();controls();}}
  finally{polling=false;}
 }
@@ -161,10 +211,12 @@ async function act(name,body){
    if(name==="sweep"){
     const raw=$("theta").value;
     if(raw===""||!Number.isFinite(Number(raw)))throw Error("Zadej korekci úhlu LiDARu ve stupních.");
+    body.voxel_mm=Number($("voxel").value||5);body.color_mode=$("exportmode").value||"height";
+    body.align=$("align").checked===true;
     body.theta_zero=Number(raw);body.background=$("background").checked===true;
    }
   }
-  const s=await api(name,{...body,seq:++sequence});if(rev===revision){show(s);if(name==="clear"){points=[];lastCloud=null;draw();}}}
+  const s=await api(name,{...body,seq:++sequence});if(rev===revision){show(s);if(name==="clear"||name==="sweep"){points=[];live();}}}
  catch(e){if(rev===revision){localError=e.message;error();}}
  finally{if(rev===revision){pending=false;controls();}}
 }
@@ -186,6 +238,10 @@ $("start").onclick=()=>{
   if(window.confirm(mode+arc+"°, "+(direction==="right"?"nejprve vpravo":"nejprve vlevo")+", "+passes+" průjezdů?"+offline+" Výchozí poloha, dráha a kabely jsou ověřené."))act("sweep",{arc,passes,direction,gps,confirmed:true});
  }catch(e){localError=e.message;error();}
 };
+for(const reset of [false,true])$(reset?"uncalibrate":"calibrate").onclick=()=>{
+ if(window.confirm(reset?"Odstranit uloženou nulu MPU?":"Je základna vyrovnaná podle skutečné vodováhy a v klidu?"))act("level",{confirmed:true,reset});
+};
+$("colorply").onclick=()=>download("color");
 $("stop").onclick=()=>{act("stop",{});};
 $("clear").onclick=()=>act("clear",{});
 $("gps").onclick=()=>{
@@ -197,16 +253,140 @@ async function download(path){
 }
 $("filtered").onclick=()=>download("filtered");$("ply").onclick=()=>download("ply");$("meta").onclick=()=>download("metadata");
 const canvas=$("cloud"),ctx=canvas.getContext("2d");
-function draw(){
- const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio,2);canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr);ctx.fillStyle="#0b141d";ctx.fillRect(0,0,w,h);
- if(!points.length){ctx.fillStyle="#a2b7c7";ctx.textAlign="center";ctx.font="14px system-ui";ctx.fillText("Spusť sken pro zobrazení bodů",w/2,h/2);return;}
- ctx.strokeStyle="#263644";for(let i=-4;i<=4;i++){ctx.beginPath();ctx.moveTo(w/2+i*w/10,0);ctx.lineTo(w/2+i*w/10,h);ctx.stroke();}
- let max=1;for(const p of points)max=Math.max(max,Math.hypot(...p.slice(0,3)));
- const scale=Math.min(w,h)*.43/max*zoom;
- for(const [x,y,z] of points){const a=x*Math.cos(yaw)-y*Math.sin(yaw),b=x*Math.sin(yaw)+y*Math.cos(yaw),c=z*Math.cos(pitch)-b*Math.sin(pitch);ctx.fillStyle="hsl("+Math.max(20,Math.min(190,105+z*13))+" 75% 65%)";ctx.fillRect(w/2+a*scale,h/2-c*scale,2,2);}
+const ramp=[[75,83,217],[33,173,244],[55,220,170],[253,212,87],[248,97,73]];
+const palette=Array.from({length:256},(_,j)=>{
+ const u=j/255*4,i=Math.min(3,Math.floor(u));
+ return ramp[i].map((v,k)=>Math.round(v+(ramp[i+1][k]-v)*(u-i)));
+});
+let panX=0,panY=0,radius=1,offline=null,mode="3d",frame=0;
+function current(){return offline||points;}
+function fit(){
+ const cloud=current(),r=[];
+ for(let i=0;i<cloud.length;i+=Math.max(1,Math.floor(cloud.length/4096))){
+  const p=cloud[i];r.push(Math.hypot(p[0],p[1],p[2]));
+ }
+ r.sort((a,b)=>a-b);
+ radius=Math.max(.15,r[Math.floor(r.length*.99)]||1);
+ zoom=1;panX=panY=0;
 }
-canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};canvas.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.009;pitch+=(e.clientY-drag[1])*.009;drag=[e.clientX,e.clientY];draw();};canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
-$("zoomout").onclick=()=>{zoom=Math.max(.2,zoom/1.2);draw();};$("zoomin").onclick=()=>{zoom=Math.min(8,zoom*1.2);draw();};window.addEventListener("resize",draw);setInterval(poll,350);draw();
+function view(name){
+ mode=name;[yaw,pitch]={top:[0,Math.PI/2],front:[0,0],side:[-Math.PI/2,0],"3d":[.57,.48]}[name];
+ fit();draw();
+}
+function updateCloud(data,label){
+ points=data;
+ if(!offline){
+  if(zoom===1&&!panX&&!panY)fit();
+  $("preview").textContent=label+" · "+points.length.toLocaleString("cs-CZ")+" bodů";
+  draw();
+ }
+}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio,2);
+ canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.scale(dpr,dpr);
+ ctx.fillStyle="#091620";ctx.fillRect(0,0,w,h);
+ const cloud=current();
+ if(!cloud.length){ctx.fillStyle="#a2b7c7";ctx.textAlign="center";ctx.font="14px system-ui";ctx.fillText("Spusť sken nebo otevři PLY",w/2,h/2);return;}
+ const s=Math.min(w,h)*.47*zoom/radius,ox=w/2+panX,oy=h/2+panY;
+ const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const px=Math.max(1,Math.round(Number($("diameter").value||2)*dpr)),ww=canvas.width,hh=canvas.height;
+ const grid=Math.pow(10,Math.floor(Math.log10(95/s))),unit=[1,2,5,10].map(v=>v*grid).find(v=>s*v>=40)||grid*10;
+ const gap=unit*s;
+ ctx.strokeStyle="#183044";ctx.beginPath();
+ for(let i=ox%gap;i<w;i+=gap){ctx.moveTo(i,0);ctx.lineTo(i,h);}
+ for(let i=oy%gap;i<h;i+=gap){ctx.moveTo(0,i);ctx.lineTo(w,i);}ctx.stroke();
+ const distance=$("palette").value==="distance",clip=Number($("clip").value)||0;
+ // An orthographic projection and a depth buffer keep nearer points visible.
+ const img=ctx.getImageData(0,0,ww,hh),buf=img.data,zbuf=new Float32Array(ww*hh).fill(-Infinity);
+ for(const [x,y,z] of cloud){
+  const r=Math.hypot(x,y,z);if(clip&&r>clip)continue;
+  const a=x*cy-y*sy,b=x*sy+y*cy,c=z*cp+b*sp,depth=z*sp-b*cp;
+  const X=Math.round((ox+a*s)*dpr-px/2),Y=Math.round((oy-c*s)*dpr-px/2);
+  if(X>=ww||Y>=hh||X+px<0||Y+px<0)continue;
+  const col=palette[Math.max(0,Math.min(255,Math.round(255*(distance?r:z+2)/4)))];
+  for(let dy=Math.max(0,Y);dy<Math.min(hh,Y+px);dy++)
+   for(let dx=Math.max(0,X);dx<Math.min(ww,X+px);dx++){
+    const k=dy*ww+dx;if(zbuf[k]>=depth)continue;zbuf[k]=depth;
+    buf[4*k]=col[0];buf[4*k+1]=col[1];buf[4*k+2]=col[2];buf[4*k+3]=255;
+   }
+ }
+ ctx.putImageData(img,0,0);
+ ctx.fillStyle="#071421df";ctx.fillRect(9,h-42,Math.max(gap+19,102),34);
+ ctx.fillStyle="#e0f6ff";ctx.font="12px system-ui";ctx.fillRect(17,h-17,gap,2);
+ ctx.fillText(unit>=1?+unit.toFixed(2)+" m":+(unit*100).toFixed(2)+" cm",17,h-24);
+ ctx.fillText(({top:"XY",front:"XZ",side:"YZ","3d":"3D"})[mode],14,22);
+}
+function redraw(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw();});}
+function scale(k){zoom=Math.max(.15,Math.min(50,zoom*k));redraw();}
+const fingers=new Map();
+function gesture(){
+ const a=[...fingers.values()];
+ if(!a.length)return null;
+ const [x,y]=a[0],[u,v]=a[1]||a[0];
+ return [(x+u)/2,(y+v)/2,Math.hypot(u-x,v-y)];
+}
+canvas.onpointerdown=e=>{fingers.set(e.pointerId,[e.clientX,e.clientY]);drag=gesture();canvas.setPointerCapture(e.pointerId);};
+canvas.onpointermove=e=>{
+ if(!drag||!fingers.has(e.pointerId))return;
+ fingers.set(e.pointerId,[e.clientX,e.clientY]);const g=gesture(),dx=g[0]-drag[0],dy=g[1]-drag[1];
+ if(fingers.size>1||e.shiftKey||$("pan").checked){
+  if(g[2]&&drag[2])scale(g[2]/drag[2]);
+  panX+=dx;panY+=dy;
+ }else{yaw+=dx*.009;pitch=Math.max(-Math.PI/2,Math.min(Math.PI/2,pitch+dy*.009));mode="3d";}
+ drag=g;redraw();
+};
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{fingers.delete(e.pointerId);drag=gesture();};
+canvas.onwheel=e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001));};
+for(const name of ["top","front","side","3d"])$("view-"+name).onclick=()=>view(name);
+$("zoomout").onclick=()=>scale(.8);$("zoomin").onclick=()=>scale(1.25);
+$("palette").onchange=()=>{ $("legend").textContent=$("palette").value==="distance"?"0 m → 4 m":"−2 m → +2 m";draw(); };
+$("diameter").oninput=$("clip").oninput=redraw;
+$("expand").onclick=()=>{$("viewer").classList.toggle("wide");$("expand").textContent=$("viewer").classList.contains("wide")?"Zmenšit":"Zvětšit";redraw();};
+let loadId=0;
+async function readPly(file){
+ // Stream HanzScan ASCII input on the client. Never send local files to Pi.
+ const ticket=++loadId,reader=file.stream().getReader(),decoder=new TextDecoder();
+ let pendingText="",total=0,stride=1,header=true,n=0,ascii=false,lines=0;
+ const cloud=[];
+ try{
+  while(true){
+   const {value,done}=await reader.read();
+   if(ticket!==loadId)return;
+   const a=(pendingText+decoder.decode(value,{stream:!done})).split("\n");
+   pendingText=done?"":a.pop();
+   if(pendingText.length>4096)throw Error("Neplatný řádek PLY.");
+   for(let line of a){
+    line=line.trim();if(!line)continue;
+    if(header){
+     if(++lines>100)throw Error("Neplatná hlavička PLY.");
+     if(line==="format ascii 1.0")ascii=true;
+     if(line.startsWith("element vertex "))total=Number(line.split(/\s+/)[2]);
+     if(line==="end_header"){
+      if(!ascii||!Number.isSafeInteger(total)||total<=0)throw Error("Otevři ASCII PLY z HanzScanu.");
+      stride=Math.max(1,Math.ceil(total/200000));header=false;
+     }
+    }else if(n++%stride===0){
+     if(n>total)throw Error("Neplatný počet bodů.");
+     const xyz=line.split(/\s+/,3).map(Number);
+     if(xyz.length!==3||!xyz.every(v=>Number.isFinite(v)&&Math.abs(v)<1e5))throw Error("Neplatné souřadnice.");
+     cloud.push(xyz);
+    }
+   }
+   if(done)break;
+  }
+  if(header||n!==total)throw Error("Neúplný PLY.");
+  offline=cloud;$("live").hidden=false;
+  $("preview").textContent=file.name+" · "+cloud.length.toLocaleString("cs-CZ")+" z "+total.toLocaleString("cs-CZ");
+  view("3d");
+ }finally{reader.cancel().catch(()=>{});}
+}
+$("openply").onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ try{await readPly(f);}catch(err){$("preview").textContent=err.message;}finally{e.target.value="";}
+};
+function live(){loadId++;offline=null;$("live").hidden=true;lastCloud=null;updateCloud(points,"Živý náhled");}
+$("live").onclick=live;
+window.addEventListener("resize",redraw);setInterval(poll,350);draw();
 </script>
 </body>
 </html>

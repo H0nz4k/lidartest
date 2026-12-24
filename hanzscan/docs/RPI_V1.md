@@ -3,6 +3,77 @@
 Samostatný webový ovladač bez XIAO a bez internetu. Nezasahuje do
 starého RPi radaru ani firmware XIAO. Před nasazením ověř hardware.
 
+## Aktualizace a start V1.2 pro stávající sestavu
+
+Dokonči sken a počkej na export. V1.2 je pro RPi 3B+, S9 přes USB,
+A4988 s přímým převodem 1/16, pevné MPU, RGB a ověřený rozsah 180°.
+Spouštěj jako uživatel `bird` na důvěryhodné lokální síti.
+Server nemá heslo. Nepřesměrovávej jeho port do internetu.
+
+```bash
+cd /opt/lidar/lidartest &&
+git switch feature/hanzscan-xiao-3d &&
+git pull --ff-only &&
+sudo apt-get install -y build-essential linux-libc-dev python3-numpy python3-scipy &&
+bash hanzscan/scripts/start-rpi-v12.sh --verified-travel
+```
+
+Stávající instalace už má python3-serial, python3-gpiozero, python3-smbus a
+pinctrl. Pokud seznam balíčků zastaral, spusť před instalací `sudo apt-get update`.
+Skript sestaví knihovnu do soukromé cache uživatele. U předchozího serveru
+spuštěného přes nohup kontroluje PID, adresář, příkaz i stav před jeho
+ukončením. Běžící sken ani ukládání nepřeruší. Jinou instanci, například
+systemd, je třeba spravovat přes její vlastní službu. Nový server se
+spustí na pozadí s korekcí +103° a bez automatického pohybu.
+Log je v `~/hanzscan.log`, PID v `~/hanzscan.pid`. Po aktualizaci obnov stránku.
+Ověř označení V1.2 a v sekci Rychlost a rampa zkontroluj STEP C.
+
+### Impulsy a čas měření
+
+Knihovna v C generuje STEP na GPIO23 přes GPIO character device v2 na
+`/dev/gpiochip0` s řadičem BCM2835/BCM2711. Používá absolutní termíny
+CLOCK_MONOTONIC, záznam v mikrosekundách a kontrolu STOP a časového limitu
+komunikace. EN a DIR zůstávají na GPIO25 a GPIO24. Přesnost ovlivňuje
+plánovač Linuxu. Hodnoty v metadatech vyjadřují odeslané impulsy,
+skutečný úhel motoru vyžaduje enkodér. Při chybě získání pinu
+se pohyb nespustí. Pro stroje s `--limits` použij dosavadní Python
+bez `--native-step`. Nový skript je určen pro tuto konkrétní sestavu
+bez koncových spínačů. Ověř prostor pro kabely a dostupnost vypínače.
+
+S9 se čte průběžně. Odhad času využívá pořadí vzorků, úhel, rychlost hlavy
+a přenos UART. Čas následujícího vzorku se při zpoždění USB nemůže vrátit
+před předchozí. CSV obsahuje také číslo průjezdu od 1, odhad monotónního
+času v mikrosekundách a pořadí STEP. `frame_clock_clamps` počítá rámce
+s časem posunutým dopředu kvůli překryvu. Tím se neodstraňuje neznámá
+konstantní latence senzoru.
+
+### Vodováha a prohlížeč
+
+Polož základnu na rovinu ověřenou klasickou vodováhou. V klidu stiskni
+**Nastavit nulu**. Použije se 16 posledních vzorků a reference se uloží
+do `~/hanzscan-data/imu-zero.json`. Při pohybu nebo nedostupném MPU se
+kalibrace odmítne. **Zrušit nulu** obnoví původní hodnoty.
+Kalibrace je relativní a nemění geometrii skenu. Po přemontování ji zopakuj.
+
+Prohlížeč pracuje lokálně v JavaScriptu a Canvas 2D. Vykresluje ortografickou
+projekci s hloubkovou pamětí a měřítkem. Volby shora, čelně, z boku a 3D
+obnovují záběr. Posun funguje i přes Shift a tažení. Kolečko nebo dvěma
+prsty měníš zvětšení. Dosah omezuje jen náhled. Náhled obsahuje nejvýše
+6000 živých bodů, po zpracování až 150 000. **Otevřít PLY** čte místní ASCII
+PLY HanzScan s prvními sloupci XYZ po částech, zobrazuje až 200 000 bodů
+a nikam soubor neposílá. **Zpět ke skeneru** vrátí živý náhled.
+
+### Zpracování průjezdů
+
+Původní `scan.ply` a CSV jsou zachované. Automatické zarovnání odhaduje pro
+každý průjezd vůči prvnímu drobnou rotaci kolem svislé osy na vzorku bodů.
+SciPy cKDTree hledá nejbližší sousedy do 60 mm. Změnu menší než 1° přijme
+jen při zlepšení na výpočetní i kontrolní sadě. Při nedostatku dat se
+korekce nepoužije. Výsledky obsahuje pole `alignment` v JSON. Tento postup
+neřeší vyosení optiky ani skládání různých stanovišť. Barevné PLY a filtr
+použijí přijaté korekce. Při chybě výpočtu zůstane dostupný původní export.
+U velkých skenů počítej s časem na zpracování a místem navíc na kartě.
+
 ## Zapojení (BCM / fyzické piny)
 
 | Funkce | BCM | Pin |
@@ -277,8 +348,8 @@ použij seznam `pass_speeds` pro skutečný plán, `motor_profile` popisuje
 první průjezd. Zbývající čas vychází z vydaných STEP a plánu, při rampě
 je odhad v rámci aktuálního průjezdu lineární. Nezahrnuje dobu exportu.
 
-Po dokončení HD se vypne motor, uloží se plný PLY a teprve poté se spustí
-filtr. V každé krychli o hraně 10 mm průměruje souřadnice a kvalitu alespoň
+Po dokončení plynulého skenu se vypne motor, uloží se plný PLY a teprve poté se spustí
+filtr. V každé krychli o zvolené hraně 3, 5, 10 nebo 20 mm průměruje souřadnice a kvalitu alespoň
 dvou bodů. Osamocené body vynechá, takže může ztratit jemné detaily.
 Částečný sken po STOP se uloží bez filtru. Nech místo na CSV, PLY,
 filtrovaný soubor a dočasnou databázi SQLite ve složce skenu.
@@ -305,13 +376,27 @@ Každý sken je v nové složce `~/hanzscan-data/`:
 - `points.csv` průběžně ukládané XYZ, raw kvalita, oba úhly, vzdálenost;
 - `metadata.json` GPS a přesnost, náklon při začátku, stav, počty;
 - `scan.ply` po dokončení nebo řízeném STOP, včetně částečného výsledku.
-- `filtered.ply` po úspěšné filtraci HD, ve webu jako **PLY · filtr**.
+- `color.ply` všechny body s barvou podle výšky (−2 až +2 m) nebo vzdálenosti (0 až 4 m). Mimo rozsah se barva zastaví na kraji stupnice.
+- `filtered.ply` po úspěšné filtraci, ve webu jako **PLY · filtr**.
 
 Při výpadku napájení může poslední zápis zůstat neúplný; CSV předchozích
 řezů zůstává, PLY nemusí vzniknout. V UI stáhneš aktuální PLY/JSON;
 starší záznamy zůstávají na Pi. Skeny se později spojí v CloudCompare
 podle překryvu. GPS je jen přibližná počáteční poloha, ne přesná registrace.
-Kamera/obarvení bodů je budoucí etapa.
+Barvy jsou výpočtové. Propojení s kamerou zůstává další etapou.
+
+## Návrh HW V2
+
+Pevná vodováha V1 nadále měří základnu. U V2 může být IMU pevně spojená
+s nosičem LiDARu. Před dynamickými korekcemi bude třeba změřit orientaci
+a polohu IMU vůči optice, časově svázat měření a oddělit zrychlení při otáčení
+od gravitace. Pro nezávislou referenci polohy počítej s enkodérem na ose.
+
+Jednosměrná rotace by mohla omezit vliv vůle při obratu. Porovnej stejnou
+rychlost a dobu snímání v obou režimech. Nejprve vyřeš všechny přechody
+mezi otočnou a pevnou částí včetně napájení, dat a fyzického zastavení.
+Možností je napájení i počítač přímo na otočné sestavě s bezdrátovým
+ovládáním. V1.2 nadále vynucuje nejvýše 180° na průjezd.
 
 Ověření: hostitelské testy pokrývají dekodér, náklon, geometrii, omezení
 pohybu, stop, RGB, export i ochranu příkazů proti požadavkům z jiné webové stránky. Ověření fyzického GPIO, MPU,

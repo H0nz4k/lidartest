@@ -1,0 +1,115 @@
+// HanzScan V1 on Pi 3B+. Only the STEP line is owned here.
+// EN and DIR, process lifetime and final GPIO parking stay with motor_worker.
+#define _GNU_SOURCE
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/gpio.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <time.h>
+#include <unistd.h>
+
+struct shared {
+    volatile uint8_t *stop;
+    volatile uint32_t *beat, *pulses, *times;
+    volatile int32_t *positions;
+    volatile uint32_t *count;
+    volatile int32_t *current;
+    volatile uint32_t *intervals, *shortest, *longest, *worst;
+};
+
+static int64_t now_ns(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * INT64_C(1000000000) + t.tv_nsec;
+}
+#ifdef HS_TEST
+static int level;
+int step_open(void){ return open("/dev/null",O_WRONLY); }
+static int set_step(int fd, int high) { (void)fd; level=high; return 0; }
+int test_level(void) { return level; }
+#else
+int step_open(void) {
+    int fd=open("/dev/gpiochip0",O_RDONLY|O_CLOEXEC);
+    if (fd<0) return -errno;
+    struct gpiochip_info info={0};
+    struct gpio_v2_line_request req={0};
+    int result;
+    if (ioctl(fd,GPIO_GET_CHIPINFO_IOCTL,&info)<0) result=-errno;
+    else if (!strstr(info.label,"bcm2835") && !strstr(info.label,"bcm2711")) result=-ENODEV;
+    else {
+        req.offsets[0]=23;
+        req.num_lines=1;
+        req.config.flags=GPIO_V2_LINE_FLAG_OUTPUT;
+        snprintf(req.consumer,sizeof(req.consumer),"HanzScan-STEP");
+        result=ioctl(fd,GPIO_V2_GET_LINE_IOCTL,&req)<0 ? -errno : req.fd;
+    }
+    close(fd);
+    return result;
+}
+static int set_step(int fd, int high) {
+    struct gpio_v2_line_values values={.mask=1,.bits=high?1:0};
+    return ioctl(fd,GPIO_V2_LINE_SET_VALUES_IOCTL,&values)<0 ? -errno : 0;
+}
+#endif
+int step_low(int fd) { return set_step(fd,0); }
+
+static int guard(struct shared *s, int64_t t, uint32_t lease) {
+    if (*s->stop) return -ECANCELED;
+    if ((uint32_t)(t/1000000)-*s->beat > lease) return -ETIMEDOUT;
+    return 0;
+}
+static int until(struct shared *s,int64_t deadline,uint32_t lease) {
+    for (;;) {
+        int64_t t=now_ns(), left=deadline-t;
+        int status=guard(s,t,lease);
+        if (status || left<=0) return status;
+        if (left<=80000) continue;
+        int64_t wake=left>5100000 ? t+5000000 : deadline-70000;
+        struct timespec ts={wake/1000000000,wake%1000000000};
+        int r=clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&ts,NULL);
+        if (r && r!=EINTR) return -r;
+    }
+}
+int step_run(int fd, struct shared *s,uint32_t size,uint32_t lease,
+             int delta,double lo,double hi,int ramp) {
+    if (!size || !lease || !delta || delta < -100000 || delta > 100000 ||
+        !(lo>=1 && hi>=lo && hi<=3200) || ramp<1) return -EINVAL;
+    int n=delta>0?delta:-delta, rc=0;
+    int64_t deadline=now_ns(),prev=0,prev_period=0;
+    for (int i=0;i<n;i++) {
+        int k=i<n-1-i?i:n-1-i;
+        double rate=lo+(hi-lo)*(k<ramp?(double)k/ramp:1.);
+        int64_t period=(int64_t)(1000000000./rate+.5);
+        if ((rc=until(s,deadline,lease))) break;
+        if ((rc=set_step(fd,1))) break;
+        int64_t edge=now_ns();
+        uint32_t seq=*s->count, idx=seq%size;
+        int32_t pos=*s->current+(delta>0?1:-1);
+        s->times[idx]=(uint32_t)(edge/1000);
+        s->positions[idx]=pos;
+        *s->current=pos;
+        __atomic_store_n(s->count,seq+1,__ATOMIC_RELEASE);
+        ++*s->pulses;
+        if (i) {
+            int64_t dt=edge-prev, diff=dt-prev_period;
+            uint32_t us=(dt+500)/1000, err=((diff<0?-diff:diff)+500)/1000;
+            if (!*s->intervals || us<*s->shortest) *s->shortest=us;
+            if (us>*s->longest) *s->longest=us;
+            if (err>*s->worst) *s->worst=err;
+            ++*s->intervals;
+        }
+        prev=edge; prev_period=period;
+        // Never catch up a late edge with a burst. Preserve a low interval.
+        if (edge-deadline>period/10) deadline=edge;
+        deadline+=period;
+        if ((rc=until(s,edge+period/2,lease))) break;
+        if ((rc=set_step(fd,0))) break;
+        int64_t earliest=now_ns()+period/4;
+        if (deadline<earliest) deadline=earliest;
+    }
+    int low=step_low(fd);
+    return rc?rc:(low?low:until(s,deadline,lease));
+}
