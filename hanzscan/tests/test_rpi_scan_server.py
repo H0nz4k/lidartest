@@ -169,19 +169,23 @@ class Tests(unittest.TestCase):
             c=Controller(args,FakeLiveSensors(),motor)
             session="session1234567890"
             try:
-                c.start(session,"sweep",{"arc":18,"passes":2,"direction":"right","confirmed":True})
+                c.start(session,"sweep",{"arc":18,"passes":2,"direction":"right","confirmed":True,"theta_zero":103,"min_pps":80,"ramp":50})
                 job=c.job
                 if job: job.join(4)
                 self.assertEqual(c.state,"complete",c.error)
                 self.assertEqual(c.scan.meta["passes"],2)
+                self.assertEqual(c.scan.meta["direction"],"right")
+                self.assertEqual(c.scan.meta["theta_zero"],103)
+                self.assertEqual(tuple(c.scan.meta["motor_profile"]),(80,100,50))
+                self.assertEqual(args.theta_zero,0)
                 self.assertEqual(c.scan.meta["mode"],"continuous")
                 self.assertGreater(c.scan.meta["points"],0)
                 self.assertEqual(motor.pulses,320)
                 self.assertIsNone(motor.process)
                 with c.scan.csv.open() as src:
                     yaws=[float(r["yaw_deg"]) for r in csv.DictReader(src)]
-                self.assertGreater(max(yaws),10)
-                self.assertLess(min(yaws),3)
+                self.assertLess(min(yaws),-10)
+                self.assertGreater(max(yaws),-3)
                 self.assertTrue(any(b>a for a,b in zip(yaws,yaws[1:])))
                 self.assertTrue(any(b<a for a,b in zip(yaws,yaws[1:])))
                 self.assertTrue((c.scan.path/"scan.ply").exists())
@@ -191,32 +195,52 @@ class Tests(unittest.TestCase):
                 if job: job.join(4)
                 motor.close()
 
+    def test_job_profile_validation(self):
+        for config in (dict(ramp=1.5),dict(min_pps=0),dict(max_pps=3201),
+                       dict(min_pps=120,max_pps=80),dict(min_pps=float("nan"))):
+            with self.assertRaises(ValueError):
+                job_settings(SimpleNamespace(),config)
+
     def test_exact_motor_pulse_profile(self):
+        ns=0
+        edges=[]
+        def clock():
+            nonlocal ns
+            ns+=1000
+            return ns
+        def wait(seconds):
+            nonlocal ns
+            ns+=round(seconds*1e9)
         class Pin(FakeOutput):
-            def __init__(self):
-                super().__init__();self.value=False;self.edges=0
             def on(self):
-                super().on();self.edges+=1
+                super().on()
+                edges.append(ns)
         motor=Motor.__new__(Motor)
-        motor.args=SimpleNamespace(reverse=False);motor.step=Pin();motor.dir=Pin();motor.pulses=0
-        with patch("rpi_scan_server.time.sleep") as wait:
-            motor.move(800,lambda:None)
-            self.assertTrue(motor.dir.value)
-            self.assertEqual(wait.call_args_list[0].args,(.1,))
-            self.assertAlmostEqual(wait.call_args_list[1].args[0],.005)
-            self.assertAlmostEqual(wait.call_args_list[801].args[0],.005)
+        motor.args=SimpleNamespace(reverse=False)
+        motor.step=Pin();motor.dir=Pin();motor.pulses=0
+        motor.history=StepHistory(mp.get_context("spawn"))
+        with patch("rpi_scan_server.time.sleep",new=wait),patch("rpi_scan_server.time.monotonic_ns",new=clock):
             motor.move(-800,lambda:None)
             self.assertFalse(motor.dir.value)
-        self.assertEqual(motor.pulses,1600)
-        self.assertEqual(motor.step.edges,1600)
-        self.assertFalse(motor.step.active)
-        self.assertEqual(motor_profile(motor.args),(100,100,200))
-        self.assertEqual(motion_timeout(800,motor.args),15)
-        with patch("rpi_scan_server.time.sleep") as wait:
-            motor.args=SimpleNamespace(reverse=False,motor_min_speed=300,motor_max_speed=3200,motor_ramp=800)
+            self.assertAlmostEqual(edges[0]/1e9,.1,places=5)
             motor.move(800,lambda:None)
-            self.assertAlmostEqual(wait.call_args_list[1].args[0],1/600)
-            self.assertAlmostEqual(wait.call_args_list[801].args[0],1/(2*pulse_rate(400,800,800,300,3200)))
+            self.assertTrue(motor.dir.value)
+            self.assertAlmostEqual((edges[800]-edges[799])/1e9,.011,places=5)
+            self.assertEqual(motor.pulses,len(edges))
+            self.assertEqual(len(edges),1600)
+            self.assertFalse(motor.step.active)
+            self.assertEqual(motor.history.current.value,0)
+            stats=motor.history.timing()
+            self.assertEqual(stats["n"],1598)
+            self.assertLess(stats["max_error_ms"],.01)
+            self.assertEqual(motor_profile(motor.args),(100,100,200))
+            self.assertEqual(motion_timeout(800,motor.args),15)
+            edges.clear()
+            motor.args=SimpleNamespace(reverse=True,motor_min_speed=300,motor_max_speed=3200,motor_ramp=800)
+            motor.move(800,lambda:None)
+            self.assertFalse(motor.dir.value)
+            for i in [0,400,798]:
+                self.assertAlmostEqual((edges[i+1]-edges[i])/1e9,1/pulse_rate(i,800,800,300,3200),places=5)
 
     def test_jog_and_direct_scan(self):
         with tempfile.TemporaryDirectory() as d:
@@ -224,7 +248,7 @@ class Tests(unittest.TestCase):
             m=FakeMotor();sensor=FakeSensors();c=Controller(args,sensor,m);session="session1234567890"
             original_status=sensor.status
             sensor.status=lambda:dict(original_status(),lidar=False,level=None)
-            for mode,want in (("right",[800]),("left",[-800]),("roundtrip",[800,-800])):
+            for mode,want in (("right",[-800]),("left",[800]),("roundtrip",[-800,800])):
                 m.moves.clear()
                 c.start(session,"jog",{"direction":mode,"confirmed":True})
                 job=c.job
@@ -378,7 +402,7 @@ class Tests(unittest.TestCase):
                 self.assertEqual(status["requested_pulses"],800)
                 job=c.job
                 if job: job.join(4)
-                self.assertEqual(motor.moves,[800])
+                self.assertEqual(motor.moves,[-800])
                 self.assertFalse(motor.en.active)
                 post("scan",arc=2,confirmed=True,seq=2)
                 job=c.job

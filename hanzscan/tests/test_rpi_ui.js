@@ -2,7 +2,7 @@ const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("nod
 const elements=new Map(),calls=[];
 const ctx={scale(){},fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(){}};
 function el(id){if(!elements.has(id))elements.set(id,{textContent:"",value:"",disabled:false,style:{},clientWidth:180,clientHeight:250,parentElement:{clientWidth:180},classList:{add(){},remove(){},toggle(){}},getContext:()=>ctx});return elements.get(id);}
-let s={state:"idle",lidar:false,frames:40,motion:true,bench:true,max_angle:10,points:0,slices:0,angle:null,export:false,scan:null,level:null,pulses:0,requested_pulses:0};
+let s={theta_default:103,motor_defaults:[100,100,200],motor_profile:[100,100,200],state:"idle",lidar:false,frames:40,motion:true,bench:true,max_angle:10,points:0,slices:0,angle:null,export:false,scan:null,level:null,pulses:0,requested_pulses:0};
 let fail=false,confirm=true;
 const context=vm.createContext({document:{getElementById:el},window:{addEventListener(){},isSecureContext:false,confirm:()=>confirm},crypto:{getRandomValues:a=>a.fill(2)},devicePixelRatio:1,setInterval(){},setTimeout(){},navigator:{},fetch:async(url,opt)=>{
  const body=opt.body?JSON.parse(opt.body):null;calls.push({url,body});assert.equal(opt.headers["X-HanzScan-Control"],"1");if(fail)throw Error("offline");
@@ -22,11 +22,16 @@ const latest=()=>calls.at(-1);
 (async()=>{
  el("arc").value="10";el("passes").value="2";el("sweepdir").value="right";
  await ev("poll()");
+ assert.equal(Number(el("theta").value),103);el("theta").value="102.8";
+ assert.equal(Number(el("minpps").value),100);
+ assert.match(el("profile").textContent,/bez rampy/);
+ el("minpps").value="40";el("maxpps").value="100";el("ramp").value="50";
+ await ev("poll()");assert.equal(el("minpps").value,"40");
  assert.equal(el("left").disabled,false);assert.equal(el("right").disabled,false);
  assert.equal(el("start").disabled,false);assert.match(el("levelstatus").textContent,/neblokuje sken/);
  confirm=false;el("right").onclick();assert(!calls.some(c=>c.url==="/api/jog"));confirm=true;
  await ev('act("jog",{direction:"right",confirmed:true})');
- assert.equal(latest().body.direction,"right");assert.equal(el("right").disabled,true);assert.equal(el("stop").disabled,false);
+ assert.equal(latest().body.min_pps,40);assert.equal(latest().body.ramp,50);assert.equal(latest().body.direction,"right");assert.equal(el("right").disabled,true);assert.equal(el("stop").disabled,false);
  await ev('act("stop",{})');assert.equal(latest().url,"/api/stop");assert.equal(el("right").disabled,false);
  assert(latest().body.seq>calls.find(c=>c.url==="/api/jog").body.seq);
  await ev('act("jog",{direction:"left",confirmed:true})');assert.equal(latest().body.direction,"left");
@@ -36,8 +41,9 @@ const latest=()=>calls.at(-1);
  el("arc").value="45";el("start").onclick();assert.match(el("error").textContent,/10°/);assert(!calls.some(c=>c.url==="/api/sweep"));
  el("arc").value="10";await ev('act("sweep",{arc:10,passes:2,direction:"right",confirmed:true})');assert.match(el("error").textContent,/LiDAR/);
  await ev("poll()");assert.match(el("error").textContent,/LiDAR/);
- s={...s,lidar:true};await ev("poll()");
- await ev('act("sweep",{arc:10,passes:2,direction:"right",confirmed:true})');assert.equal(el("start").disabled,true);assert.equal(el("state").textContent,"Plynulé skenování");
+ s={...s,lidar:true,step_timing:{n:400,min_ms:9.99,max_ms:10.1,max_error_ms:.1}};await ev("poll()");
+ assert.match(el("timing").textContent,/9.99–10.10/);
+ await ev('act("sweep",{arc:10,passes:2,direction:"right",confirmed:true})');assert.equal(el("start").disabled,true);assert.equal(el("state").textContent,"Plynulé skenování");assert.equal(latest().body.theta_zero,102.8);
  await ev('act("stop",{})');
  s={...s,scan:"test-scan",points:50,slices:1,export:true};await ev("poll()");assert.equal(el("clear").disabled,false);
  await ev('act("clear",{})');assert.equal(el("counts").textContent,"0 bodů • 0 řezů");assert.equal(el("clear").disabled,true);

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """HanzScan V1: local, authenticated Raspberry Pi controller, no automatic motion."""
 import argparse
+import copy
 import csv
 import json
 import math
@@ -254,6 +255,20 @@ def motor_profile(args):
             getattr(args,"motor_ramp",200))
 
 
+def job_settings(args, data):
+    """Snapshot settings per movement, never mutate defaults or an active job."""
+    cfg = copy.copy(args)
+    lo, hi, ramp = motor_profile(args)
+    cfg.motor_min_speed = float(data.get("min_pps",lo))
+    cfg.motor_max_speed = float(data.get("max_pps",hi))
+    ramp = float(data.get("ramp",ramp))
+    if not (1 <= cfg.motor_min_speed <= cfg.motor_max_speed <= 3200 and
+            1 <= ramp <= 100000 and ramp.is_integer()):
+        raise ValueError("Zadej 1 ≤ minimum ≤ maximum ≤ 3200 STEP/s a celou rampu 1–100000.")
+    cfg.motor_ramp = int(ramp)
+    return cfg
+
+
 def motion_timeout(delta,args):
     return 1.25*abs(delta)/motor_profile(args)[0]+5
 
@@ -268,10 +283,27 @@ class StepHistory:
         self.pos=ctx.RawArray("i",self.SIZE)
         self.count=ctx.RawValue("I",0)
         self.current=ctx.RawValue("i",0)
+        self.intervals=ctx.RawValue("I",0)
+        self.shortest=ctx.RawValue("I",0)
+        self.longest=ctx.RawValue("I",0)
+        self.worst=ctx.RawValue("I",0)
 
     def reset(self):
         self.count.value=0
         self.current.value=0
+        self.intervals.value=self.shortest.value=self.longest.value=self.worst.value=0
+
+    def observe(self,dt_ns,period_ns):
+        us=round(dt_ns/1000)
+        if not self.intervals.value or us<self.shortest.value:
+            self.shortest.value=us
+        self.longest.value=max(self.longest.value,us)
+        self.worst.value=max(self.worst.value,round(abs(dt_ns-period_ns)/1000))
+        self.intervals.value+=1
+
+    def timing(self):
+        return dict(n=self.intervals.value,min_ms=self.shortest.value/1000,
+                    max_ms=self.longest.value/1000,max_error_ms=self.worst.value/1000)
 
     def record(self,position,when=None):
         seq=self.count.value
@@ -333,22 +365,46 @@ class Motor:
     def move(self, delta, guard):
         if delta == 0:
             return
+        guard()
         self.dir.value = (delta > 0) != self.args.reverse
-        time.sleep(.1)  # proven bench script
+        # Let the rotor settle once on enable. DIR changes during a sweep
+        # have a separate, short setup interval, not another 100 ms hold.
+        time.sleep(.1 if self.pulses == 0 else .001)
         count = abs(delta)
         minimum,maximum,ramp = motor_profile(self.args)
+        history=getattr(self,"history",None)
+        shared=getattr(self,"shared_pulses",None)
+        sign=1 if delta>0 else -1
+        clock=time.monotonic_ns
+        deadline=clock()
+        previous=last_period=None
         for i in range(count):
             guard()
-            delay = 1/(2*pulse_rate(i,count,ramp,minimum,maximum))
+            period=round(1e9/pulse_rate(i,count,ramp,minimum,maximum))
             self.step.on()
-            if getattr(self,"history",None) is not None:
-                self.history.record(self.history.current.value+(1 if delta>0 else -1))
-            self.pulses += 1
-            if getattr(self,"shared_pulses",None) is not None:
-                self.shared_pulses.value = self.pulses
-            time.sleep(delay)
+            edge=clock()
+            if history is not None:
+                history.record(history.current.value+sign,edge//1_000_000)
+                if previous is not None:
+                    history.observe(edge-previous,last_period)
+            previous,last_period=edge,period
+            self.pulses+=1
+            if shared is not None:
+                shared.value=self.pulses
+            # Keep edge deadlines independent of GPIO and bookkeeping costs.
+            # Rebase late cycles rather than bursting to recover lost time.
+            if edge-deadline > period//10:
+                deadline=edge
+            deadline+=period
+            time.sleep(max(.00001,(edge+period//2-clock())/1e9))
             self.step.off()
-            time.sleep(delay)
+            # Sleep most of LOW. Trim only the last <=150 us on the worker
+            # core for slow profiles. Do not attempt to spin through overruns.
+            trim=min(150_000,period//50) if period>=2_000_000 else 0
+            time.sleep(max(.00001,(deadline-clock()-trim)/1e9))
+            if trim:
+                while clock()<deadline:
+                    pass
 
     def off(self):
         self.en.off()
@@ -650,6 +706,7 @@ class Controller:
         self.operation = None
         self.requested_pulses = 0
         self.last_command = {}
+        self.settings = args
 
     def heartbeat(self,session):
         with self.lock:
@@ -667,7 +724,9 @@ class Controller:
                         motion=self.motor is not None,max_angle=self.args.max_angle,
                         bench=bool(self.motor and getattr(self.args,'bench_test',False)),
                         operation=self.operation,pulses=getattr(self.motor,'pulses',0),requested_pulses=self.requested_pulses,
-                        gpio=getattr(self.motor,"pin_state",None),motor_profile=motor_profile(self.args),
+                        gpio=getattr(self.motor,"pin_state",None),motor_profile=motor_profile(self.settings),
+                        motor_defaults=motor_profile(self.args),theta_default=getattr(self.args,"theta_zero",0),
+                        step_timing=self.motor.history.timing() if hasattr(self.motor,"history") else None,
                         zeroed=bool(session and session == self.zero_owner and self.state == "ready"),
                         points=scan.meta["points"] if scan else 0,slices=scan.meta["slices"] if scan else 0,
                         scan_mode=scan.meta.get("mode","slices") if scan else None,
@@ -685,6 +744,7 @@ class Controller:
             self.state,self.error,self.angle = "ready",None,0
 
     def start(self,session,kind,data):
+        settings=job_settings(self.args,data)
         if kind == "jog":
             if not getattr(self.args,"bench_test",False):
                 raise ValueError("90° test vyžaduje --bench-test")
@@ -694,7 +754,7 @@ class Controller:
             mode = data.get("direction")
             if mode not in ("left","right","roundtrip"):
                 raise ValueError("Neznámý směr testu")
-            positions = {"left":[-count],"right":[count],"roundtrip":[count,0]}[mode]
+            positions = {"left":[count],"right":[-count],"roundtrip":[-count,0]}[mode]
             gps = None
         else:
             arc = float(data["arc"])
@@ -702,11 +762,14 @@ class Controller:
                 raise ValueError(f"Úhel musí být v rozsahu 0–{self.args.max_angle:g}°")
             gps = gps_value(data.get("gps"))
             if kind == "sweep":
+                settings.theta_zero=float(data.get("theta_zero",self.args.theta_zero))
+                if not math.isfinite(settings.theta_zero):
+                    raise ValueError("Neplatná korekce úhlu LiDARu")
                 passes=int(data.get("passes",1))
                 direction=data.get("direction","right")
                 if not 1<=passes<=6 or direction not in ("left","right"):
                     raise ValueError("Průjezdy 1–6, směr vlevo/vpravo")
-                end=round(arc*self.args.steps_per_rev/360)*(1 if direction=="right" else -1)
+                end=round(arc*self.args.steps_per_rev/360)*(-1 if direction=="right" else 1)
                 if not end:
                     raise ValueError("Úhel je příliš malý")
                 positions=[end if i%2==0 else 0 for i in range(passes)]
@@ -733,6 +796,8 @@ class Controller:
             self.cancel.clear()
             self.owner,self.owner_time,self.zero_owner = session,time.monotonic(),None
             self.state,self.error,self.angle = "running",None,0
+            self.settings=settings
+            self.motor.args=settings
             self.operation = kind
             self.motor.pulses = 0
             self.requested_pulses = sum(abs(y-x) for x,y in zip([0]+positions,positions))
@@ -782,8 +847,8 @@ class Controller:
                         self.cloud.extend(rows)
                         if len(self.cloud)>80000:
                             self.cloud=self.cloud[::2]
-                else:
-                    until = time.monotonic()+.5  # same pause as the proven bench script
+                elif kind != "jog":
+                    until = time.monotonic()+.5  # legacy axis test
                     while time.monotonic()<until:
                         self.guard()
                         time.sleep(.025)
@@ -812,7 +877,7 @@ class Controller:
         pending=[]
         status,error,position="complete",None,0
         last_flush=time.monotonic()
-        args=self.args
+        args=self.settings
 
         def flush():
             nonlocal last_flush
@@ -855,7 +920,8 @@ class Controller:
                 pivot_m=args.pivot,geometry="vertical_plane_manual_calibration",
                 mode="continuous",passes=0,passes_requested=len(positions),
                 requested_arc=abs(positions[0])*360/args.steps_per_rev,
-                direction="right" if positions[0]>0 else "left",
+                direction="right" if positions[0]<0 else "left",
+                reverse_dir=bool(getattr(args,"reverse",False)),
                 captured_frames=0,unmatched_points=0,
                 timing="estimated UART frame/point time matched to commanded STEP history",
                 motor_profile=motor_profile(args)))
@@ -885,6 +951,7 @@ class Controller:
                     if stream is not None:
                         drain(check=False)
                         flush()
+                    scan.meta["step_timing"]=self.motor.history.timing()
                     if status=="complete" and not scan.meta["points"]:
                         status,error="error","LiDAR: žádné body se nepodařilo přiřadit k úhlu"
                     scan.finish(status,error)

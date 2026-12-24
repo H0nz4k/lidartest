@@ -122,15 +122,20 @@ python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 -
   bez LiDARu, MPU, GPS a předchozího potvrzování nuly. Každý pohyb vyžaduje
   potvrzení, že je motor odpojen od mechaniky nebo je skutečně ověřená
   volná dráha 90° v daném směru včetně kabelů a dorazů. Opakované
-  relativní pohyby nesčítat bez kontroly mechaniky. Směr šipek ověř na
-  konkrétním uchycení; `--reverse` jej obrátí.
-- Shodné nastavení s ověřeným bench skriptem: 3200 kroků/otáčku při
-  přímém převodu 1:1, 1/16 DIP, 100 impulsů/s konstantně, ramp 200 (ověřeno při 45°),
-  100 ms po nastavení směru a 500 ms pauza po každém úseku.
-  90° znamená 800 impulsů (nominálně 8 s), tam/zpět 1600.
-  Rychlost lze nastavit přes `--motor-min-speed`, `--motor-max-speed`
-  a `--motor-ramp`; původní experimentální profil 300→3200/ramp 800
-  zůstává volitelný. Při shodných rychlostech je pohyb konstantní. Počítadlo měří odeslané
+  relativní pohyby nesčítat bez kontroly mechaniky. Vpravo znamená
+  DIR LOW a záporný úhel, vlevo DIR HIGH a kladný úhel při pohledu shora.
+  Dřívější tlačítka měla směry prohozené. Pro opačnou kabeláž použij
+  `--reverse`, který obrátí pouze úroveň DIR.
+- Při přímém převodu 1:1 a DIP 1/16 odpovídá 3200 impulsů jedné otáčce.
+  Výchozí profil je 100 až 100 STEP/s a rampa 200 impulsů. Při shodných
+  rychlostech se rampa neprojeví. 90° znamená 800 impulsů (nominálně 8 s).
+  Webová sekce **Rychlost a rampa** platí pro následující test i sken.
+  Obnovení stránky načte hodnoty serveru `--motor-min-speed`,
+  `--motor-max-speed` a `--motor-ramp`. Při různé minimální a maximální
+  rychlosti se motor rozjíždí a brzdí na konci každého průjezdu.
+  Profil 300 až 3200 s rampou 800 je určený k pokusům s motorem.
+  Při vysoké rychlosti vznikne méně otáček LiDARu na průjezd.
+  Počítadlo měří odeslané
   STEP impulsy, ne skutečné natočení. GPIO motoru obsluhuje samostatný
   proces na dobu jednotlivého testu nebo skenu: UART, I2C, HTTP a zápis
   dat nesdílí GIL ani zámek řídicího vlákna s motorovým procesem. Minimální watchdog procesu drží
@@ -231,8 +236,20 @@ Výchozí webový režim nepoužívá kroky po úhlech ani čekání na celé ot
 LiDARu. Nastav rozsah (např. 180°), 2/4/6 průjezdů a počáteční směr.
 Dva průjezdy = tam a zpět, čtyři = dva cykly, šest = tři cykly.
 Při 100 impulsech/s a 3200 impulsech/otáčku trvá jeden 180° průjezd
-nominálně 16 sekund. Mezi průjezdy je jen 100 ms ověřená pauza po změně
-DIR; všechny průjezdy předá hlavní proces motoru najednou.
+nominálně 16 sekund. Před prvním impulsem je prodleva 100 ms,
+po změně DIR mezi průjezdy 1 ms. Hlavní proces předá všechny průjezdy
+motoru najednou. Termíny STEP se plánují monotónními hodinami.
+Při větším zpoždění se časování posune, aby motor nedoháněl zpoždění
+sérií rychlých impulsů. Web i metadata `step_timing` ukazují rozestupy
+mezi softwarovými příkazy STEP v rámci průjezdů, bez obratů.
+Skutečný průběh na pinu ani úhel rotoru software neměří.
+
+Pole **Korekce LiDARu (°)** se pro každý nový plynulý sken uloží jako
+`theta_zero`. Přičítá se k úhlu paprsku před výpočtem XYZ, nijak nemění
+pohyb motoru. Pro původní uchycení S9 vychází odhad `--theta-zero 103`
+při `--theta-sign 1` z rovinných ploch v šesti průjezdech. Po přemontování
+senzoru úhel znovu ověř. Výchozí hodnota serveru pro jiná uchycení je 0°.
+Úhel nemůže opravit chybu polohy středu LiDARu vůči ose motoru.
 
 S9 se čte průběžně. Každý platný bod dostane odhad času měření podle
 času příjmu UART, délky rámce a RPM, spárovaný s historií skutečně
