@@ -320,6 +320,13 @@ class Tests(unittest.TestCase):
                 if job: job.join(4)
                 self.assertEqual(post("heartbeat")["points"],4)
                 self.assertFalse(motor.en.active)
+                saved=c.scan.path
+                cleared=post("clear")
+                self.assertEqual(cleared["points"],0)
+                self.assertIsNone(cleared["scan"])
+                self.assertEqual(json.loads(urlopen(base+"/api/cloud").read()),[])
+                self.assertTrue((saved/"scan.ply").exists())
+                self.assertTrue((saved/"points.csv").exists())
             finally:
                 c.shutdown();srv.shutdown();srv.server_close();thread.join()
 

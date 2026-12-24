@@ -40,7 +40,7 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
   <h2>Vodováha <span class="muted">volitelná</span></h2>
   <div class="levelmini"><div class="level" aria-label="Dvouosá vodováha"><div id="bubble"></div></div><div class="levelvalues"><div class="grid"><div><span class="muted">Příčný</span><div id="roll">—</div></div><div><span class="muted">Podélný</span><div id="pitch">—</div></div></div><p id="levelstatus" class="muted">Senzor nedostupný</p></div></div>
 </section>
-<section class="cloud"><div class="readout"><h2>Mračno bodů</h2><span id="counts" class="muted">0 bodů • 0 řezů</span></div><canvas id="cloud" aria-label="Živé naměřené body"></canvas>
+<section class="cloud"><div class="readout"><h2>Mračno bodů</h2><span id="counts" class="muted">0 bodů • 0 řezů</span><button id="clear" disabled>Vymazat mračno</button></div><canvas id="cloud" aria-label="Živé naměřené body"></canvas>
   <div class="row" style="margin-top:8px"><button id="zoomout">−</button><button id="zoomin">+</button><button id="ply" disabled>PLY</button><button id="meta" disabled>JSON</button></div>
   <p class="muted">Přetažením měníš pohled. Data zatím nejsou metrickým způsobem kalibrována.</p>
 </section>
@@ -62,7 +62,7 @@ function controls(){
  for(const id of ["left","right","roundtrip"])$(id).disabled=!(available&&state.bench);
  $("start").disabled=!available;
  $("stop").disabled=!connected;
- $("ply").disabled=!state?.export;$("meta").disabled=!state?.scan;
+ $("ply").disabled=!state?.export;$("meta").disabled=!state?.scan;$("clear").disabled=!state?.scan||active()||pending;
 }
 function error(){ $("error").textContent=localError||state?.error||""; }
 function level(v){
@@ -103,7 +103,7 @@ function position(){const la=$("lat").value,lo=$("lon").value;if(!la&&!lo)return
 async function act(name,body){
  if(pending&&name!=="stop")return;
  pending=true;localError="";const rev=++revision;controls();error();
- try{const s=await api(name,{...body,seq:++sequence});if(rev===revision)show(s);}
+ try{const s=await api(name,{...body,seq:++sequence});if(rev===revision){show(s);if(name==="clear"){points=[];lastCloud=null;draw();}}}
  catch(e){if(rev===revision){localError=e.message;error();}}
  finally{if(rev===revision){pending=false;controls();}}
 }
@@ -122,6 +122,7 @@ $("start").onclick=()=>{
  }catch(e){localError=e.message;error();}
 };
 $("stop").onclick=()=>{act("stop",{});};
+$("clear").onclick=()=>act("clear",{});
 $("gps").onclick=()=>{
  if(!window.isSecureContext||!navigator.geolocation){$("gpsnote").textContent="HTTP hotspot nepovoluje GPS. Zadej souřadnice ručně.";return;}
  navigator.geolocation.getCurrentPosition(p=>{$("lat").value=p.coords.latitude;$("lon").value=p.coords.longitude;$("accuracy").value=Math.round(p.coords.accuracy);$("gpsnote").textContent="Poloha načtena.";},e=>{$("gpsnote").textContent=e.message;},{enableHighAccuracy:true,timeout:15000,maximumAge:0});

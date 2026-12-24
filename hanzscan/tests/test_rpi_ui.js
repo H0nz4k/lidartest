@@ -12,6 +12,7 @@ const context=vm.createContext({document:{getElementById:el},window:{addEventLis
    assert.equal(body.confirmed,true);s={...s,state:"running",operation:"scan"};
  }
  if(url==="/api/stop")s={...s,state:"stopped"};
+ if(url==="/api/clear")s={...s,points:0,slices:0,scan:null,export:false};
  return {ok:true,json:async()=>url==="/api/cloud"?[]:{...s}};
 }});
 const html=fs.readFileSync(path.join(__dirname,"../web/rpi.html"),"utf8");
@@ -38,6 +39,8 @@ const latest=()=>calls.at(-1);
  s={...s,lidar:true};await ev("poll()");
  await ev('act("scan",{arc:10,increment:2,confirmed:true})');assert.equal(el("start").disabled,true);assert.equal(el("state").textContent,"Skenování");
  await ev('act("stop",{})');
+ s={...s,scan:"test-scan",points:50,slices:1,export:true};await ev("poll()");assert.equal(el("clear").disabled,false);
+ await ev('act("clear",{})');assert.equal(el("counts").textContent,"0 bodů • 0 řezů");assert.equal(el("clear").disabled,true);
  ev('level({roll:.5,pitch:-.5,stable:true})');assert.equal(el("levelstatus").textContent,"Vyrovnáno ±1°");
  el("gps").onclick();assert.match(el("gpsnote").textContent,/HTTP hotspot/);
  fail=true;await ev("poll()");assert.equal(el("link").textContent,"Odpojeno");assert.equal(el("start").disabled,true);

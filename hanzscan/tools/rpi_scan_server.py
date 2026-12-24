@@ -703,6 +703,13 @@ class Controller:
             else:
                 self.state,self.angle = "idle",None
 
+    def clear_cloud(self):
+        with self.lock:
+            if self.job or self.closing:
+                raise ValueError("Nejprve zastav sken")
+            # Clear the active preview only, never delete saved scans on disk.
+            self.cloud,self.scan = [],None
+
     def shutdown(self):
         with self.lock:
             self.closing = True
@@ -824,6 +831,8 @@ def handler(ctrl):
                     ctrl.start(session,self.path.split("/")[-1],data)
                 elif self.path=="/api/stop":
                     ctrl.stop(session,data.get("seq"))
+                elif self.path=="/api/clear":
+                    ctrl.clear_cloud()
                 else:
                     self.send({"error":"Nenalezeno"},404)
                     return
