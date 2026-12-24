@@ -24,6 +24,10 @@ def check(browser, base):
     assert page.input_value("#arc")=="180" and page.is_enabled("#arc")
     page.select_option("#drive","turn")
     page.select_option("#sweepdir","left")
+    page.select_option("#voxel","outdoor")
+    page.check("#flipZ")
+    page.click("#start")
+    assert "alespoň 2" in page.inner_text("#error")
     page.fill("#passes","10")
     page.fill("#hdspeed","200")
     page.check("#background")
@@ -32,6 +36,7 @@ def check(browser, base):
     page.reload()
     page.wait_for_function("state?.state==='running' && state.pulses>200")
     assert page.input_value("#passes")=="10"
+    assert page.input_value("#voxel")=="outdoor" and page.is_checked("#flipZ")
     assert page.input_value("#sweepdir")=="left"
     assert page.is_disabled("#drive") and page.is_checked("#background")
     assert page.is_enabled("#stop")

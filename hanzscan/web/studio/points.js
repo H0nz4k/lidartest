@@ -24,7 +24,7 @@ const Cloud = (()=>{
     return Math.max(.15,r[Math.floor(r.length*.995)]||1);
   }
   // Chain point indices by voxel. Check all three coordinates even for hash collisions.
-  function voxel(points,mm){
+  function voxel(points,mm,minimum=2){
     if(![3,5,10,20].includes(mm))throw Error("Neplatná velikost buňky");
     const scale=1000/mm,n=points.length/3,mask=2**Math.ceil(Math.log2(Math.max(1,n)))-1;
     const heads=new Uint32Array(mask+1),next=new Uint32Array(n);
@@ -34,7 +34,7 @@ const Cloud = (()=>{
       const hash=(Math.imul(cell(k),73856093)^Math.imul(cell(k+1),19349663)^Math.imul(cell(k+2),83492791))&mask;
       next[i]=heads[hash]; heads[hash]=i+1;
     }
-    const result=new Float32Array(Math.floor(n/2)*3);
+    const result=new Float32Array(Math.floor(n/minimum)*3);
     let used=0;
     for(let h=0;h<heads.length;h++){
       for(let j=heads[h]-1;j>=0;j=next[j]-1){
@@ -46,7 +46,7 @@ const Cloud = (()=>{
             x+=points[k]; y+=points[k+1]; z+=points[k+2]; count++; next[prev]=next[l];
           }else prev=l;
         }
-        if(count>1){
+        if(count>=minimum){
           result[used++]=x/count; result[used++]=y/count; result[used++]=z/count;
         }
       }
@@ -131,6 +131,105 @@ const Cloud = (()=>{
     }
     return best;
   }
-  return {views,basis,transform,fit,voxel,parse,register,wallAngle};
+  // New scans retain exact counts in acquisition order. For old raw S9
+  // exports only, recover sweeps from the vertical plane angle modulo π.
+  function passGroups(p,counts){
+    const n=p.length/3,group=new Uint8Array(n);
+    const invalid=()=>{throw Error("Outdoor potřebuje aspoň dva průjezdy v původním pořadí. Otevři surový scan.ply.");};
+    if(counts){
+      let end=0;
+      for(let i=0;i<counts.length;i++){
+        if(!Number.isSafeInteger(counts[i])||counts[i]<0)invalid();
+        group.fill(i%2,end,end+counts[i]);end+=counts[i];
+      }
+      if(end!==n)invalid();
+    }else{
+      let prev,travel=0,sign=0,turns=0,leg=0,first=true;
+      for(let i=0;i<n;i++){
+        const x=p[3*i],y=p[3*i+1];
+        if(Math.hypot(x,y)<.00001){group[i]=turns&1;continue;}
+        const a=Math.atan2(y,x);
+        if(first){first=false;prev=a;}
+        let delta=a-prev;
+        prev=a;delta-=Math.PI*Math.round(delta/Math.PI);
+        if(Math.abs(delta)>.3)invalid();
+        if(Math.abs(delta)>1e-5){
+          const s=Math.sign(delta);
+          if(sign&&sign!==s){
+            if(leg<.03||turns>=99)invalid();
+            turns++;leg=0;
+          }
+          sign=s;leg+=Math.abs(delta);travel+=Math.abs(delta);
+        }
+        group[i]=turns&1;
+      }
+      if(!turns){
+        // A single-direction export must contain at least two full turns.
+        if(travel<4*Math.PI-.03)invalid();
+        let phase=0;prev=undefined;
+        for(let i=0;i<n;i++){
+          const x=p[3*i],y=p[3*i+1];
+          if(Math.hypot(x,y)>=.00001){
+            const a=Math.atan2(y,x),delta=a-(prev??a);
+            phase+=sign*(delta-Math.PI*Math.round(delta/Math.PI));prev=a;
+          }
+          group[i]=Math.max(0,Math.ceil((phase-1e-5)/(2*Math.PI))-1)&1;
+        }
+      }else if(leg<.03)invalid();
+    }
+    if(!group.includes(0)||!group.includes(1))invalid();
+    return group;
+  }
+
+  function outdoor(points,counts){
+    const group=passGroups(points,counts),n=group.length;
+    const mask=2**Math.ceil(Math.log2(Math.max(64,n)))-1;
+    const heads=new Uint32Array(mask+1),next=new Uint32Array(n),keep=new Uint8Array(n);
+    const hash=(x,y,z)=>(Math.imul(x,73856093)^Math.imul(y,19349663)^Math.imul(z,83492791))&mask;
+    // Search chained buckets in the other group only. Always verify XYZ
+    // distance, including for different cells hashing to the same bucket.
+    const scale=20;
+    function supported(i){
+      const x=points[i],y=points[i+1],z=points[i+2];
+      const sq=Math.max(.0004,.015*.015*(x*x+y*y+z*z)),radius=Math.sqrt(sq);
+      if(radius>1)throw Error("Outdoor je určen pro rozsah S9 v metrech.");
+      const X=Math.floor(x*scale),Y=Math.floor(y*scale),Z=Math.floor(z*scale);
+      function test(h){
+        for(let k=heads[h]-1;k>=0;k=next[k]-1){
+          const j=k*3,dx=x-points[j],dy=y-points[j+1],dz=z-points[j+2];
+          if(dx*dx+dy*dy+dz*dz<=sq)return true;
+        }
+        return false;
+      }
+      if(test(hash(X,Y,Z)))return true;
+      for(let a=Math.floor((x-radius)*scale);a<=Math.floor((x+radius)*scale);a++)
+        for(let b=Math.floor((y-radius)*scale);b<=Math.floor((y+radius)*scale);b++)
+          for(let c=Math.floor((z-radius)*scale);c<=Math.floor((z+radius)*scale);c++)
+            if((a!==X||b!==Y||c!==Z)&&test(hash(a,b,c)))return true;
+      return false;
+    }
+    let used=0;
+    for(let side=0;side<2;side++){
+      heads.fill(0);
+      for(let i=0;i<n;i++)if(group[i]!==side){
+        const j=i*3,h=hash(Math.floor(points[j]*scale),Math.floor(points[j+1]*scale),Math.floor(points[j+2]*scale));
+        next[i]=heads[h];heads[h]=i+1;
+      }
+      for(let i=0;i<n;i++)if(group[i]===side&&supported(i*3)){
+        keep[i]=1;used++;
+      }
+    }
+    if(!used)throw Error("Outdoor nenašel shodu mezi průjezdy.");
+    const selected=new Float64Array(used*3);
+    for(let i=0,j=0;i<n;i++)if(keep[i]){
+      selected[j++]=points[i*3];selected[j++]=points[i*3+1];selected[j++]=points[i*3+2];
+    }
+    return voxel(selected,10,1);
+  }
+  function flipZ(p){
+    for(let i=2;i<p.length;i+=3)p[i]=-p[i];
+    return p;
+  }
+  return {views,basis,transform,fit,voxel,parse,register,wallAngle,outdoor,flipZ,passGroups};
 })();
 if(typeof module!=="undefined")module.exports=Cloud;

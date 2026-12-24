@@ -1,11 +1,13 @@
 # HanzScan V1 — Raspberry Pi 3B+ + S9
 
+[Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
+
 Samostatný webový ovladač bez XIAO a bez internetu. Nezasahuje do
 starého RPi radaru ani firmware XIAO. Před nasazením ověř hardware.
 
 Pro novou [volnou točnu 360°](RPI_V2.md) použij samostatný profil.
 
-## Aktualizace a start V2.0 pro stávající sestavu
+## Aktualizace a start V2.1 pro stávající sestavu
 
 Dokonči sken a počkej na export. Tento profil je pro RPi 3B+, S9 přes USB,
 A4988 s přímým převodem 1/16, pevné MPU, RGB a ověřený rozsah 180°.
@@ -28,7 +30,7 @@ ukončením. Běžící sken ani ukládání nepřeruší. Jinou instanci, např
 systemd, je třeba spravovat přes její vlastní službu. Nový server se
 spustí na pozadí s korekcí +103° a bez automatického pohybu.
 Log je v `~/hanzscan.log`, PID v `~/hanzscan.pid`. Po aktualizaci obnov stránku.
-Ověř označení V2.0 a v sekci Rychlost a rampa zkontroluj STEP C.
+Ověř označení V2.1 a v sekci Rychlost a rampa zkontroluj STEP C.
 
 ### 3D Studio
 

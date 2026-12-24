@@ -50,6 +50,7 @@
     <label>Druhý sken<select id="secondary"></select></label>
     <div class="row"><button id="openB">PLY z disku</button><input id="fileB" type="file" accept=".ply" hidden><button id="match">Spojit podle bodů</button></div>
     <p id="guide"></p>
+    <label class="inline"><input id="flipB" type="checkbox">Obrátit Z druhého skenu</label>
     <label class="inline"><input id="mirror" type="checkbox">Zrcadlit druhý sken v ose X</label>
     <div class="fields">
       <label>Otočení (°)<input id="angle" type="number" step=".1" value="0"></label>
@@ -63,9 +64,13 @@
     <h2>Zobrazení</h2>
     <label id="filterLabel">Filtr mračna<select id="filter">
       <option value="stored">Uložený filtr</option><option value="0">Plná data</option>
+      <option value="outdoor">Outdoor · shoda průjezdů</option>
       <option value="3">3 mm</option><option value="5">5 mm</option>
       <option value="10">10 mm</option><option value="20">20 mm</option>
     </select></label>
+    <p id="outdoorNote" hidden>Outdoor hledá shodu lichých a sudých průjezdů. Pro starší PLY odhaduje průjezdy z pořadí bodů.</p>
+    <label class="inline"><input id="flipZ" type="checkbox">Obrátit Z</label>
+    <button id="saveView" disabled>Uložit výběr PLY</button>
     <label id="colorLabel">Barva<select id="color"><option value="height">Výška</option><option value="depth">Hloubka</option><option value="range">Vzdálenost</option></select></label>
     <label>Velikost bodu<input id="size" type="range" min="1" max="6" step=".5" value="2"></label>
     <button id="alignWalls">Zarovnat podle stěn</button>

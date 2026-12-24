@@ -6,6 +6,10 @@ const canvas=$("drawing"),ctx=canvas.getContext("2d"),gpu=$("gpu");
 const pressed=(button,on)=>button.setAttribute("aria-pressed",String(on));
 const notice=t=>$("notice").textContent=t;
 const labels={height:"Výška od −2 do +2 m",range:"Vzdálenost od 0 do 4 m",depth:"Hloubka od vzdálených bodů po blízké"};
+const outsideLabels={...labels,height:"Výška od −3 do +9 m",range:"Vzdálenost od 0 do 9 m"};
+function outside(){
+  return mode!=="compare"&&($("filter").value==="outdoor"||($("filter").value==="stored"&&storedKey()==="outdoor"));
+}
 const cuts=["all","near","far","slice"];
 let mode="single",view="orbit",yaw=-32,pitch=24,zoom=1,panX=0,panY=0,radius=1;
 let orientationOffset=0;
@@ -32,13 +36,13 @@ function initGPU(){
   renderer.setClearColor(0x07121d);
   renderer.autoClear=false;
   const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera();
-  const uniforms=Object.fromEntries(["right","up","eye","scale","offset","diam","colorBy","cut","span","layer"].map(k=>[k,{value:0}]));
+  const uniforms=Object.fromEntries(["right","up","eye","scale","offset","diam","colorBy","cut","span","layer","outside"].map(k=>[k,{value:0}]));
   const material=new THREE.ShaderMaterial({uniforms,
     vertexShader:`
     uniform vec3 right, up, eye;
     uniform vec2 scale, offset;
     uniform float diam, span;
-    uniform int colorBy, cut, layer;
+    uniform int colorBy, cut, layer, outside;
     varying vec3 tint;
     vec3 palette(float t){
       vec3 a=vec3(70.,121.,207.),b=vec3(40.,181.,229.),c=vec3(88.,224.,186.),d=vec3(255.,219.,141.),e=vec3(255.,132.,95.);
@@ -52,7 +56,8 @@ function initGPU(){
       gl_Position=vec4(p,-z/1000.,1.);
       gl_PointSize=diam;
       tint=layer==1?vec3(.34,.87,.80):layer==2?vec3(1.,.70,.37):
-        palette(colorBy==0?(position.z+2.)/4.:colorBy==1?length(position)/4.:.5+.5*z/span);
+        palette(colorBy==0?(outside==1?(position.z+3.)/12.:(position.z+2.)/4.):
+          colorBy==1?length(position)/(outside==1?9.:4.):.5+.5*z/span);
     }`,
     fragmentShader:`varying vec3 tint; void main(){gl_FragColor=vec4(tint,1.);}`
   });
@@ -73,13 +78,14 @@ function drawGPU(tile,points,layer){
   gl.points.geometry=geometries.get(points);
   const {x,y,w,h,axes,k,ox,oy,cut,size}=tile;
   const params={right:axes[0],up:axes[1],eye:axes[2],scale:[2*k/w,2*k/h],
-    offset:[2*(ox-x)/w-1,1-2*(oy-y)/h],diam:size,span:radius,cut,layer,
+    offset:[2*(ox-x)/w-1,1-2*(oy-y)/h],diam:size,span:radius,cut,layer,outside:outside()?1:0,
     colorBy:["height","range","depth"].indexOf($("color").value)};
   for(const key in params)uniforms[key].value=params[key];
   renderer.setViewport(x,canvas.height-y-h,w,h);
   renderer.render(scene,camera);
 }
 function drawCPU(t){
+  const outdoor=outside();
   const density=mode==="density",bin=density?Math.max(1,Math.round(t.size)):1;
   const w=Math.ceil(t.w/bin),h=Math.ceil(t.h/bin),img=ctx.createImageData(w,h);
   const depth=new Float32Array(w*h),shade=$("color").value;
@@ -92,7 +98,7 @@ function drawCPU(t){
       const X=Math.floor((t.ox-t.x+t.k*dot(u,x,y,z))/bin),Y=Math.floor((t.oy-t.y-t.k*dot(v,x,y,z))/bin);
       if(X<0||X>=w||Y<0||Y>=h)continue;
       if(density){depth[Y*w+X]++;continue;}
-      const val=shade==="height"?(z+2)/4:shade==="range"?Math.sqrt(x*x+y*y+z*z)/4:.5+.5*d/radius;
+      const val=shade==="height"?(outdoor?(z+3)/12:(z+2)/4):shade==="range"?Math.sqrt(x*x+y*y+z*z)/(outdoor?9:4):.5+.5*d/radius;
       const rgb=layer===1?[86,222,204]:layer===2?[255,178,95]:ramp[clamp(Math.round(val*255),0,255)];
       const size=Math.round(t.size),start=-Math.floor(size/2);
       for(let j=start;j<start+size;j++)for(let l=start;l<start+size;l++){
@@ -194,7 +200,7 @@ function paint(){
   }
   $("engine").textContent=useGPU?"Three.js · WebGL 2":mode==="density"?"Projekce v prohlížeči":"Canvas 2D · bez WebGL";
   $("legend").className=mode;
-  if(mode!=="density")$("legend").textContent=joining?"Tyrkysová · první sken / oranžová · druhý sken":labels[$("color").value];
+  if(mode!=="density")$("legend").textContent=joining?"Tyrkysová · první sken / oranžová · druhý sken":(outside()?outsideLabels:labels)[$("color").value];
 }
 function scanTitle(scan){
   const s=scan.id;
@@ -211,7 +217,8 @@ function info(){
   const s=A.scan;
   $("info").textContent=A.file?A.file.name:(s?s.id+" · "+(s.passes||0)+(s.one_way?" otáček · ":" průjezdů · ")+fmt(s.points)+" bodů":"Vyber sken nebo soubor.");
   if(!A.source)return;
-  const what=(A.stored&&A.stored===activePoints&&mode!=="compare")?"Uložený filtr":A.source==="color.ply"?"Plný barevný export":A.file?"Lokální PLY":"Původní PLY";
+  const choice=$("filter").value;
+  const what=choice==="outdoor"&&mode!=="compare"?"Outdoor":(A.stored&&A.stored===activePoints&&mode!=="compare")?"Uložený filtr":A.source==="color.ply"?"Plný barevný export":A.file?"Lokální PLY":"Původní PLY";
   $("status").textContent=what+(mode==="compare"?" · buňka obsahuje alespoň dvě měření":activePoints?" · "+fmt(activePoints.length/3)+" bodů":"");
 }
 function terminate(slot){
@@ -219,18 +226,21 @@ function terminate(slot){
   slot.worker=null;slot.source=null;slot.points=null;slot.ready=false;
   slot.cache.clear();slot.pending=new Set();
 }
+function storedKey(){
+  return A.scan?.filter_mode==="outdoor"?"outdoor":A.scan?.filter_voxel_mm;
+}
 function cloudFor(mm){
-  if(A.stored&&(mm==="stored"||mm===A.scan.filter_voxel_mm))return A.stored;
+  if(A.stored&&(mm==="stored"||mm===storedKey()))return A.stored;
   return A.cache.get(mm);
 }
 function request(slot,mm){
   if(!slot.ready||slot.cache.has(mm)||slot.pending.has(mm))return;
   slot.pending.add(mm);
-  slot.worker.postMessage({mm});
+  slot.worker.postMessage({mm,counts:slot.scan?.pass_counts});
 }
-function load(slot,full){
+function load(slot,full,raw=false){
   terminate(slot);
-  const name=slot.source=sourceName(slot,full);
+  const name=slot.source=raw?"scan.ply":sourceName(slot,full);
   const worker=slot.worker=new Worker("/studio/worker.js");
   const prefix=slot===A?"":"Druhý sken · ";
   notice(prefix+"Načítám "+(slot.file?slot.file.name:name)+"…");
@@ -251,6 +261,8 @@ function load(slot,full){
       return;
     }
     slot.pending.delete(data.mm);
+    const preflipped=!!slot.scan?.flip_z&&(name==="color.ply"||name==="filtered.ply");
+    if(preflipped!==$(slot===A?"flipZ":"flipB").checked)Cloud.flipZ(data.points);
     if(slot===A&&name==="filtered.ply")A.stored=data.points;
     else slot.cache.set(data.mm,data.points);
     if(slot===B){
@@ -267,14 +279,23 @@ function load(slot,full){
 function update(){
   if(!A.scan&&!A.file)return;
   const comparison=mode==="compare",stored=$("filter").value==="stored";
-  const keys=comparison?sizes:[stored?"stored":Number($("filter").value)];
+  const outdoor=$("filter").value==="outdoor"&&!comparison;
+  const keys=comparison?sizes:[stored?"stored":outdoor?"outdoor":Number($("filter").value)];
+  $("outdoorNote").hidden=!outside();
+  $("outdoorNote").textContent=storedKey()==="outdoor"&&A.scan?.files.includes("filtered.ply")
+    ?"Outdoor · uložená shoda průjezdů, průměrování po 10 mm."
+    :A.scan?.pass_counts?"Outdoor · shoda průjezdů z původních dat, průměrování po 10 mm."
+    :"Outdoor odhaduje průjezdy z pořadí bodů. Použij původní scan.ply.";
+  $("saveView").hidden=comparison||mode==="merge";
+  $("saveView").disabled=true;
   const needStored=A.scan?.files.includes("filtered.ply")&&!A.stored&&
-      (stored||keys.includes(A.scan.filter_voxel_mm));
+      (stored||keys.includes(storedKey()));
   const missing=keys.filter(k=>!cloudFor(k));
   if(missing.length){
-    const name=sourceName(A,!needStored);
+    const raw=outdoor&&!needStored&&!A.file;
+    const name=raw?"scan.ply":sourceName(A,!needStored);
     if(name!==A.source){
-      activePoints=null;load(A,!needStored);render();return;
+      activePoints=null;load(A,!needStored,raw);render();return;
     }
     if(!A.ready)return;
     if(needStored)request(A,0);
@@ -282,6 +303,7 @@ function update(){
     notice("Připravuji mračno · "+(keys.length-missing.length)+"/"+keys.length);
   }else if(!B.worker||B.points)notice("");
   activePoints=cloudFor(keys[0])||null;
+  $("saveView").disabled=!activePoints?.length||!!exporting;
   if(!A.fitted&&activePoints?.length){
     radius=Cloud.fit(activePoints);A.fitted=true;
     fitView();
@@ -290,11 +312,12 @@ function update(){
 }
 function selectA(scan,file){
   terminate(A);clearB();clearMarks();
+  $("flipZ").checked=!!scan?.flip_z;
   A.scan=scan;A.file=file;A.stored=null;A.fitted=false;activePoints=null;orientationOffset=0;
   $("alignWalls").disabled=false;pressed($("alignWalls"),false);
   const stored=!!scan?.files.includes("filtered.ply"),filter=$("filter");
   filter.options[0].disabled=!stored;
-  filter.options[0].textContent=stored?"Uložený filtr · "+(scan.filter_voxel_mm||"?")+" mm":"Bez uloženého filtru";
+  filter.options[0].textContent=stored?"Uložený filtr · "+(storedKey()==="outdoor"?"Outdoor":(scan.filter_voxel_mm||"?")+" mm"):"Bez uloženého filtru";
   filter.value=stored?"stored":"0";
   $("history").value=scan?.id||"";
   if(file)history.replaceState(null,"",location.pathname);
@@ -317,6 +340,7 @@ function tabs(next){
 }
 function selectB(scan,file){
   clearB();clearMarks();B.scan=scan;B.file=file;
+  $("flipB").checked=!!scan?.flip_z;
   if(file)$("secondary").value="";
   if(scan||file)load(B,false);
 }
@@ -408,7 +432,10 @@ function params(){
   const val=k=>Number($(k).value)||0;
   return {angle:val("angle"),x:val("tx")/100,y:val("ty")/100,z:val("tz")/100,mirror:$("mirror").checked};
 }
-function pairKey(){return A.scan&&B.scan?"hs13:"+A.scan.id+":"+B.scan.id:null;}
+function pairKey(){
+  const suffix=($("flipZ").checked?":za":"")+($("flipB").checked?":zb":"");
+  return A.scan&&B.scan?"hs13:"+A.scan.id+":"+B.scan.id+suffix:null;
+}
 function readTransform(){
   try{return pairKey()&&JSON.parse(localStorage.getItem(pairKey()));}catch{return null;}
 }
@@ -425,7 +452,7 @@ function apply(){
   $("save").disabled=exporting;$("match").disabled=false;
 }
 function clearB(){
-  terminate(B);B.scan=B.file=registered=null;
+  terminate(B);B.scan=B.file=registered=null;$("flipB").checked=false;
   $("secondary").value="";$("save").disabled=$("match").disabled=true;
   cancelMatch();setTransform(null);render();
 }
@@ -456,19 +483,23 @@ function download(blob,name){
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
 let exporting=false;
-function saveMerged(){
-  if(!registered||!activePoints||match||exporting)return;
+function saveMerged(single=false){
+  if(!activePoints?.length||exporting||(!single&&(!registered||match)))return;
+  const button=$(single?"saveView":"save");
+  const label=button.textContent;
+  const name=single?"HanzScan-"+(A.scan?.id||"lokalni")+"-"+$("filter").value+($("flipZ").checked?"-Z":"")+".ply":"HanzScan-spojene.ply";
   const worker=new Worker("/studio/worker.js");
-  exporting=true;$("save").disabled=true;$("save").textContent="Ukládám…";
+  exporting=true;$("save").disabled=$("saveView").disabled=true;button.textContent="Ukládám…";
   function finish(blob){
     worker.terminate();exporting=false;
-    $("save").textContent="Sloučené PLY";$("save").disabled=!registered||!!match;
-    if(blob)download(blob,"HanzScan-spojene.ply");
+    button.textContent=label;$("save").disabled=!registered||!!match;
+    $("saveView").disabled=!activePoints?.length;
+    if(blob)download(blob,name);
     else notice("Export se nepodařil. Zkus menší mračno.");
   }
   worker.onmessage=({data})=>finish(data.blob);
   worker.onerror=()=>finish(null);
-  worker.postMessage({merge:[activePoints,registered]});
+  worker.postMessage({merge:single?[activePoints]:[activePoints,registered]});
 }
 const touches=new Map();
 let drag=null;
@@ -542,7 +573,21 @@ $("match").onclick=()=>{
   if(!B.points||!activePoints)return;
   measuring(false);match=[];promptMatch();
 };
-$("save").onclick=saveMerged;
+$("save").onclick=()=>saveMerged();
+$("saveView").onclick=()=>saveMerged(true);
+function toggleZ(slot){
+  const clouds=slot===A?new Set([A.stored,...A.cache.values()]):new Set([B.points]);
+  for(const p of clouds)if(p){
+    Cloud.flipZ(p);
+    const attr=gl?.geometries.get(p)?.attributes.position;
+    if(attr)attr.needsUpdate=true;
+  }
+  clearMarks();cancelMatch();
+  if(B.points)setTransform(readTransform());
+  fitView();render();
+}
+$("flipZ").onchange=()=>toggleZ(A);
+$("flipB").onchange=()=>toggleZ(B);
 $("png").onclick=()=>{
   const out=document.createElement("canvas");out.width=canvas.width;out.height=canvas.height;
   const c=out.getContext("2d");c.fillStyle="#07121d";c.fillRect(0,0,out.width,out.height);

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V2.0</title>
+<title>HanzScan V2.1</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -42,7 +42,7 @@ select{font-family:Arial,sans-serif}
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V2.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.1</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -78,9 +78,11 @@ select{font-family:Arial,sans-serif}
   <small id="travelHint"></small><small id="hall" class="ok"></small>
   <div class="grid" style="margin-top:8px"><label>Korekce LiDARu (°)<input id="theta" type="number" step="any"></label><label>Směr otáčení<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div>
   <div class="grid" style="margin-top:8px">
-   <label>Filtr · buňka<select id="voxel"><option value="3">3 mm</option><option value="5" selected>5 mm</option><option value="10">10 mm</option><option value="20">20 mm</option></select></label>
+   <label>Filtr mračna<select id="voxel"><option value="outdoor">Outdoor</option><option value="3">3 mm</option><option value="5" selected>5 mm</option><option value="10">10 mm</option><option value="20">20 mm</option></select></label>
    <label>Barevné PLY<select id="exportmode"><option value="height">Výška</option><option value="distance">Vzdálenost</option></select></label>
   </div>
+  <small id="outdoorNote" hidden>Outdoor porovná liché a sudé průjezdy a zprůměruje shody v buňkách 10 mm. Vyžaduje alespoň dva průjezdy nebo otáčky.</small>
+  <label class="switch"><input id="flipZ" type="checkbox">Obrátit Z pro náhled, RGB a filtr</label>
   <label class="switch"><input id="align" type="checkbox" checked>Zarovnat průjezdy po skenu</label>
   <label class="switch"><input id="background" type="checkbox" checked>Pokračovat i bez prohlížeče</label>
   <small>Po zamknutí nebo výpadku Wi-Fi poběží sken dál. Pro vzdálený STOP potřebuješ spojení.</small>
@@ -115,7 +117,7 @@ select{font-family:Arial,sans-serif}
     <label class="file-open">Otevřít PLY<input id="openply" type="file" accept=".ply" hidden></label>
     <button id="live" hidden>Zpět ke skeneru</button><small id="preview"></small>
   </div>
-  <div class="row" style="margin-top:8px"><button id="zoomout">−</button><button id="zoomin">+</button><button id="ply" disabled>PLY</button><button id="colorply" hidden disabled>PLY · RGB</button><button id="filtered" hidden disabled>PLY · filtr</button><button id="meta" disabled>JSON</button></div>
+  <div class="row" style="margin-top:8px"><button id="zoomout">−</button><button id="zoomin">+</button><button id="ply" disabled>Originál PLY</button><button id="colorply" hidden disabled>PLY · RGB</button><button id="filtered" hidden disabled>PLY · filtr</button><button id="meta" disabled>JSON</button></div>
   <p class="muted" id="filter-note"></p>
   <p class="muted">Tažením otáčej, dvěma prsty posouvej a přibližuj. Na počítači použij Shift a kolečko. Měřítko je orientační.</p>
 </section>
@@ -161,6 +163,10 @@ function travelInfo(){
    if(seconds)note+=" · asi "+duration(Math.round(seconds));
   }
  }
+ const outdoor=$("voxel").value==="outdoor";
+ $("outdoorNote").hidden=!outdoor;
+ $("passes").min=outdoor?2:1;
+ if(outdoor)$("unit").textContent=turn?"Otáčky (2–100)":"Průjezdy (2–100)";
  $("travelHint").textContent=note;
 }
 function driveDefaults(){
@@ -170,13 +176,14 @@ function driveDefaults(){
   $("hd").checked=true;$("hdspeed").value="50";$("background").checked=false;
  }
 }
+$("voxel").onchange=travelInfo;
 $("drive").onchange=()=>{driveDefaults();controls();};
 for(const id of ["passes","hdspeed","minpps","maxpps"])$(id).oninput=travelInfo;
 function controls(){
  const connected=!!state,available=connected&&state.motion&&!active()&&!pending;
  for(const id of ["left","right","roundtrip"])$(id).disabled=!(available&&state.bench);
  $("start").disabled=!available;
- for(const id of [...tuneIds,"theta","arc","passes","sweepdir","hd","background","align","voxel","exportmode"])$(id).disabled=!available;
+ for(const id of [...tuneIds,"theta","arc","passes","sweepdir","hd","background","align","voxel","flipZ","exportmode"])$(id).disabled=!available;
  $("drive").disabled=!available||!state?.turntable_available;
  if(turning())$("arc").disabled=true;
  travelInfo();
@@ -220,7 +227,13 @@ function show(s){
  const running=s.state==="running"&&s.operation==="sweep"&&plan;
  if(plan?.high_density)$("profile").textContent="High Density"+(running&&plan.speed?" · "+plan.speed+" STEP/s":"");
  $("eta").textContent=running?"Zbývá asi "+duration(plan.remaining_s)+" pohybu"+(plan.background?" · běží na Pi i bez spojení":" · vyžaduje spojení"):"";
- $("filter-note").textContent=s.filter_note||(s.filtered?"Filtr "+s.voxel_mm+" mm · korigováno "+(s.aligned_count||0)+" průjezdů. PLY obsahuje původní data, RGB a filtr používají korekce.":"");
+ if(running&&plan.filter_mode){
+  $("voxel").value=plan.filter_mode==="outdoor"?"outdoor":String(plan.voxel_mm);
+  $("flipZ").checked=plan.flip_z;
+ }
+ const filter=s.filter_mode==="outdoor"?"Outdoor":s.voxel_mm+" mm";
+ $("filtered").textContent=s.filter_mode==="outdoor"?"PLY · Outdoor":"PLY · filtr";
+ $("filter-note").textContent=(s.filtered?filter+" · "+(s.filtered_points||0).toLocaleString("cs-CZ")+" bodů · zarovnáno "+(s.aligned_count||0)+" průjezdů. ":"")+(s.flip_z?"Z obráceno v náhledu, RGB a filtru. Originál beze změny. ":"")+(s.filter_note||"");
  const t=s.step_timing;
  $("timing").textContent=t?.n?"Rozestupy STEP "+t.min_ms.toFixed(2)+"–"+t.max_ms.toFixed(2)+" ms · největší odchylka "+t.max_error_ms.toFixed(2)+" ms":"";
  $("gpio").textContent=s.gpio?.summary||"GPIO —";$("gpio").title=(s.gpio?.readings||[]).join(" | ");$("gpio").classList.toggle("ok",!!s.gpio?.ok);
@@ -290,7 +303,10 @@ async function act(name,body){
    if(name==="sweep"){
     const raw=$("theta").value;
     if(raw===""||!Number.isFinite(Number(raw)))throw Error("Zadej korekci úhlu LiDARu ve stupních.");
-    body.voxel_mm=Number($("voxel").value||5);body.color_mode=$("exportmode").value||"height";
+    body.filter_mode=$("voxel").value==="outdoor"?"outdoor":"voxel";
+    body.flip_z=$("flipZ").checked===true;
+    body.voxel_mm=body.filter_mode==="outdoor"?10:Number($("voxel").value||5);
+    body.color_mode=$("exportmode").value||"height";
     body.align=$("align").checked===true;
     body.theta_zero=Number(raw);body.background=$("background").checked===true;
    }
@@ -312,6 +328,7 @@ $("start").onclick=()=>{
   const gps=position();
   const passes=Number($("passes").value),direction=$("sweepdir").value;
   if(!Number.isInteger(passes)||passes<1||passes>100)throw Error("Zadej celý počet průjezdů od 1 do 100.");
+  if($("voxel").value==="outdoor"&&passes<2)throw Error("Outdoor vyžaduje alespoň 2 průjezdy nebo otáčky.");
   const offline=$("background").checked?" Sken pokračuje i po odpojení prohlížeče.":" Při ztrátě spojení se sken zastaví.";
   const mode=$("hd").checked?"High Density, základ "+$("hdspeed").value+" STEP/s, ":"Plynulý sken ";
   if(one_way){
@@ -370,6 +387,8 @@ function draw(){
  canvas.width=Math.round(w*dpr);canvas.height=Math.round(h*dpr);ctx.scale(dpr,dpr);
  ctx.fillStyle="#091620";ctx.fillRect(0,0,w,h);
  const cloud=current();
+ const outdoor=!offline&&state?.filter_mode==="outdoor";
+ $("legend").textContent=$("palette").value==="distance"?(outdoor?"0 m → 9 m":"0 m → 4 m"):(outdoor?"−3 m → +9 m":"−2 m → +2 m");
  if(!cloud.length){ctx.fillStyle="#a2b7c7";ctx.textAlign="center";ctx.font="14px system-ui";ctx.fillText("Spusť sken nebo otevři PLY",w/2,h/2);return;}
  const s=Math.min(w,h)*.47*zoom/radius,ox=w/2+panX,oy=h/2+panY;
  const cy=Math.cos(yaw),sy=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
@@ -387,7 +406,7 @@ function draw(){
   const a=x*cy-y*sy,b=x*sy+y*cy,c=z*cp+b*sp,depth=z*sp-b*cp;
   const X=Math.round((ox+a*s)*dpr-px/2),Y=Math.round((oy-c*s)*dpr-px/2);
   if(X>=ww||Y>=hh||X+px<0||Y+px<0)continue;
-  const col=palette[Math.max(0,Math.min(255,Math.round(255*(distance?r:z+2)/4)))];
+  const col=palette[Math.max(0,Math.min(255,Math.round(255*(distance?r/(outdoor?9:4):outdoor?(z+3)/12:(z+2)/4))))];
   for(let dy=Math.max(0,Y);dy<Math.min(hh,Y+px);dy++)
    for(let dx=Math.max(0,X);dx<Math.min(ww,X+px);dx++){
     const k=dy*ww+dx;if(zbuf[k]>=depth)continue;zbuf[k]=depth;
@@ -423,7 +442,7 @@ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{finger
 canvas.onwheel=e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001));};
 for(const name of ["top","front","side","3d"])$("view-"+name).onclick=()=>view(name);
 $("zoomout").onclick=()=>scale(.8);$("zoomin").onclick=()=>scale(1.25);
-$("palette").onchange=()=>{ $("legend").textContent=$("palette").value==="distance"?"0 m → 4 m":"−2 m → +2 m";draw(); };
+$("palette").onchange=draw;
 $("diameter").oninput=$("clip").oninput=redraw;
 $("expand").onclick=()=>{$("viewer").classList.toggle("wide");$("expand").textContent=$("viewer").classList.contains("wide")?"Zmenšit":"Zvětšit";redraw();};
 let loadId=0;

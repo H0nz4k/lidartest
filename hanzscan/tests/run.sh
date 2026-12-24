@@ -12,6 +12,7 @@ python3 tests/test_rpi_scan_server.py
 gcc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tools/step_native.c -o "$tmp/step.so"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -DHS_TEST tools/step_native.c -o "$tmp/fake.so"
 HS_FAKE_SO="$tmp/fake.so" python3 tests/test_v12.py
+python3 tests/test_outdoor.py
 HS_FAKE_SO="$tmp/fake.so" python3 tests/test_turntable.py
 python3 tests/test_scan_archive.py
 for script in web/studio/*.js; do node --check "$script"; done

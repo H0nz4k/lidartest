@@ -58,9 +58,24 @@ int step_low(int fd) { return set_step(fd,0); }
 
 static int guard(struct shared *s, int64_t t, uint32_t lease) {
     if (*s->stop) return -ECANCELED;
-    if ((uint32_t)(t/1000000)-*s->beat > lease) return -ETIMEDOUT;
+    if ((uint32_t)(t/1000000)-*s->beat > lease) {
+        // A concurrent heartbeat newer than t looks ~2^32 ms old. Confirm
+        // suspected expiry with the heartbeat sampled BEFORE the clock.
+        uint32_t beat=__atomic_load_n(s->beat,__ATOMIC_ACQUIRE);
+        if ((uint32_t)(now_ns()/1000000)-beat > lease) return -ETIMEDOUT;
+        if (*s->stop) return -ECANCELED;
+    }
     return 0;
 }
+#ifdef HS_TEST
+int test_late_heartbeat(void) {
+    uint8_t stop=0;
+    int64_t t=now_ns();
+    uint32_t beat=(uint32_t)(t/1000000);
+    struct shared state={.stop=&stop,.beat=&beat};
+    return guard(&state,t-1000000,1000);
+}
+#endif
 static int until(struct shared *s,int64_t deadline,uint32_t lease) {
     for (;;) {
         int64_t t=now_ns(), left=deadline-t;

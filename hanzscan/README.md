@@ -1,4 +1,6 @@
-# HanzScan 2.0 · 3D skener S9
+# HanzScan 2.1 · 3D skener S9
+
+[Outdoor a obrácení osy Z](docs/STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
 **[Raspberry Pi a točna 360° – zapojení, start a kalibrace](docs/RPI_V2.md)**
 

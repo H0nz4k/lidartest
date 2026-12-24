@@ -29,6 +29,12 @@ def record(root, name):
         info = {k: obj.get(k) for k in ("points", "passes", "filter_voxel_mm", "filtered_points")}
         if any(v is not None and (type(v) is not int or v < 0) for v in info.values()):
             return None
+        counts=obj.get("pass_counts")
+        if (isinstance(counts,list) and 1<=len(counts)<=100 and len(counts)==obj.get("passes")
+            and all(type(n) is int and n>=0 for n in counts) and sum(counts)==obj.get("points")):
+            info["pass_counts"]=counts
+        info["flip_z"]=obj.get("flip_z") is True
+        info["filter_mode"]="outdoor" if obj.get("filter_mode")=="outdoor" else "voxel"
         return dict(info, one_way=obj.get("one_way") is True, id=name, files=files, aligned=bool(obj.get("aligned_count")))
     except (OSError, ValueError, RecursionError):
         return None

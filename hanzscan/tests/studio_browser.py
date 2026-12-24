@@ -41,6 +41,15 @@ def exercise(browser,base,fallback):
     page.goto(base+"/studio")
     page.wait_for_function("tiles.length===1 && activePoints?.length===5202*3")
     assert page.evaluate("!!gl")== (not fallback)
+    z=page.evaluate("activePoints[2]")
+    page.check("#flipZ")
+    assert page.evaluate("activePoints[2]")==-z
+    with page.expect_download() as exported:
+        page.click("#saveView")
+    row=exported.value.path().read_text().split("end_header\n")[1].splitlines()[0]
+    assert abs(float(row.split()[2])+z)<1e-6
+    page.uncheck("#flipZ")
+    assert page.evaluate("activePoints[2]")==z
     page.click("[data-tab=compare]")
     page.wait_for_function("tiles.length===4")
     assert page.evaluate("tiles.every(t=>t.layers[0][0].length===2601*3)")
@@ -73,6 +82,18 @@ def exercise(browser,base,fallback):
     with page.expect_download() as image:
         page.click("#png")
     assert image.value.path().read_bytes().startswith(b"\x89PNG")
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    # Local, ordered PLY from two opposing sweeps with no saved metadata.
+    import math
+    pts=[(math.cos(i*.1),math.sin(i*.1),.7) for i in [*range(21),*range(19,-1,-1)]]
+    ply="ply\nformat ascii 1.0\nelement vertex 41\nproperty float x\nproperty float y\nproperty float z\nend_header\n"
+    ply+="".join(f"{x} {y} {z}\n" for x,y,z in pts)
+    page.set_input_files("#file",dict(name="raw.ply",mimeType="application/octet-stream",buffer=ply.encode()))
+    page.wait_for_function("activePoints?.length===41*3")
+    page.select_option("#filter","outdoor")
+    page.wait_for_function("activePoints?.length===20*3")
+    page.check("#flipZ")
+    assert abs(page.evaluate("activePoints[2]")+.7)<1e-6
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     page.click("#stop")
     page.wait_for_function("document.getElementById('state').textContent.includes('STOP')||document.getElementById('state').textContent==='Zastaveno'")

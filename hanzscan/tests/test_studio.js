@@ -47,3 +47,18 @@ function stream(str){
     await assert.rejects(Cloud.parse(stream(s)));
   console.log("PASS: HanzScan projections, voxel centroids, landmark registration and streaming PLY");
 })().catch(err=>{console.error(err);process.exit(1);});
+const scene=Float64Array.from([.495,0,.2,-.501,0,.2,6,0,.2,1,0,0,
+                             .506,0,.2,-.499,0,.2,6.08,0,.2,1,0,.027]);
+const clean=Cloud.outdoor(scene,[4,4]);
+assert.equal(clean.length,18);
+assert(clean.every((val,i)=>i%3!==2||Math.abs(val-.2)<1e-6));
+const restored=clean.slice();
+Cloud.flipZ(clean);assert(clean[2]<0);
+Cloud.flipZ(clean);assert.deepEqual(clean,restored);
+assert.throws(()=>Cloud.outdoor(scene,[8]),/Outdoor/);
+assert.throws(()=>Cloud.outdoor(scene,[4,3]),/Outdoor/);
+assert.throws(()=>Cloud.outdoor([1,0,0,3,0,0],[1,1]),/Outdoor/);
+const trace=Array.from({length:41},(_,i)=>Math.min(i,40-i)*.1).flatMap(a=>[Math.cos(a),Math.sin(a),.2]);
+assert.deepEqual([...Cloud.passGroups(trace)],Array.from({length:41},(_,i)=>Number(i>20)));
+assert.equal(Cloud.outdoor(trace).length,20*3);
+console.log("PASS: Outdoor, alternating sweeps, strip boundaries and Z inversion");

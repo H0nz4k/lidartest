@@ -73,7 +73,7 @@ def estimate_csv(scan,cancel):
     return estimate_rotations(sets,cancel)
 
 
-def rotated_rows(scan,cancel):
+def rotated_rows(scan,cancel,*,with_pass=False):
     offsets=scan.meta.get("alignment",[])
     rot=[(math.cos(math.radians(m["deg"])),math.sin(math.radians(m["deg"]))) for m in offsets]
     with scan.csv.open() as src:
@@ -86,12 +86,16 @@ def rotated_rows(scan,cancel):
             if rot:
                 c,s=rot[int(r[7])-1]
                 x,y=c*x-s*y,s*x+c*y
-            yield x,y,z,int(r[3])
+            point=x,y,z,int(r[3])
+            yield (*point,int(r[7])) if with_pass else point
 
 
-def rgb(x,y,z,mode):
+def rgb(x,y,z,mode,outdoor=False):
     # Fixed metric colour scales shared with the viewer.
-    t=(z+2)/4 if mode=="height" else math.sqrt(x*x+y*y+z*z)/4
+    if mode=="height":
+        t=(z+3)/12 if outdoor else (z+2)/4
+    else:
+        t=math.sqrt(x*x+y*y+z*z)/(9 if outdoor else 4)
     u=max(0.,min(1.,t))*4
     palette=((75,83,217),(33,173,244),(55,220,170),(253,212,87),(248,97,73))
     i=min(3,int(u))
@@ -100,6 +104,7 @@ def rgb(x,y,z,mode):
 
 def write_color(scan,cancel):
     mode=scan.meta["color_mode"]
+    outdoor=scan.meta.get("filter_mode")=="outdoor"
     tmp=scan.path/"color.ply.tmp"
     try:
         preview=scan.path/"preview.tmp"
@@ -107,9 +112,11 @@ def write_color(scan,cancel):
         with tmp.open("w") as out,preview.open("wb") as samples:
             out.write(f"ply\nformat ascii 1.0\ncomment HanzScan {mode} false color, metres\nelement vertex {scan.meta['points']}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar quality\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n")
             for i,(x,y,z,q) in enumerate(rotated_rows(scan,cancel)):
+                if scan.meta.get("flip_z"):
+                    z=-z
                 if i%stride==0:
                     samples.write(struct.pack("<fff",x,y,z))
-                r,g,b=rgb(x,y,z,mode)
+                r,g,b=rgb(x,y,z,mode,outdoor)
                 out.write(f"{x:.7f} {y:.7f} {z:.7f} {q} {r} {g} {b}\n")
         preview.replace(scan.path/"preview.bin")
         tmp.replace(scan.path/"color.ply")

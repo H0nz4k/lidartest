@@ -12,6 +12,7 @@ class V12(unittest.TestCase):
         # HS_TEST replaces only the GPIO file descriptor and write operations.
         dev=NativeStep(os.environ["HS_FAKE_SO"])
         try:
+            self.assertEqual(dev.lib.test_late_heartbeat(),0)
             ctx=mp.get_context("spawn")
             stop,beat,pulses=ctx.RawValue('B',0),ctx.RawValue('I',monotonic_ms()),ctx.RawValue('I',0)
             h=StepHistory(ctx)

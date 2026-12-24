@@ -25,6 +25,7 @@ from pathlib import Path
 
 from compare_lidars import decode_frame
 from motor_test import pulse_rate
+from outdoor import supported_rows
 from turntable import durations, require_space, HallIndex
 
 HEADER = b"\x55\xaa\x03\x08"
@@ -348,6 +349,8 @@ def sweep_status(cfg,pulses):
     if leg<len(durations):
         remaining-=durations[leg]*offset/cfg.pass_steps
     return dict(high_density=bool(cfg.pass_speeds),background=cfg.background,
+                filter_mode=getattr(cfg,"filter_mode","voxel"),flip_z=getattr(cfg,"flip_z",False),
+                voxel_mm=getattr(cfg,"voxel_mm",10),
                 base_speed=cfg.pass_speeds[0] if cfg.pass_speeds else None,
                 arc=getattr(cfg,"arc",None),one_way=getattr(cfg,"one_way",False),
                 direction=getattr(cfg,"direction",None),passes=len(durations),
@@ -617,7 +620,10 @@ def motor_worker(args,pipe,flags,history,motor_class=Motor):
     def guard():
         if stop.value:
             raise InterruptedError("STOP")
-        if ((monotonic_ms()-beat.value)&0xFFFFFFFF) > WORKER_LEASE_MS:
+        # Sample the heartbeat first so a concurrent update cannot make
+        # unsigned elapsed time wrap into a spurious 49-day timeout.
+        last_beat=beat.value
+        if ((monotonic_ms()-last_beat)&0xFFFFFFFF) > WORKER_LEASE_MS:
             raise InterruptedError("Watchdog motoru: ztráta spojení")
         if not motor.safe():
             limits_ok.value=0
@@ -829,6 +835,10 @@ class ScanFile:
                 f.flush()
                 os.fsync(f.fileno())
         self.meta["slices"] += int(add_slice)
+        counts=self.meta.get("pass_counts")
+        if counts is not None:
+            for row in rows:
+                counts[int(row[7])-1]+=1
         self.meta["points"] += len(rows)
         self.save()
         return [r[:4] for r in rows]
@@ -855,10 +865,16 @@ class ScanFile:
         import tempfile
         from contextlib import closing
 
-        mm=self.meta.get("voxel_mm",10)
+        outdoor=self.meta.get("filter_mode")=="outdoor"
+        mm=10 if outdoor else self.meta.get("voxel_mm",10)
+        minimum=1 if outdoor else 2
         scale=1000/mm
+        sign=-1 if self.meta.get("flip_z") else 1
         def samples():
-            for x,y,z,q in rotated_rows(self,cancel):
+            rows=supported_rows(self,cancel) if outdoor else rotated_rows(self,cancel)
+            for i,(x,y,z,q) in enumerate(rows):
+                if i%1024==0 and cancel.is_set():
+                    raise InterruptedError("STOP")
                 yield (math.floor(x*scale),math.floor(y*scale),math.floor(z*scale),x,y,z,q)
 
         # File-backed table with bounded page cache, even on a 1 GB Pi.
@@ -869,18 +885,19 @@ class ScanFile:
             db.executemany("""INSERT INTO bins VALUES (?,?,?,?,?,?,?,1)
                 ON CONFLICT(a,b,c) DO UPDATE SET x=x+excluded.x,y=y+excluded.y,
                 z=z+excluded.z,q=q+excluded.q,n=n+1""",samples())
-            count=db.execute("SELECT COUNT(*) FROM bins WHERE n>=2").fetchone()[0]
-            self.meta.update(filter_voxel_mm=mm,filter_min_points=2,filtered_points=count)
+            count=db.execute("SELECT COUNT(*) FROM bins WHERE n>=?",(minimum,)).fetchone()[0]
+            self.meta.update(filter_voxel_mm=mm,filter_min_points=minimum,filtered_points=count)
             if not count:
-                self.meta["filter_note"]="Žádná buňka neměla dva body. Použij původní PLY."
+                self.meta["filter_note"]=("Outdoor nenašel shodu průjezdů. Použij původní PLY." if outdoor
+                                          else "Žádná buňka neměla dva body. Použij původní PLY.")
                 return
             result=Path(tmp)/"filtered.ply"
             with result.open("w") as out:
                 out.write(f"ply\nformat ascii 1.0\nelement vertex {count}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar quality\nend_header\n")
-                for i,(x,y,z,q,n) in enumerate(db.execute("SELECT x,y,z,q,n FROM bins WHERE n>=2")):
+                for i,(x,y,z,q,n) in enumerate(db.execute("SELECT x,y,z,q,n FROM bins WHERE n>=?",(minimum,))):
                     if i%1024==0 and cancel.is_set():
                         raise InterruptedError("STOP")
-                    out.write(f"{x/n:.7f} {y/n:.7f} {z/n:.7f} {round(q/n)}\n")
+                    out.write(f"{x/n:.7f} {y/n:.7f} {sign*z/n:.7f} {round(q/n)}\n")
             result.replace(self.path/"filtered.ply")
 
 
@@ -936,6 +953,9 @@ class Controller:
                         step_engine="C" if getattr(self.args,"native_step",None) else "Python",
                         color_export=bool(scan and (scan.path/"color.ply").exists()),
                         voxel_mm=scan.meta.get("voxel_mm",10) if scan else 10,
+                        filter_mode=scan.meta.get("filter_mode","voxel") if scan else "voxel",
+                        flip_z=bool(scan and scan.meta.get("flip_z")),
+                        filtered_points=scan.meta.get("filtered_points",0) if scan else 0,
                         processing=scan.meta.get("processing","") if scan else "",
                         aligned_count=scan.meta.get("aligned_count",0) if scan else 0,
                         filtered=bool(scan and (scan.path/"filtered.ply").exists()),
@@ -1000,7 +1020,13 @@ class Controller:
                 sweep_plan(settings,data,passes,abs(end))
                 if settings.one_way:
                     require_space(settings.data,sum(settings.pass_seconds))
-                settings.voxel_mm=data.get("voxel_mm",10)
+                settings.filter_mode=data.get("filter_mode","voxel")
+                settings.flip_z=data.get("flip_z",False)
+                if type(settings.flip_z) is not bool or settings.filter_mode not in ("voxel","outdoor"):
+                    raise ValueError("Neplatný filtr nebo orientace Z")
+                if settings.filter_mode=="outdoor" and passes<2:
+                    raise ValueError("Outdoor vyžaduje alespoň 2 průjezdy nebo otáčky.")
+                settings.voxel_mm=10 if settings.filter_mode=="outdoor" else data.get("voxel_mm",10)
                 settings.color_mode=data.get("color_mode","height")
                 settings.align=data.get("align",True) is True
                 if type(settings.voxel_mm) is not int or settings.voxel_mm not in (3,5,10,20):
@@ -1168,6 +1194,7 @@ class Controller:
                 background=args.background,high_density=bool(args.pass_speeds),
                 step_engine="C" if getattr(args,"native_step",None) else "Python",
                 voxel_mm=args.voxel_mm,color_mode=args.color_mode,align_requested=args.align,
+                filter_mode=args.filter_mode,flip_z=args.flip_z,pass_counts=[0]*len(positions),
                 pass_speeds=args.pass_speeds,planned_motion_s=sum(args.pass_seconds),
                 requested_arc=abs(positions[0])*360/args.steps_per_rev,
                 direction="right" if positions[0]<0 else "left",
@@ -1228,7 +1255,8 @@ class Controller:
                     scan.finish(status,error)
                     if status=="complete":
                         notes=[]
-                        for phase in ["Zarovnávám","Barvím","Filtruji"]:
+                        filtering="Filtruji Outdoor" if args.filter_mode=="outdoor" else "Filtruji"
+                        for phase in ["Zarovnávám","Barvím",filtering]:
                             if self.cancel.is_set():
                                 notes.append("Zpracování přerušeno. Původní PLY je uložené.")
                                 break
@@ -1403,6 +1431,8 @@ def handler(ctrl):
             elif self.path=="/api/cloud":
                 with ctrl.lock:
                     sample=ctrl.cloud[::max(1,math.ceil(len(ctrl.cloud)/6000))]
+                    if ctrl.scan and ctrl.scan.meta.get("flip_z"):
+                        sample=[(x,y,-z,q) for x,y,z,q in sample]
                 self.send(sample)
             elif self.path in ("/api/ply","/api/filtered","/api/color","/api/metadata","/api/preview"):
                 with ctrl.lock:

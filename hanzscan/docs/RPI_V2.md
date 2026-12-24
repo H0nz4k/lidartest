@@ -1,4 +1,6 @@
-# HanzScan 2.0 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.1 · točna 360° s Raspberry Pi 3B+
+
+[Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
 S9 měří ve svislé rovině. A4988 otáčí celou sestavou kolem svislé osy.
 Režim **Točna 360°** provede 1 až 100 celých otáček stejným směrem.
