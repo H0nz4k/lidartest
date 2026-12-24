@@ -55,7 +55,10 @@ A4988 podle [RPI_BENCH](RPI_BENCH.md): VDD/RESET/SLEEP 3,3 V, MS1–3
 na HIGH pro 1/16, VMOT ze samostatného ověřeného zdroje, GND společná,
 100 µF/35 V přímo u VMOT. **10 kΩ pull-up EN na 3,3 V** drží driver
 vypnutý při bootu / ukončení procesu. Fyzický odpojovač VMOT nutný,
-softwarový STOP není nouzový vypínač. Nepřipojuj motor pod napětím.
+softwarový STOP není nouzový vypínač. STOP ihned deaktivuje EN (HIGH),
+nikoli až po ukončení záznamu. Po řízeném ukončení serveru se GPIO uvolní
+a navíc se best-effort nastaví EN=HIGH a STEP=LOW pomocí `pinctrl`.
+Tato softwarová ochrana nenahrazuje 10 kΩ pull-up ani odpojovač VMOT. Nepřipojuj motor pod napětím.
 S9 přímo na GPIO UART: TX LiDARu (identifikovaný modrý vodič)
 na RX Raspberry Pi, GPIO15 / fyzický pin 10, pouze po ověření
 3,3V UART logiky. GPIO14 / pin 8 ponech nezapojený (pasivní příjem).

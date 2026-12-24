@@ -49,6 +49,21 @@ class FakeMotor:
 
 
 class Tests(unittest.TestCase):
+    def test_stop_disables_immediately_and_blocks_activation(self):
+        c=Controller(SimpleNamespace(max_angle=10),FakeSensors(),FakeMotor())
+        c.motor.en.on()
+        c.stop()
+        self.assertFalse(c.motor.en.active)
+        self.assertTrue(c.cancel.is_set())
+        c.shutdown()
+        with self.assertRaises(ValueError):
+            c.zero("session1234567890",True)
+
+    def test_park_pins(self):
+        calls=[]
+        self.assertTrue(park_motor_pins(lambda cmd,**kwargs:calls.append(cmd)))
+        self.assertEqual(calls,[["pinctrl","set","25","op","dh"],["pinctrl","set","23","op","dl"]])
+
     def test_parser(self):
         p=Parser()
         bad=bytearray(packet(0));bad[-1]^=1

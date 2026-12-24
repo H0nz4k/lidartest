@@ -8,6 +8,8 @@ import math
 import os
 import secrets
 import signal
+import subprocess
+import sys
 import threading
 import time
 from datetime import datetime, timezone
@@ -243,9 +245,31 @@ class Motor:
         self.step.off()
 
     def close(self):
-        self.off()
-        for d in [self.step,self.dir,self.en,*self.limits]:
-            d.close()
+        # Release GPIO only after disabling the driver, then set the same
+        # safe pin levels used by the proven standalone bench procedure.
+        try:
+            self.off()
+        finally:
+            try:
+                for d in [self.step,self.dir,*self.limits,self.en]:
+                    d.close()
+            finally:
+                park_motor_pins()
+
+
+def park_motor_pins(run=subprocess.run):
+    """Best-effort graceful-exit protection; external EN pull-up is mandatory."""
+    ok = True
+    for pin, level in ((25,"dh"),(23,"dl")):
+        try:
+            run(["pinctrl","set",str(pin),"op",level],check=True,timeout=3,
+                stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
+        except (OSError,subprocess.SubprocessError) as exc:
+            print(f"VAROVÁNÍ: nelze zajistit GPIO{pin} po ukončení: {exc}. Odpoj VMOT.",file=sys.stderr,flush=True)
+            ok = False
+    if ok:
+        print("Motor vypnut: EN=HIGH, STEP=LOW (pinctrl).",flush=True)
+    return ok
 
 
 class ScanFile:
@@ -290,6 +314,7 @@ class Controller:
         self.lock = threading.RLock()
         self.cancel = threading.Event()
         self.job = None
+        self.closing = False
         self.owner = self.zero_owner = None
         self.zero_until = self.last_phone = self.owner_time = 0
         self.state,self.error,self.angle = "idle",None,None
@@ -316,7 +341,7 @@ class Controller:
 
     def zero(self,session,confirmed):
         with self.lock:
-            if self.job or not self.motor or not confirmed or not self.motor.safe():
+            if self.closing or self.job or not self.motor or not confirmed or not self.motor.safe():
                 raise ValueError("Nulování není povoleno")
             self.zero_owner,self.zero_until = session,time.monotonic()+120
             self.state,self.error,self.angle = "ready",None,0
@@ -331,7 +356,7 @@ class Controller:
         gps = gps_value(data.get("gps"))
         positions = targets(arc,inc,self.args.steps_per_rev)
         with self.lock:
-            if self.job or not self.motor or session != self.zero_owner or time.monotonic() > self.zero_until:
+            if self.closing or self.job or not self.motor or session != self.zero_owner or time.monotonic() > self.zero_until:
                 raise ValueError("Nejprve potvrď mechanickou nulu; pohyb nesmí být aktivní")
             if not self.motor.safe():
                 raise ValueError("Koncový spínač otevřen")
@@ -363,7 +388,11 @@ class Controller:
                     theta_zero=self.args.theta_zero,pivot_m=self.args.pivot,geometry="vertical_plane_manual_calibration"))
                 with self.lock:
                     self.scan,self.cloud = scan,[]
-            self.motor.en.on()
+            # STOP and activation share the same lock: a cancelled job
+            # cannot re-enable the driver after STOP returns.
+            with self.lock:
+                self.guard()
+                self.motor.en.on()
             for target in (positions if kind == "scan" else [positions[-1],0]):
                 self.guard()
                 self.motor.move(target-position,self.guard)
@@ -405,10 +434,25 @@ class Controller:
         with self.lock:
             self.zero_owner = None
             self.cancel.set()
-            if self.job:
+            # Driver remains under GPIO ownership; disable current immediately,
+            # even if the worker is waiting on capture or file IO.
+            failure = None
+            if self.motor:
+                try:
+                    self.motor.off()
+                except Exception as exc:
+                    failure = "Motor OFF: " + str(exc) + "; odpoj VMOT"
+            if failure:
+                self.state,self.error = "error",failure
+            elif self.job:
                 self.state = "stopping"
             else:
                 self.state,self.angle = "idle",None
+
+    def shutdown(self):
+        with self.lock:
+            self.closing = True
+            self.stop()
 
 
 class RGB:
@@ -559,13 +603,13 @@ def main():
     sensors=Sensors(a.serial,a.imu)
     motor=Motor(a) if a.allow_motion else None
     ctrl=Controller(a,sensors,motor)
-    rgb=RGB(ctrl,a.common_anode) if a.rgb else None
+    rgb=None
     server=None
     def interrupt(*_):
-        ctrl.stop()
         raise KeyboardInterrupt
     signal.signal(signal.SIGTERM,interrupt)
     try:
+        rgb=RGB(ctrl,a.common_anode) if a.rgb else None
         sensors.start()
         server=ThreadingHTTPServer((a.host,a.port),handler(ctrl,key))
         print(f"HanzScan: http://{a.host}:{a.port}/",flush=True)
@@ -573,16 +617,19 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
-        ctrl.stop()
-        if ctrl.job:
-            ctrl.job.join()
-        if motor:
-            motor.close()
-        if rgb:
-            rgb.close()
-        sensors.close()
-        if server:
-            server.server_close()
+        ctrl.shutdown()
+        job=ctrl.job
+        if job:
+            job.join()
+        try:
+            if motor:
+                motor.close()
+        finally:
+            if rgb:
+                rgb.close()
+            sensors.close()
+            if server:
+                server.server_close()
 
 
 if __name__=="__main__":
