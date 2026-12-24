@@ -209,7 +209,7 @@ function sourceName(slot,full){
 }
 function info(){
   const s=A.scan;
-  $("info").textContent=A.file?A.file.name:(s?s.id+" · "+(s.passes||0)+" průjezdů · "+fmt(s.points)+" bodů":"Vyber sken nebo soubor.");
+  $("info").textContent=A.file?A.file.name:(s?s.id+" · "+(s.passes||0)+(s.one_way?" otáček · ":" průjezdů · ")+fmt(s.points)+" bodů":"Vyber sken nebo soubor.");
   if(!A.source)return;
   const what=(A.stored&&A.stored===activePoints&&mode!=="compare")?"Uložený filtr":A.source==="color.ply"?"Plný barevný export":A.file?"Lokální PLY":"Původní PLY";
   $("status").textContent=what+(mode==="compare"?" · buňka obsahuje alespoň dvě měření":activePoints?" · "+fmt(activePoints.length/3)+" bodů":"");

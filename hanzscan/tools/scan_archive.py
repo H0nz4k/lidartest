@@ -29,7 +29,7 @@ def record(root, name):
         info = {k: obj.get(k) for k in ("points", "passes", "filter_voxel_mm", "filtered_points")}
         if any(v is not None and (type(v) is not int or v < 0) for v in info.values()):
             return None
-        return dict(info, id=name, files=files, aligned=bool(obj.get("aligned_count")))
+        return dict(info, one_way=obj.get("one_way") is True, id=name, files=files, aligned=bool(obj.get("aligned_count")))
     except (OSError, ValueError, RecursionError):
         return None
 

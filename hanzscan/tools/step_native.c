@@ -1,4 +1,4 @@
-// HanzScan V1 on Pi 3B+. Only the STEP line is owned here.
+// HanzScan on Pi 3B+. Only the STEP line is owned here.
 // EN and DIR, process lifetime and final GPIO parking stay with motor_worker.
 #define _GNU_SOURCE
 #include <errno.h>
@@ -73,15 +73,23 @@ static int until(struct shared *s,int64_t deadline,uint32_t lease) {
         if (r && r!=EINTR) return -r;
     }
 }
-int step_run(int fd, struct shared *s,uint32_t size,uint32_t lease,
-             int delta,double lo,double hi,int ramp) {
-    if (!size || !lease || !delta || delta < -100000 || delta > 100000 ||
+static int run_profile(int fd, struct shared *s,uint32_t size,uint32_t lease,
+             int delta,double lo,double hi,int ramp, int spr, const double *rates, unsigned nr) {
+    // All turns share this clock. No DIR, IPC, or ramp reset at a seam.
+    if (spr) {
+        if (spr<200 || spr>100000 || delta < -100*spr || delta > 100*spr ||
+            delta%spr || (nr && (!rates || nr!=(unsigned)((delta<0?-delta:delta)/spr))))
+            return -EINVAL;
+        for (unsigned j=0;j<nr;j++)
+            if (!(rates[j]>=1 && rates[j]<=3200)) return -EINVAL;
+    } else if (nr || delta < -100000 || delta > 100000) return -EINVAL;
+    if (!size || !lease || !delta ||
         !(lo>=1 && hi>=lo && hi<=3200) || ramp<1) return -EINVAL;
     int n=delta>0?delta:-delta, rc=0;
     int64_t deadline=now_ns(),prev=0,prev_period=0;
     for (int i=0;i<n;i++) {
         int k=i<n-1-i?i:n-1-i;
-        double rate=lo+(hi-lo)*(k<ramp?(double)k/ramp:1.);
+        double rate=nr?rates[i/spr]:lo+(hi-lo)*(k<ramp?(double)k/ramp:1.);
         int64_t period=(int64_t)(1000000000./rate+.5);
         if ((rc=until(s,deadline,lease))) break;
         if ((rc=set_step(fd,1))) break;
@@ -112,4 +120,15 @@ int step_run(int fd, struct shared *s,uint32_t size,uint32_t lease,
     }
     int low=step_low(fd);
     return rc?rc:(low?low:until(s,deadline,lease));
+}
+
+int step_run(int fd,struct shared *s,uint32_t size,uint32_t lease,
+             int delta,double lo,double hi,int ramp) {
+    return run_profile(fd,s,size,lease,delta,lo,hi,ramp,0,NULL,0);
+}
+
+int step_turns(int fd,struct shared *s,uint32_t size,uint32_t lease,
+               int delta,double lo,double hi,int ramp,int spr,const double *rates,unsigned nr) {
+    if (!spr) return -EINVAL;
+    return run_profile(fd,s,size,lease,delta,lo,hi,ramp,spr,rates,nr);
 }

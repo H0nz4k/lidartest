@@ -1,0 +1,61 @@
+"""Real mobile browser and local HTTP controller using only simulated GPIO."""
+import os
+import tempfile
+import threading
+from playwright.sync_api import sync_playwright
+from test_rpi_scan_server import ThreadingHTTPServer, handler
+from test_turntable import simulator
+
+
+def check(browser, base):
+    errors=[]
+    page=browser.new_page(viewport={"width":360,"height":800})
+    page.set_default_timeout(10000)
+    page.on("pageerror",lambda e: errors.append(str(e)))
+    page.on("dialog",lambda d: d.accept())
+    page.goto(base)
+    page.wait_for_selector("#drive")
+    assert page.input_value("#drive")=="turn"
+    assert page.is_disabled("#arc") and page.input_value("#arc")=="360"
+    assert page.input_value("#passes")=="1" and page.is_checked("#hd")
+    assert not page.is_checked("#background")
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    page.select_option("#drive","sweep")
+    assert page.input_value("#arc")=="180" and page.is_enabled("#arc")
+    page.select_option("#drive","turn")
+    page.select_option("#sweepdir","left")
+    page.fill("#passes","10")
+    page.fill("#hdspeed","200")
+    page.check("#background")
+    page.click("#start")
+    page.wait_for_function("state?.state==='running' && state.pulses>15")
+    page.reload()
+    page.wait_for_function("state?.state==='running' && state.pulses>200")
+    assert page.input_value("#passes")=="10"
+    assert page.input_value("#sweepdir")=="left"
+    assert page.is_disabled("#drive") and page.is_checked("#background")
+    assert page.is_enabled("#stop")
+    page.click("#stop")
+    page.wait_for_function("state?.state==='stopped'")
+    assert not errors,errors
+    page.close()
+
+
+def main():
+    with tempfile.TemporaryDirectory() as root:
+        ctrl=simulator(root)
+        with ThreadingHTTPServer(("127.0.0.1",0),handler(ctrl)) as srv:
+            threading.Thread(target=srv.serve_forever,daemon=True).start()
+            try:
+                with sync_playwright() as pw:
+                    browser=pw.chromium.launch(executable_path=os.getenv("CHROMIUM"))
+                    check(browser,"http://127.0.0.1:"+str(srv.server_port))
+                    browser.close()
+            finally:
+                ctrl.shutdown()
+                srv.shutdown()
+    print("PASS: mobile selection, START, detached reload, progress and STOP")
+
+
+if __name__=="__main__":
+    main()

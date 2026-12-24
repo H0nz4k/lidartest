@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V1.3</title>
+<title>HanzScan V2.0</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -34,11 +34,15 @@ section{min-width:0}select{max-width:100%}.levelcard .row{flex-wrap:wrap}.levelc
 #overview[hidden]{display:none}
 @media(max-width:600px){#projections{grid-template-columns:repeat(2,1fr)}header{gap:4px;flex-wrap:wrap}header h1{font-size:18px}header .studio-link{padding:8px;font-size:13px}#stop{min-width:64px}header #link{font-size:11px;padding:4px}}
 select{font-family:Arial,sans-serif}
+[hidden]{display:none!important}
+#driveMode{margin-bottom:10px}#driveMode select{width:100%;font-weight:650}
+#travelHint,#hall{display:block;margin:7px 0;line-height:1.45}
+#hall:empty{display:none}
 </style>
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V1.3</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -61,14 +65,18 @@ select{font-family:Arial,sans-serif}
 </section>
 <section class="scan">
   <h2>Plynulý 3D sken</h2>
+  <label id="driveMode" hidden>Pohyb osy<select id="drive" disabled>
+    <option value="sweep">Tam a zpět · do 180°</option>
+    <option value="turn">Točna 360° · jedním směrem</option>
+  </select></label>
   <div class="grid" style="align-items:center;margin-bottom:8px">
     <label class="switch"><input id="hd" type="checkbox">High Density</label>
     <label>Základ HD (STEP/s)<input id="hdspeed" type="number" value="50" min="2" max="3018" step="any" disabled></label>
   </div>
   <p id="hdinfo" class="muted" hidden>Střídá rychlost mezi průjezdy. Barvení a filtr proběhnou po vypnutí motoru.</p>
-  <div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="180" value="180"></label><label>Průjezdy (1–100)<input id="passes" type="number" inputmode="numeric" min="1" max="100" step="1" value="2" list="presets"><datalist id="presets"><option value="1"></option><option value="2"></option><option value="4"></option><option value="6"></option><option value="8"></option><option value="10"></option><option value="12"></option><option value="16"></option><option value="20"></option><option value="24"></option><option value="30"></option><option value="40"></option><option value="50"></option><option value="60"></option><option value="80"></option><option value="100"></option></datalist></label></div>
-  <small>2 průjezdy = jednou tam a zpět. Sudý počet vrátí hlavu na start.</small>
-  <div class="grid" style="margin-top:8px"><label>Korekce LiDARu (°)<input id="theta" type="number" step="any"></label><label>Směr prvního průjezdu<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div>
+  <div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="180" value="180"></label><label><span id="unit">Průjezdy (1–100)</span><input id="passes" type="number" inputmode="numeric" min="1" max="100" step="1" value="2" list="presets"><datalist id="presets"><option value="1"></option><option value="2"></option><option value="4"></option><option value="6"></option><option value="8"></option><option value="10"></option><option value="12"></option><option value="16"></option><option value="20"></option><option value="24"></option><option value="30"></option><option value="40"></option><option value="50"></option><option value="60"></option><option value="80"></option><option value="100"></option></datalist></label></div>
+  <small id="travelHint"></small><small id="hall" class="ok"></small>
+  <div class="grid" style="margin-top:8px"><label>Korekce LiDARu (°)<input id="theta" type="number" step="any"></label><label>Směr otáčení<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div>
   <div class="grid" style="margin-top:8px">
    <label>Filtr · buňka<select id="voxel"><option value="3">3 mm</option><option value="5" selected>5 mm</option><option value="10">10 mm</option><option value="20">20 mm</option></select></label>
    <label>Barevné PLY<select id="exportmode"><option value="height">Výška</option><option value="distance">Vzdálenost</option></select></label>
@@ -127,11 +135,51 @@ async function api(path,body){
  if(body!==undefined){opt.method="POST";opt.headers["Content-Type"]="application/json";opt.body=JSON.stringify({...body,session});}
  const r=await fetch("/api/"+path,opt);const data=await r.json();if(!r.ok)throw Error(data.error||r.status);return data;
 }
+let turntable=null;
+function turning(){return !!state?.turntable_available && $("drive").value==="turn";}
+function travelInfo(){
+ const turn=turning(),s=state;
+ if(!s)return;
+ $("unit").textContent=turn?"Otáčky (1–100)":"Průjezdy (1–100)";
+ $("arc").max=turn?360:s.max_angle;
+ if(turn)$("arc").value="360";
+ else if(Number($("arc").value)>s.max_angle)$("arc").value=String(s.max_angle);
+ $("scanlimit").textContent=turn?"Celé otáčky":"Max. "+s.max_angle+"°";
+ $("hdinfo").textContent=turn?"HD mění rychlost po každé otáčce bez zastavení.":"HD mění rychlost mezi průjezdy.";
+ const n=Number($("passes").value),spr=s.steps_per_rev;
+ let note="2 průjezdy = jednou tam a zpět. Sudý počet vrátí hlavu na start.";
+ if(turn){
+  note=spr+" STEP/otáčku · bez změny směru";
+  if(Number.isInteger(n)&&n>=1&&n<=100){
+   const rate=Number($("hdspeed").value),pattern=s.hd_pattern;
+   let seconds=0;
+   if($("hd").checked&&rate>=2&&rate<=3018&&pattern?.length){
+    for(let i=0;i<n;i++)seconds+=spr/(rate*pattern[i%pattern.length]/50);
+   }else if(!$("hd").checked&&$("minpps").value===$("maxpps").value&&Number($("minpps").value)>=1){
+    seconds=n*spr/Number($("minpps").value);
+   }
+   if(seconds)note+=" · asi "+duration(Math.round(seconds));
+  }
+ }
+ $("travelHint").textContent=note;
+}
+function driveDefaults(){
+ $("passes").value=turning()?"1":"2";
+ $("arc").value=turning()?"360":String(state.max_angle);
+ if(turning()){
+  $("hd").checked=true;$("hdspeed").value="50";$("background").checked=false;
+ }
+}
+$("drive").onchange=()=>{driveDefaults();controls();};
+for(const id of ["passes","hdspeed","minpps","maxpps"])$(id).oninput=travelInfo;
 function controls(){
  const connected=!!state,available=connected&&state.motion&&!active()&&!pending;
  for(const id of ["left","right","roundtrip"])$(id).disabled=!(available&&state.bench);
  $("start").disabled=!available;
  for(const id of [...tuneIds,"theta","arc","passes","sweepdir","hd","background","align","voxel","exportmode"])$(id).disabled=!available;
+ $("drive").disabled=!available||!state?.turntable_available;
+ if(turning())$("arc").disabled=true;
+ travelInfo();
  $("hdspeed").disabled=!available||!$("hd").checked;
  $("hdinfo").hidden=!$("hd").checked;
  $("filtered").hidden=!state?.filtered;$("filtered").disabled=!state?.filtered;
@@ -176,11 +224,26 @@ function show(s){
  const t=s.step_timing;
  $("timing").textContent=t?.n?"Rozestupy STEP "+t.min_ms.toFixed(2)+"–"+t.max_ms.toFixed(2)+" ms · největší odchylka "+t.max_error_ms.toFixed(2)+" ms":"";
  $("gpio").textContent=s.gpio?.summary||"GPIO —";$("gpio").title=(s.gpio?.readings||[]).join(" | ");$("gpio").classList.toggle("ok",!!s.gpio?.ok);
- $("arc").max=s.max_angle;$("scanlimit").textContent="Max. "+s.max_angle+"°";if(Number($("arc").value)>s.max_angle)$("arc").value=String(s.max_angle);
+ if(turntable!==!!s.turntable_available){
+  turntable=!!s.turntable_available;$("driveMode").hidden=!turntable;
+  $("drive").value=turntable?"turn":"sweep";
+  if(turntable)driveDefaults();
+ }
+ if(running&&turntable&&plan.passes){
+  $("drive").value=plan.one_way?"turn":"sweep";
+  $("passes").value=String(plan.passes);$("background").checked=plan.background;
+  $("hd").checked=plan.high_density;
+  if(plan.high_density)$("hdspeed").value=plan.base_speed;
+  if(plan.direction)$("sweepdir").value=plan.direction;
+  if(!plan.one_way)$("arc").value=plan.arc;
+ }
+ const mark=s.hall,err=mark?.errors_steps?.at(-1);
+ $("hall").textContent=mark?"Hall · "+mark.edges.length+"×"+(err!=null?" · rozdíl "+err+" STEP":"")+(mark.warning?" · "+mark.warning:""):s.hall_enabled&&turning()?"Hall · GPIO17 připraven pro sken":"";
+ $("hall").classList.toggle("bad",!!mark?.warning);
  $("pulses").textContent=(s.pulses||0)+(s.requested_pulses?" / "+s.requested_pulses:"")+" impulsů STEP";
  $("progress").style.width=(s.requested_pulses?Math.min(100,100*(s.pulses||0)/s.requested_pulses):0)+"%";
  $("angle").textContent=s.angle==null?"Poloha neměřena":"Příkaz "+s.angle.toFixed(1)+"°";
- $("counts").textContent=s.points+" bodů • "+(s.scan_mode==="continuous"?s.passes+"/"+s.passes_requested+" průjezdů":s.slices+" řezů");level(s.level);error();controls();
+ $("counts").textContent=s.points+" bodů • "+(s.scan_mode==="continuous"?s.passes+"/"+s.passes_requested+(s.one_way?" otáček":" průjezdů"):s.slices+" řezů");level(s.level);error();controls();
 }
 async function poll(){
  if(polling)return;polling=true;const rev=revision;
@@ -244,13 +307,18 @@ function jog(direction){
 $("left").onclick=()=>jog("left");$("right").onclick=()=>jog("right");$("roundtrip").onclick=()=>jog("roundtrip");
 $("start").onclick=()=>{
  try{
-  const arc=Number($("arc").value);
-  if(!state||!Number.isFinite(arc)||arc<1||arc>state.max_angle)throw Error("Zadej rozsah 1–"+(state?.max_angle||10)+"°.");
+  const one_way=turning(),arc=one_way?360:Number($("arc").value);
+  if(!state||!Number.isFinite(arc)||arc<1||(!one_way&&arc>state.max_angle))throw Error("Zadej rozsah 1–"+(state?.max_angle||10)+"°.");
   const gps=position();
   const passes=Number($("passes").value),direction=$("sweepdir").value;
   if(!Number.isInteger(passes)||passes<1||passes>100)throw Error("Zadej celý počet průjezdů od 1 do 100.");
   const offline=$("background").checked?" Sken pokračuje i po odpojení prohlížeče.":" Při ztrátě spojení se sken zastaví.";
   const mode=$("hd").checked?"High Density, základ "+$("hdspeed").value+" STEP/s, ":"Plynulý sken ";
+  if(one_way){
+   const text=mode+passes+" × 360° "+(direction==="right"?"vpravo":"vlevo")+" ("+(passes*state.steps_per_rev)+" STEP)."+offline+" Točna má volnou dráhu, přes osu nevedou kabely a vypínač VMOT je dostupný. Spustit?";
+   if(window.confirm(text))act("sweep",{arc,passes,direction,gps,confirmed:true,one_way:true});
+   return;
+  }
   if(window.confirm(mode+arc+"°, "+(direction==="right"?"nejprve vpravo":"nejprve vlevo")+", "+passes+" průjezdů?"+offline+" Výchozí poloha, dráha a kabely jsou ověřené."))act("sweep",{arc,passes,direction,gps,confirmed:true});
  }catch(e){localError=e.message;error();}
 };

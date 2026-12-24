@@ -3,9 +3,11 @@
 Samostatný webový ovladač bez XIAO a bez internetu. Nezasahuje do
 starého RPi radaru ani firmware XIAO. Před nasazením ověř hardware.
 
-## Aktualizace a start V1.3 pro stávající sestavu
+Pro novou [volnou točnu 360°](RPI_V2.md) použij samostatný profil.
 
-Dokonči sken a počkej na export. V1.3 je pro RPi 3B+, S9 přes USB,
+## Aktualizace a start V2.0 pro stávající sestavu
+
+Dokonči sken a počkej na export. Tento profil je pro RPi 3B+, S9 přes USB,
 A4988 s přímým převodem 1/16, pevné MPU, RGB a ověřený rozsah 180°.
 Spouštěj jako uživatel `bird` na důvěryhodné lokální síti.
 Server nemá heslo. Nepřesměrovávej jeho port do internetu.
@@ -26,7 +28,7 @@ ukončením. Běžící sken ani ukládání nepřeruší. Jinou instanci, např
 systemd, je třeba spravovat přes její vlastní službu. Nový server se
 spustí na pozadí s korekcí +103° a bez automatického pohybu.
 Log je v `~/hanzscan.log`, PID v `~/hanzscan.pid`. Po aktualizaci obnov stránku.
-Ověř označení V1.3 a v sekci Rychlost a rampa zkontroluj STEP C.
+Ověř označení V2.0 a v sekci Rychlost a rampa zkontroluj STEP C.
 
 ### 3D Studio
 
@@ -403,7 +405,7 @@ Jednosměrná rotace by mohla omezit vliv vůle při obratu. Porovnej stejnou
 rychlost a dobu snímání v obou režimech. Nejprve vyřeš všechny přechody
 mezi otočnou a pevnou částí včetně napájení, dat a fyzického zastavení.
 Možností je napájení i počítač přímo na otočné sestavě s bezdrátovým
-ovládáním. V1.3 nadále vynucuje nejvýše 180° na průjezd.
+ovládáním. Profil `--verified-travel` nadále vynucuje nejvýše 180° na průjezd.
 
 Ověření: hostitelské testy pokrývají dekodér, náklon, geometrii, omezení
 pohybu, stop, RGB, export i ochranu příkazů proti požadavkům z jiné webové stránky. Ověření fyzického GPIO, MPU,

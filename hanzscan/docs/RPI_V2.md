@@ -1,0 +1,103 @@
+# HanzScan 2.0 · točna 360° s Raspberry Pi 3B+
+
+S9 měří ve svislé rovině. A4988 otáčí celou sestavou kolem svislé osy.
+Režim **Točna 360°** provede 1 až 100 celých otáček stejným směrem.
+Počet je vždy konečný. Žádné automatické spuštění po zapnutí nebo obnovení spojení.
+
+## Mechanika a napájení
+
+- Ověř celý obvod s vypnutým napájením. Na otočné části musí být i zdroje, elektronika a všechny kabely včetně USB. Při pevném hřídeli se tělo motoru může otáčet opačně, než čekáš.
+- Zajisti akumulátory, vyvaž hmotu, zkontroluj házení a vůli. Ponech volný výhled laseru. Optický střed umísti co nejblíž ose točny. Vypínač VMOT musí být dosažitelný mimo dráhu otáčení.
+- Pi napájej stabilním zdrojem 5 V přes jeho napájecí vstup. S9 má 5V napájení a USB–UART na `/dev/ttyUSB0`, 115200 baud. Modrý TX senzoru vede na RX převodníku. Ověř proudovou rezervu zdroje i převodníku při rozběhu, nespojuj dva výstupy 5 V.
+- Pro A4988 ponech samostatnou motorovou větev s ověřeným napětím 15 V a společnou GND. U VMOT použij alespoň 100 µF / 35 V se správnou polaritou. Použij jištění u zdroje. Motor ani jeho vinutí nepřepojuj pod napětím. Žádných 15 V do Pi.
+- Webový STOP vyžaduje spojení. Pro první test měj u sebe fyzické odpojení VMOT a zůstaň u přístroje. Server je bez hesla, používej jen důvěryhodnou LAN nebo vlastní hotspot.
+
+## Zapojení
+
+| Funkce | BCM | Fyzický pin na Pi |
+|---|---:|---:|
+| A4988 EN, aktivní LOW, externí 6,8 kΩ na 3,3 V | 25 | 22 |
+| STEP | 23 | 16 |
+| DIR | 24 | 18 |
+| VDD, RESET a SLEEP na 3,3 V | – | 1 |
+| Společná zem, včetně záporného pólu VMOT | – | 6 |
+| MPU-6050 SDA / SCL | 2 / 3 | 3 / 5 |
+| RGB zelená / červená / modrá | 16 / 20 / 21 | 36 / 38 / 40 |
+| Volitelný Hallův výstup, aktivní LOW | 17 | 11 |
+
+Každá barva má vlastní odpor 330–470 Ω, společná katoda jde na GND.
+MPU napájej z 3,3 V s I²C pull-upy na 3,3 V. Vodováhu nastav v klidu.
+Dynamická korekce náklonu ani absolutní měření azimutu se neprovádí.
+Jedno vinutí motoru US-17HS4023 připoj na 1A a 1B, druhé na 2A a 2B.
+MS1, MS2 a MS3 na HIGH přes DIP. Při přímém pohonu 200 × 16 = 3200 STEP na jednu otáčku.
+[Původní zapojení](RPI_V1.md) · [GPIO Raspberry Pi](https://www.raspberrypi.com/documentation/computers/raspberry-pi.html#gpio)
+
+## Aktualizace a start
+
+Počkej na dokončení všech exportů. Pro běžící instalaci V1.3 stačí následující příkazy.
+Pro čistou instalaci použij i [závislosti RPi](RPI_V1.md).
+
+```bash
+cd /opt/lidar/lidartest &&
+git switch feature/hanzscan-xiao-3d &&
+git pull --ff-only
+```
+
+**Jen po ověření volné točny bez kabelů přes osu** spusť server na pozadí.
+
+```bash
+bash hanzscan/scripts/start-rpi.sh --verified-360
+```
+
+Skript vypíše adresu webu. Motor se při spuštění nerozjede. Pro starou kabelovou sestavu použij pouze níže uvedený profil. Zachovává limit 180° pro průjezd. V2 vyžaduje samostatnou volbu na serveru i potvrzení v prohlížeči.
+
+```bash
+bash hanzscan/scripts/start-rpi.sh --verified-travel
+```
+
+## První otáčka
+
+1. Udělej dvě značky proti sobě na otočné a pevné části. Zkus **90° vpravo** při pohledu shora. U přímého pohonu očekávej 800 STEP. Opačný směr oprav spuštěním se stejnými parametry a přidaným `--reverse`. Vrať se o 90° vlevo.
+2. V panelu zvol **Točna 360°**, **1 otáčku**, HD **50 STEP/s**. Poprvé ponech **Pokračovat i bez prohlížeče** vypnuté. Ověř LiDAR a potvrď START SCAN. Nominálně 64 sekund pohybu, potom export. Srovnej značky a zkontroluj EN HIGH / STEP LOW.
+3. Po ověření zkus 3–4 otáčky a filtr 5 mm. V HD se průběžně vystřídají rychlosti 50, 53, 47, 51, 49 a 52 STEP/s při základu 50. Bez HD se použijí nastavené rychlosti a jedna společná rampa na začátku a na konci. Při stejném minimu a maximu je rychlost konstantní.
+4. Pokud potřebuješ zamknout telefon, před startem zapni **Pokračovat i bez prohlížeče**. Sken běží na Pi. Bez této volby se pohyb po ztrátě spojení původní stránky zhruba po 5 s zastaví. STOP funguje i z nově otevřené stránky. Po odpojení Wi-Fi vzdálený STOP k dispozici není.
+
+### Přizpůsobení konstrukci
+
+Volby patří za parametr profilu. Při každém spuštění znovu zadej všechny potřebné volby.
+
+| Volba | Význam |
+|---|---|
+| `--steps-per-rev 6400` | Příklad redukce 2:1, dvě otáčky motoru na jednu otáčku plošiny. Výchozí hodnota 3200. |
+| `--reverse` | Obrátí polaritu DIR pro sken i testy. |
+| `--pivot 0.025 0 0` | Příklad posunu středu S9 o 25 mm v kladném radiálním směru. Pořadí v metrech je radiálně v rovině skenu, tečně, svisle nahoru. Výchozí hodnoty jsou nuly. |
+| `--hall-index` | Volitelná kontrola jednou za otáčku na GPIO17. |
+
+Po změně montáže ověř korekci S9 podle podlahy a stěn. Výchozích +103° odpovídá původnímu odhadu pro dílnu. Změnu zadej před skenem v panelu.
+
+### Volitelný magnet
+
+Jeden magnet upevni na základnu, senzor na točnu. Příklad je [TI DRV5033](https://www.ti.com/lit/ds/symlink/drv5033.pdf) s výstupem open-drain. Napájej jej z 3,3 V, přidej 100 nF mezi napájení a GND přímo u senzoru, OUT připoj na GPIO17 a přes 6,8–10 kΩ na 3,3 V. Dodrž pinout konkrétního pouzdra. Na GPIO nesmí přijít 5 V. Při použití GPIO17 vypni případný starší indikátor Wi-Fi na stejném pinu.
+
+Panel ukazuje průchody a odchylku rozestupu v STEP. První značka je jen reference, pro kontrolu rozestupu potřebuješ dvě. Varování se zobrazí při chybějící značce nebo rozdílu větším než 1 % a současně více než 3 STEP. Zpoždění Linuxu může posunout odečet. Jde pouze o diagnostiku, bez automatického zastavení nebo úpravy souřadnic.
+
+## Výsledky
+
+Pod `~/hanzscan-data` vzniká složka každého skenu. V `points.csv` je úhel neomezený, například −720° na konci dvou pravých otáček. Vzorky před prvním STEP se přeskočí a spočítají v `pre_motion_points`. Číslo otáčky je v `pass_id`. Čas měření je odhad z UART, úhel vychází z historie vydaných STEP. Skutečná poloha bez enkodéru zůstává neznámá. V `metadata.json` sleduj `one_way`, `passes`, `steps_emitted`, `step_timing`, `unmatched_points` a při zapnuté kontrole `hall`.
+
+Před startem točny server odhaduje potřebu 1 MB na sekundu plus 128 MiB rezervy. Na pomalé nebo zaplněné kartě může zápis přesto selhat. [Studio](STUDIO.md) otevře až 8 milionů bodů na jeden vstup, pro delší skeny používej filtrované PLY. Uchovej i původní PLY a metadata.
+
+## Ověření bez hardwaru
+
+```bash
+cd hanzscan
+OPENBLAS_NUM_THREADS=1 bash tests/run.sh
+```
+
+Volitelně s Python Playwright a Chromium spusť test mobilního panelu bez přístupu ke GPIO.
+
+```bash
+tmp=$(mktemp -d)
+gcc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -DHS_TEST tools/step_native.c -o "$tmp/fake.so" &&
+HS_FAKE_SO="$tmp/fake.so" python3 tests/turntable_browser.py
+```

@@ -1,4 +1,13 @@
-# HanzScan 3D – XIAO ESP32-S3 + 360 S9
+# HanzScan 2.0 · 3D skener S9
+
+**[Raspberry Pi a točna 360° – zapojení, start a kalibrace](docs/RPI_V2.md)**
+
+Plynulý sken jedním směrem, 1–100 otáček, High Density a volitelný magnetický index.
+Profil `--verified-360` je určen pouze pro mechanicky ověřenou točnu bez kabelů přes osu.
+Pro původní sestavu zůstává [režim tam a zpět do 180°](docs/RPI_V1.md).
+[Studio](docs/STUDIO.md) otevře také starší skeny.
+
+## XIAO ESP32-S3 + 360 S9
 
 Samostatný experimentální skener: jedna svislá 360° rovina LiDARu,
 motorem otočená kolem svislé osy v rozsahu max. 180°. XIAO vytváří
@@ -6,7 +15,7 @@ vlastní Wi-Fi, hostuje web a ukládá řez jen na dobu jeho přenosu.
 Telefon/notebook skládá skutečná XYZ data a exportuje PLY. Raspberry Pi
 není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změny.
 
-## Raspberry Pi V1.3 – telefon bez internetu
+## Raspberry Pi – telefon bez internetu
 
 [3D Studio](docs/STUDIO.md) poskytuje přehled dokončených skenů, půdorys,
 čtyři boční pohledy, hustotu, porovnání filtrů, měření vzdáleností a složení dvou

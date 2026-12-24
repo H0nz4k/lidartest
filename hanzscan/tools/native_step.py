@@ -23,12 +23,18 @@ class NativeStep:
         self.lib.step_low.argtypes=[c.c_int]
         self.lib.step_run.argtypes=[c.c_int,c.POINTER(State),c.c_uint,c.c_uint,c.c_int,
                                     c.c_double,c.c_double,c.c_int]
+        self.lib.step_turns.argtypes=self.lib.step_run.argtypes+[c.c_int,c.POINTER(c.c_double),c.c_uint]
         self.fd=check(self.lib.step_open())
 
-    def run(self,delta,profile,h,stop,beat,pulses,lease):
+    def run(self,delta,profile,h,stop,beat,pulses,lease,*,turn_steps=0,speeds=()):
         values=(stop,beat,pulses,h.time,h.pos,h.count,h.current,h.intervals,h.shortest,h.longest,h.worst)
         state=State(*(c.addressof(v) for v in values))
-        check(self.lib.step_run(self.fd,c.byref(state),h.SIZE,lease,delta,*profile))
+        args=(self.fd,c.byref(state),h.SIZE,lease,delta,*profile)
+        if turn_steps:
+            rates=(c.c_double*len(speeds))(*speeds)
+            check(self.lib.step_turns(*args,turn_steps,rates,len(speeds)))
+        else:
+            check(self.lib.step_run(*args))
 
     def off(self):
         check(self.lib.step_low(self.fd))

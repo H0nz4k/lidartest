@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HanzScan V1: trusted-LAN Raspberry Pi controller, no automatic motion."""
+"""HanzScan V2: trusted-LAN Raspberry Pi controller, no automatic motion."""
 import argparse
 from collections import deque
 from scan_archive import archive_get
@@ -25,6 +25,7 @@ from pathlib import Path
 
 from compare_lidars import decode_frame
 from motor_test import pulse_rate
+from turntable import durations, require_space, HallIndex
 
 HEADER = b"\x55\xaa\x03\x08"
 DEFAULT_SERIAL = "/dev/serial0"
@@ -330,8 +331,11 @@ def sweep_plan(cfg,data,passes,steps):
         cfg.pass_seconds=tuple(steps/speed for speed in cfg.pass_speeds)
     else:
         lo,hi,ramp=motor_profile(cfg)
-        seconds=steps/lo if lo==hi else sum(1/pulse_rate(i,steps,ramp,lo,hi) for i in range(steps))
-        cfg.pass_seconds=(seconds,)*passes
+        if getattr(cfg,"one_way",False):
+            cfg.pass_seconds=durations(steps,passes,lo,hi,ramp)
+        else:
+            seconds=steps/lo if lo==hi else sum(1/pulse_rate(i,steps,ramp,lo,hi) for i in range(steps))
+            cfg.pass_seconds=(seconds,)*passes
     cfg.pass_steps=steps
 
 
@@ -344,6 +348,9 @@ def sweep_status(cfg,pulses):
     if leg<len(durations):
         remaining-=durations[leg]*offset/cfg.pass_steps
     return dict(high_density=bool(cfg.pass_speeds),background=cfg.background,
+                base_speed=cfg.pass_speeds[0] if cfg.pass_speeds else None,
+                arc=getattr(cfg,"arc",None),one_way=getattr(cfg,"one_way",False),
+                direction=getattr(cfg,"direction",None),passes=len(durations),
                 speed=cfg.pass_speeds[leg] if leg<len(cfg.pass_speeds) else None,
                 remaining_s=math.ceil(max(0,remaining)),total_s=round(sum(durations)))
 
@@ -414,8 +421,10 @@ class StepHistory:
 
 class FrameClock:
     """Track scan phase in UART order. Never rewind estimated sample time."""
-    def __init__(self,pass_steps):
+    def __init__(self,pass_steps,skip_idle=False):
         self.steps=pass_steps
+        self.skip_idle=skip_idle
+        self.pre_motion=0
         self.last=None
         self.angle=None
         self.corrections=0
@@ -450,6 +459,12 @@ def timed_rows(received,frame,history,spr,sign,zero,pivot,clock=None):
             continue
         stamp=start+(end-start)*i/max(1,len(frame.points)-1)
         item=history.sample(stamp)
+        # Seq 0 is the stationary DIR setup interval. With the initial ring
+        # entry still present, any earlier sample predates the job entirely.
+        if clock and clock.skip_idle and ((item is None and history.count.value<=history.SIZE)
+                                          or (item is not None and item[1]==0)):
+            clock.pre_motion+=1
+            continue
         if item is None:
             missed+=1
             continue
@@ -496,7 +511,10 @@ class Motor:
         history=getattr(self,"history",None)
         shared=getattr(self,"shared_pulses",None)
         if getattr(self.args,"native_step",None):
-            self.step.run(delta,(minimum,maximum,ramp),history,self.stop_flag,self.beat,shared,WORKER_LEASE_MS)
+            one_way=getattr(self.args,"one_way",False)
+            self.step.run(delta,(minimum,maximum,ramp),history,self.stop_flag,self.beat,shared,WORKER_LEASE_MS,
+                          turn_steps=self.args.steps_per_rev if one_way else 0,
+                          speeds=self.args.pass_speeds if one_way else ())
             self.pulses=shared.value
             guard()
             return
@@ -627,6 +645,11 @@ def motor_worker(args,pipe,flags,history,motor_class=Motor):
             if command=="move":
                 guard()
                 motor.move(value,guard)
+            elif command=="sweep" and getattr(args,"one_way",False):
+                if not 1<=len(value)<=MAX_PASSES or abs(value[0])!=args.steps_per_rev or any(d!=value[0] for d in value):
+                    raise ValueError("Chybná dráha točny")
+                motor.move(sum(value),guard)
+                passes.value=len(value)
             elif command=="sweep":
                 speeds=getattr(args,"pass_speeds",())
                 for index,delta in enumerate(value):
@@ -891,6 +914,11 @@ class Controller:
                 self.state,self.zero_owner,self.angle = "idle",None,None
             return dict(**self.sensors.status(),state=self.state,error=self.error,angle=self.angle,
                         motion=self.motor is not None,max_angle=self.args.max_angle,
+                        turntable_available=getattr(self.args,"verified_360",False),
+                        steps_per_rev=getattr(self.args,"steps_per_rev",3200),hall_enabled=getattr(self.args,"hall_index",False),
+                        one_way=bool(scan and scan.meta.get("one_way")),
+                        hall=scan.meta.get("hall") if scan else None,
+                        hd_pattern=HD_PATTERN,
                         bench=bool(self.motor and getattr(self.args,'bench_test',False)),
                         operation=self.operation,pulses=getattr(self.motor,'pulses',0),requested_pulses=self.requested_pulses,
                         gpio=getattr(self.motor,"pin_state",None),motor_profile=motor_profile(self.settings),
@@ -923,6 +951,15 @@ class Controller:
 
     def start(self,session,kind,data):
         settings=job_settings(self.args,data)
+        settings.one_way=data.get("one_way",False)
+        if type(settings.one_way) is not bool:
+            raise ValueError("Neplatný režim točny")
+        if settings.one_way:
+            if (kind!="sweep" or not getattr(self.args,"verified_360",False)
+                    or not getattr(self.args,"native_step",None) or self.args.limits):
+                raise ValueError("Točna vyžaduje samostatné spuštění s --verified-360")
+            if data.get("confirmed") is not True:
+                raise ValueError("Potvrď volnou točnu bez kabelů přes osu")
         if kind == "jog":
             if not getattr(self.args,"bench_test",False):
                 raise ValueError("90° test vyžaduje --bench-test")
@@ -936,7 +973,10 @@ class Controller:
             gps = None
         else:
             arc = float(data["arc"])
-            if not math.isfinite(arc) or not 0 < arc <= self.args.max_angle:
+            if settings.one_way:
+                if arc!=360:
+                    raise ValueError("Točna vyžaduje celou otáčku 360°")
+            elif not math.isfinite(arc) or not 0 < arc <= self.args.max_angle:
                 raise ValueError(f"Úhel musí být v rozsahu 0–{self.args.max_angle:g}°")
             gps = gps_value(data.get("gps"))
             if kind == "sweep":
@@ -951,11 +991,15 @@ class Controller:
                 direction=data.get("direction","right")
                 if direction not in ("left","right"):
                     raise ValueError("Zvol směr vlevo nebo vpravo")
+                settings.arc,settings.direction=arc,direction
                 end=round(arc*self.args.steps_per_rev/360)*(-1 if direction=="right" else 1)
                 if not end:
                     raise ValueError("Úhel je příliš malý")
-                positions=[end if i%2==0 else 0 for i in range(passes)]
+                positions=([end*(i+1) for i in range(passes)] if settings.one_way else
+                           [end if i%2==0 else 0 for i in range(passes)])
                 sweep_plan(settings,data,passes,abs(end))
+                if settings.one_way:
+                    require_space(settings.data,sum(settings.pass_seconds))
                 settings.voxel_mm=data.get("voxel_mm",10)
                 settings.color_mode=data.get("color_mode","height")
                 settings.align=data.get("align",True) is True
@@ -1066,12 +1110,13 @@ class Controller:
 
     def run_sweep(self,kind,positions,gps):
         # One continuous motion per pass, no stop-and-settle at each LiDAR frame.
-        scan=stream=None
+        scan=stream=index=None
+        end_time=None
         pending=[]
         status,error,position="complete",None,0
         last_flush=time.monotonic()
         args=self.settings
-        clock=FrameClock(args.pass_steps)
+        clock=FrameClock(args.pass_steps,skip_idle=args.one_way)
 
         def flush():
             nonlocal last_flush
@@ -1096,12 +1141,18 @@ class Controller:
                     received,frame=stream.queue.get_nowait()
                 except queue.Empty:
                     break
+                # Ignore new frames during driver parking and GPIO readback.
+                if end_time is not None and received>end_time:
+                    continue
                 rows,missed=timed_rows(received,frame,self.motor.history,args.steps_per_rev,
                     args.theta_sign,args.theta_zero,args.pivot,clock)
                 pending.extend(rows)
                 scan.meta["captured_frames"]+=1
                 scan.meta["unmatched_points"]+=missed
-            scan.meta["passes"]=self.motor.completed_passes.value
+            scan.meta["passes"]=(self.motor.pulses//args.steps_per_rev if args.one_way
+                                 else self.motor.completed_passes.value)
+            if index:
+                scan.meta["hall"]=index.report(final=not check)
             with self.lock:
                 self.angle=self.motor.history.current.value*360/args.steps_per_rev
             if len(pending)>=512 or (pending and time.monotonic()-last_flush>.5):
@@ -1112,7 +1163,8 @@ class Controller:
             scan=ScanFile(args.data,dict(gps=gps,level=self.sensors.status()["level"],
                 steps_per_rev=args.steps_per_rev,theta_sign=args.theta_sign,theta_zero=args.theta_zero,
                 pivot_m=args.pivot,geometry="vertical_plane_manual_calibration",
-                mode="continuous",passes=0,passes_requested=len(positions),
+                mode="continuous",passes=0,passes_requested=len(positions),one_way=args.one_way,
+                hall_enabled=args.one_way and getattr(args,"hall_index",False),
                 background=args.background,high_density=bool(args.pass_speeds),
                 step_engine="C" if getattr(args,"native_step",None) else "Python",
                 voxel_mm=args.voxel_mm,color_mode=args.color_mode,align_requested=args.align,
@@ -1126,24 +1178,37 @@ class Controller:
             with self.lock:
                 self.scan,self.cloud=scan,[]
                 self.guard()
+                if scan.meta["hall_enabled"]:
+                    index=HallIndex(self.motor,args.steps_per_rev)
                 self.motor.en.on()
             stream=self.sensors.open_stream()
             deltas=[target-prev for prev,target in zip([0]+positions,positions)]
             # Send all sweeps at once. The motor worker never waits for the
             # parent, the LiDAR, or a disk flush at reversal boundaries.
             self.motor.sweep(deltas,drain)
+            end_time=time.monotonic()
             drain()
         except InterruptedError as exc:
             status,error="stopped",str(exc)
         except Exception as exc:
             status,error="error",str(exc)
         finally:
-            if stream is not None:
-                self.sensors.close_stream(stream)
+            if end_time is None:
+                end_time=time.monotonic()
             try:
                 self.motor.off()
             except Exception as exc:
                 status,error="error","Motor OFF: "+str(exc)
+            if stream is not None:
+                try:
+                    self.sensors.close_stream(stream)
+                except Exception as exc:
+                    status,error="error",str(exc)
+            if index is not None:
+                try:
+                    index.close()
+                except Exception as exc:
+                    status,error="error",str(exc)
             if scan is not None:
                 try:
                     if stream is not None:
@@ -1153,7 +1218,11 @@ class Controller:
                         if self.state=="running":
                             self.state="saving"
                     scan.meta["step_timing"]=self.motor.history.timing()
+                    scan.meta["steps_emitted"]=self.motor.pulses
+                    if status=="complete" and self.motor.pulses!=self.requested_pulses:
+                        status,error="error","Nesouhlasí počet impulsů STEP"
                     scan.meta["frame_clock_clamps"]=clock.corrections
+                    scan.meta["pre_motion_points"]=clock.pre_motion
                     if status=="complete" and not scan.meta["points"]:
                         status,error="error","LiDAR: žádné body se nepodařilo přiřadit k úhlu"
                     scan.finish(status,error)
@@ -1396,6 +1465,8 @@ def main():
     p.add_argument("--bench-test",action="store_true",help="Enable explicit 90-degree motor bench jogs; clear mechanical travel required")
     p.add_argument("--max-angle",type=float,default=10)
     p.add_argument("--limits",action="store_true")
+    p.add_argument("--verified-360",action="store_true",help="Allow one-way turns on a verified cable-free turntable")
+    p.add_argument("--hall-index",action="store_true",help="Observe active-low GPIO17 once per full turn")
     p.add_argument("--verified-travel",action="store_true",help="Manual confirmation: mechanical travel, cable clearance and physical VMOT cutoff verified, no homing")
     p.add_argument("--reverse",action="store_true",help="Invert GPIO24 DIR (default: right HIGH, left LOW)")
     p.add_argument("--steps-per-rev",type=int,default=3200)
@@ -1415,6 +1486,10 @@ def main():
         p.error("--bench-test requires --allow-motion")
     if not 0<a.max_angle<=180 or (a.max_angle>10 and not (a.limits or a.verified_travel)) or not 200<=a.steps_per_rev<=100000 or not math.isfinite(a.theta_zero) or not all(math.isfinite(x) and abs(x)<=2 for x in a.pivot):
         p.error("Rozsah >10° vyžaduje --limits nebo --verified-travel; max 180°")
+    if a.verified_360 and not (a.allow_motion and a.native_step and not a.limits):
+        p.error("--verified-360 requires --allow-motion and --native-step without --limits")
+    if a.hall_index and not a.verified_360:
+        p.error("--hall-index requires --verified-360")
     a.data.mkdir(parents=True,exist_ok=True)
     if a.native_step:
         if a.limits:
