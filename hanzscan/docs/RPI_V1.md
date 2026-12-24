@@ -146,7 +146,11 @@ python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 -
 
 První rozsah skenu je 10°; `--bench-test` ho nezvětšuje.
 Po ověření skutečného převodu, směru, kabelů a NC spínačů lze zvyšovat
-rozsah s `--limits --max-angle 180`; nikdy před ověřením obou konců.
+rozsah s `--limits --max-angle 180`. Pro mechanicky ověřený volný rozsah
+bez NC spínačů je explicitní alternativou `--verified-travel --max-angle 180`.
+Použij pouze po ručním ověření celé dráhy 0–180° včetně rezervy,
+kabelů a fyzického odpojovače VMOT; nikdy při neznámé poloze.
+Software bez spínačů neměří skutečnou polohu ani nedetekuje doraz.
 Výchozích 3200 kroků/otáčku je nominální hodnota, ne měřená poloha.
 Přímá osa LiDARu je v modelu považována za přesně souosou s pivotem;
 před metrickým použitím změř offset (`--pivot RADIAL TANGENTIAL VERTICAL` v metrech) a úhlovou nulu/směr

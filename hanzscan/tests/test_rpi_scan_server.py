@@ -81,6 +81,16 @@ class Tests(unittest.TestCase):
         self.assertTrue(park_motor_pins(lambda cmd,**kwargs:calls.append(cmd)))
         self.assertEqual(calls,[["pinctrl","set","25","op","dh"],["pinctrl","set","23","op","dl"]])
 
+    def test_manually_verified_range_cli(self):
+        import subprocess
+        script=Path(__file__).resolve().parents[1]/"tools"/"rpi_scan_server.py"
+        base=[sys.executable,str(script),"--host","127.0.0.1","--key-file","/nonexistent-hanzscan-key","--max-angle","180"]
+        rejected=subprocess.run(base,capture_output=True,text=True)
+        self.assertIn("--verified-travel",rejected.stderr)
+        accepted=subprocess.run(base+["--verified-travel"],capture_output=True,text=True)
+        self.assertIn("FileNotFoundError",accepted.stderr)  # range accepted, no HW initialized
+        self.assertNotIn("Rozsah >10",accepted.stderr)
+
     def test_isolated_worker(self):
         m=MotorProcess(SimpleNamespace(limits=False,reverse=False),WorkerFakeMotor)
         try:

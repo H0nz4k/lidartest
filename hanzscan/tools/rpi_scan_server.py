@@ -846,6 +846,7 @@ def main():
     p.add_argument("--bench-test",action="store_true",help="Enable explicit 90-degree motor bench jogs; clear mechanical travel required")
     p.add_argument("--max-angle",type=float,default=10)
     p.add_argument("--limits",action="store_true")
+    p.add_argument("--verified-travel",action="store_true",help="Manual confirmation: mechanical travel, cable clearance and physical VMOT cutoff verified, no homing")
     p.add_argument("--reverse",action="store_true")
     p.add_argument("--steps-per-rev",type=int,default=3200)
     p.add_argument("--theta-sign",type=int,choices=(-1,1),default=1)
@@ -857,8 +858,8 @@ def main():
     a=p.parse_args()
     if a.bench_test and not a.allow_motion:
         p.error("--bench-test requires --allow-motion")
-    if not 0<a.max_angle<=180 or (a.max_angle>10 and not a.limits) or not 200<=a.steps_per_rev<=100000 or not math.isfinite(a.theta_zero) or not all(math.isfinite(x) and abs(x)<=2 for x in a.pivot):
-        p.error("Rozsah >10° vyžaduje ověřené koncové spínače; max 180°")
+    if not 0<a.max_angle<=180 or (a.max_angle>10 and not (a.limits or a.verified_travel)) or not 200<=a.steps_per_rev<=100000 or not math.isfinite(a.theta_zero) or not all(math.isfinite(x) and abs(x)<=2 for x in a.pivot):
+        p.error("Rozsah >10° vyžaduje --limits nebo --verified-travel; max 180°")
     key=a.key_file.read_text().strip()
     if len(key)<16:
         p.error("Klíč nejméně 16 znaků")
