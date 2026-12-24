@@ -16,6 +16,13 @@ Počet je vždy konečný. Žádné automatické spuštění po zapnutí nebo ob
 
 ## Zapojení
 
+[Mapa pro ruční pájení HAT R01 – pohled shora i zespodu](HanzScan-HAT-R01.png)
+
+Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
+A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.1 ho zatím nečte.
+GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
+
 | Funkce | BCM | Fyzický pin na Pi |
 |---|---:|---:|
 | A4988 EN, aktivní LOW, externí 6,8 kΩ na 3,3 V | 25 | 22 |
