@@ -85,6 +85,9 @@ class Tests(unittest.TestCase):
             s="session1234567890"
             with self.assertRaises(ValueError): c.start(s,"test",{"arc":2})
             c.zero(s,True)
+            self.assertTrue(c.heartbeat(s)["zeroed"])
+            self.assertFalse(c.heartbeat("another-session1234")["zeroed"])
+            self.assertFalse(c.status()["zeroed"])
             with self.assertRaises(ValueError): c.start(s,"test",{"arc":11})
             c.start(s,"scan",{"arc":2,"gps":{"lat":50,"lon":14,"accuracy":10}})
             job=c.job

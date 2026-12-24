@@ -300,15 +300,16 @@ class Controller:
             self.last_phone = time.monotonic()
             if session == self.owner:
                 self.owner_time = self.last_phone
-            return self.status()
+            return self.status(session)
 
-    def status(self):
+    def status(self,session=None):
         with self.lock:
             scan = self.scan
             if self.state == "ready" and time.monotonic() > self.zero_until:
                 self.state,self.zero_owner,self.angle = "idle",None,None
             return dict(**self.sensors.status(),state=self.state,error=self.error,angle=self.angle,
                         motion=self.motor is not None,max_angle=self.args.max_angle,
+                        zeroed=bool(session and session == self.zero_owner and self.state == "ready"),
                         points=scan.meta["points"] if scan else 0,slices=scan.meta["slices"] if scan else 0,
                         scan=scan.meta["id"] if scan else None,export=bool(scan and (scan.path/"scan.ply").exists()),
                         phone=time.monotonic()-self.last_phone < LEASE and self.last_phone > 0)
@@ -524,7 +525,7 @@ def handler(ctrl,key):
                 else:
                     self.send({"error":"Nenalezeno"},404)
                     return
-                self.send(ctrl.status())
+                self.send(ctrl.status(session))
             except (ValueError,TypeError,KeyError,OverflowError,OSError) as exc:
                 self.send({"error":str(exc)},400)
     return Handler
