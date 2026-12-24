@@ -1,7 +1,7 @@
 # Elektronika HanzScan 3D v1
 
 Určeno pro standardní **Seeed Studio XIAO ESP32-S3** (3,3V logika),
-LiDAR **360 S9** (výchozí; ETA Raggio LD00_L7 jako alternativa), motor **US-17HS4023** a A4988 typu Pololu carrier.
+LiDAR **360 S9** (výchozí; ETA Raggio LD00_L7 jako alternativa), motor **US-17HS4023** a **HW-134A (A4988)** typu Pololu carrier.
 Není to ověřený výrobní návrh PCB. Nezaměňovat údaje vysavače 360 S9:
 14,4 V na jeho štítku je napájení celého vysavače, nikoli LiDARu.
 
@@ -43,6 +43,11 @@ XIAO přes USB-C, S9/RGB přes regulovaných 5 V, VMOT samostatně.
 Nespojovat kladné výstupy nezávislých zdrojů; GND společná.
 Při programování odpojit motorové napájení a zajistit, aby signály
 nebyly přivedeny na nenapájené periferie.
+
+## Stolní varianta s Raspberry Pi 3B+
+
+[Ověřené zapojení motoru HW-134A, 3sekční DIP, testovací skript a příprava MPU](RPI_BENCH.md).
+Pinout níže je návrh pro XIAO, ne pro RPi. Motorový test proběhl na RPi, nikoliv XIAO.
 
 ## Pinout XIAO
 
@@ -115,7 +120,7 @@ nominálně 0,1125°/impulz (ne zaručená přesnost).
 | VMOT, GND | Chráněná 4S baterie (max. 16,8 V) přes hlavní a VMOT vypínač; bench alternativně 12 V |
 | VDD, GND | XIAO 3V3, společná zem |
 | STEP, DIR, !EN | D0, D1, D3 (10k pull-up na EN) |
-| MS1, MS2, MS3 | 3V3 (1/16 kroku) |
+| MS1, MS2, MS3 | 3sekční DIP na 3V3; všechny ON → 1/16 kroku |
 | !RESET, !SLEEP | 3V3 dle modulu |
 
 Páry cívek určuj ohmmetrem, ne barvou. Motor se nepřipojuje přímo
@@ -129,8 +134,10 @@ limitu. Vref není univerzální hodnota: klony a jiné revize se liší.
 - VDD→3V3, logická GND→GND. !RESET a !SLEEP spojit a připojit na 3V3
   (přesně dle carrieru). !EN→D3 a **externí 10k pull-up na 3V3**,
   aby výstupy driveru zůstaly vypnuté i při bootu/resetu XIAO.
-- MS1/MS2/MS3→3V3 pro 1/16 mikrokroku, jen pokud odpovídá konkrétní
-  desce a `SCAN_STEPS_PER_REV`. Při jiném nastavení hodnotu změnit.
+- 3sekční DIP: společná strana 3V3, jednotlivé výstupy MS1/MS2/MS3;
+  OFF = interní pull-down, ON = 3V3. Všechny ON pro 1/16 mikrokroku a
+  `SCAN_STEPS_PER_REV 3200` při přímém pohonu. Při jiném nastavení hodnotu
+  změnit (viz [tabulka DIP](RPI_BENCH.md)); přepínat pouze bez napájení.
 - VMOT a jeho GND→chráněná 4S větev (max. 16,8 V, Pololu A4988
   8–35 V) nebo laboratorních 12 V při oživování. Předem ověř konkrétní
   carrier, proud a motor. Přímo u VMOT nejméně 100 µF / 35 V elektrolyt
@@ -216,7 +223,8 @@ geometrie teď používá motorové kroky, ne záznam gyra.
 | DC/DC step-down 5 V / 3 A, vstup alespoň do 25 V | vybrat a ověřit pod zátěží |
 | Vhodná Li-ion 4S nabíječka 16,8 V | ověřit BMS/NTC a nabíjecí proud; viz POWER_4S.md |
 | US-17HS4023 | uživatel má; proud a rozměry ověřit |
-| A4988 | použit dříve; zkontrolovat motorovou dimenzi |
+| HW-134A (A4988), R100 | stolní pohyb ověřen na RPi 3B+; teplota, jmenovitý proud a zátěž čekají na ověření |
+| DIP 3 sekce, 2,54 mm | uživatel osadil/zvolil pro konfiguraci MS1–MS3 |
 | MPU6050 | volitelné; dříve použit |
 | 2× NC mikrospínač + 1× NO tlačítko + 4× 10kΩ | potřeba ověřit dostupnost |
 | WS2812B (1 pixel), 74AHCT125, 330–470 Ω, kondenzátory | doplnit panel |

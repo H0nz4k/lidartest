@@ -1,6 +1,6 @@
 # ETA Raggio – LiDAR test (LD00_L7)
 
-**Nový samostatný prototyp:** [HanzScan 3D – XIAO ESP32-S3 a motorová osa](hanzscan/README.md). Původní Raspberry Pi režimy níže zůstávají beze změny. Firmware je ve výchozím stavu bez motorového pohybu, čeká na fyzické ověření.
+**Nový samostatný prototyp:** [HanzScan 3D – XIAO ESP32-S3 a motorová osa](hanzscan/README.md). Původní Raspberry Pi režimy níže zůstávají beze změny. XIAO firmware je ve výchozím stavu bez motorového pohybu. Stolní test motoru HW-134A na RPi 3B+ už funguje: [zapojení, motorový skript a MPU pro V1](hanzscan/docs/RPI_BENCH.md).
 
 Samostatné oživení rotačního LiDARu z robotického vysavače **ETA Raggio**, bez zásahů do produkčního HanzHubu.
 

@@ -1,5 +1,13 @@
 # Kontrolní seznam prvního spuštění
 
+## RPi 3B+ – samostatný bench
+
+- [x] Uživatel ověřil pohyb US-17HS4023 s HW-134A (A4988), DIP a plynulým rozjezdem/brzděním na RPi 3B+.
+- [ ] Ověřit konečnou VREF, jmenovitý proud, teplotu, skutečný úhel a zátěž; samotný úspěšný pohyb není kalibrace.
+- [ ] Připojit a ověřit MPU-6050 přes I²C; poté synchronizace s polohou motoru a S9.
+
+Postup: [RPI_BENCH.md](RPI_BENCH.md). Níže jsou stále samostatné podmínky pro oživení **XIAO** a mechaniky.
+
 - [ ] Změřit napájení 5 V S9 a skutečný modrý TX LiDARu a ověřit
   3,3V kompatibilitu. Použít bezpečné stolní napájení; ověřit odběr
   při rozběhu, data a stabilitu při poloze na boku.

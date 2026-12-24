@@ -75,3 +75,16 @@ finální přeložená konfigurace má opět výchozí S9 a pohyb zakázaný.
 
 Podrobnosti v [S9_FIELD_TEST.md](S9_FIELD_TEST.md). Bez změn firmware.
 Surové snímky nebyly publikovány; jen agregované výsledky bez souřadnic.
+
+## RPi 3B+ – motorový bench 24. 12. 2026
+
+| Kontrola | Výsledek |
+|---|---|
+| HW-134A A4988, R100, USB-napájené RPi, externí VMOT | Uživatel naměřil VMOT 15 V, VDD/RESET/SLEEP 3,3 V, EN 0 V, STEP 0/3,3 V, VREF 0,389 V |
+| US-17HS4023 obě vinutí | Uživatel naměřil 3,8 Ω na každém vinutí; po propojení konektoru s driverem motor reaguje |
+| Plynulý průběh 1/16, 300→1600 a 300→3200 impulzů/s, ramp | Uživatel potvrdil výrazně lepší pohyb a funkční rychlejší variantu; přesný úhel, rychlost a teplota nezměřeny; doporučená VREF 0,48 V, finální měření nesděleno |
+| Nový CLI motor_test.py | PASS: 5 offline testů (profil, symetrická rampa, rozsahy, počet impulzů a vypnutí EN při přerušení); CLI dry-run bez GPIO; celý lokální tests/run.sh PASS |
+| Nový CLI na fyzickém RPi | ČEKÁ NA OVĚŘENÍ; dřívější inline Python se stejnou rampou fyzicky fungoval |
+| MPU-6050 na RPi 3B+, finální mechanika a integrovaný S9 scan | ČEKÁ NA HW; zapojení a samostatný test v [RPI_BENCH.md](RPI_BENCH.md) |
+
+XIAO firmware nezměněn, výchozí pohyb stále zakázaný. Produkční HUB bez změn.

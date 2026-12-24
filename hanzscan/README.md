@@ -17,9 +17,8 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 - Napájení: návrh pro stávající BYD 4S2P, 14,4 V / 72 Wh (max. 16,8 V)
   pro VMOT a buck 5 V / 3 A pro ostatní elektroniku. Před bateriovým
   provozem a nabíjením ověřit BMS, konektor, zdroj, odběr a teplotu.
-- Firmware je návrh prototypu. Motor je z výroby tohoto firmware
-  **zamčený**. Skutečné napětí UART, parametry motoru US-17HS4023, proud, převod,
-  orientaci hlavy a přesnost je nutné ověřit na stole.
+- **RPi 3B+ stolní test 24. 12. 2026:** US-17HS4023 + HW-134A (A4988), 3sekční DIP, fungující plynulý pohyb i rychlejší profil; [zapojení a motorový test](docs/RPI_BENCH.md). MPU-6050 na tomto Pi a integrovaný scan čekají na ověření.
+- XIAO firmware je návrh prototypu, jeho motor je ve výchozí konfiguraci **zamčený**. Skutečné napětí UART, jmenovitý proud motoru, převod, orientaci hlavy a úhlovou přesnost je ještě nutné ověřit.
 - MPU6050 je volitelná klidová diagnostika gravitace, ne absolutní
   snímač natočení kolem svislé osy. Úhel v1 určuje počet kroků;
   ztracené kroky nejsou detekovány. Později lze doplnit enkodér.
@@ -31,6 +30,8 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 ## Dokumentace a soubory
 
 - [Elektrické schéma, BOM, pinout](docs/HARDWARE.md)
+- [RPi 3B+ V1: HW-134A, DIP, plynulý motorový test, MPU-6050](docs/RPI_BENCH.md)
+- [Motorový test na RPi](tools/motor_test.py)
 - [Bateriové napájení, ochrany a nabíjení](docs/POWER_4S.md)
 - [Mechanika, geometrie a kalibrace](docs/MECHANICS.md)
 - [Otočná mechanika z dostupných dílů (HDD / samostatná osa)](docs/MECHANICS_SALVAGE.md)
