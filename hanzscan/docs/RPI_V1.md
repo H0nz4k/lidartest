@@ -34,7 +34,7 @@ Společná katoda může jít na sousední GND (fyzický pin 39).
 
 | RGB | Stav |
 |---|---|
-| Žlutá pomalu bliká | Čeká na autorizovaný telefon |
+| Žlutá pomalu bliká | Čeká na připojený prohlížeč |
 | Žlutá svítí | Telefon připojen, LiDAR bez platných dat |
 | Zelená | Telefon i LiDAR v pořádku |
 | Modrá rychle bliká | Pohyb / sken |
@@ -87,11 +87,8 @@ sudo raspi-config
 # Pokud byl UART právě povolen, restartuj Pi před spuštěním níže.
 ls -l /dev/serial0
 i2cdetect -y 1
-mkdir -p ~/.config/hanzscan
-(umask 077; test -s ~/.config/hanzscan/control-key || python3 -c 'import secrets; print(secrets.token_hex(8))' > ~/.config/hanzscan/control-key)
-cat ~/.config/hanzscan/control-key
 # První start pouze diagnostika, bez ovládání driveru:
-python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --key-file ~/.config/hanzscan/control-key --imu --rgb
+python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --imu --rgb
 ```
 
 Výchozí je `/dev/serial0`, 115200 baud, 8N1. Na RPi 3B+ je nutné
@@ -106,11 +103,11 @@ python3 tools/sniff_uart.py --port /dev/serial0 --baud 115200 --seconds 10 --out
 ```
 
 Otevři `http://IP_RPI:8768/` z telefonu na soukromé domácí síti.
-Vlož ovládací klíč. Pokud je připravená mechanika a ověřené zapojení,
+Web se připojí automaticky, bez klíče. Pokud je připravená mechanika a ověřené zapojení,
 ukonči diagnostiku Ctrl+C a spusť:
 
 ```bash
-python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --key-file ~/.config/hanzscan/control-key --imu --rgb --allow-motion --max-angle 10
+python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --imu --rgb --allow-motion --max-angle 10
 ```
 
 ## Jednoduché testování motoru
@@ -118,7 +115,7 @@ python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --key-file ~/.config/ha
 Pro první test s USB CP2102 spusť místo běžného režimu:
 
 ```bash
-python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 --key-file ~/.config/hanzscan/control-key --imu --rgb --allow-motion --bench-test --max-angle 10
+python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 --imu --rgb --allow-motion --bench-test --max-angle 10
 ```
 
 - Tlačítka ← 90°, 90° → a 90° ↔ jsou samostatné relativní testy,
@@ -132,13 +129,16 @@ python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 -
   100 ms po nastavení směru a 500 ms pauza po každém úseku.
   90° znamená 800 impulsů, tam/zpět 1600. Počítadlo měří odeslané
   STEP impulsy, ne skutečné natočení. GPIO motoru obsluhuje samostatný
-  proces: UART, I2C, HTTP, vizualizace a zápis dat se s ním nedělí
-  o GIL ani zámek řídicího vlákna. Minimální watchdog procesu drží
+  proces na dobu jednotlivého testu nebo skenu: UART, I2C, HTTP a zápis
+  dat nesdílí GIL ani zámek řídicího vlákna s motorovým procesem. Minimální watchdog procesu drží
   ENABLE vypnutý při ztrátě komunikace s hlavním serverem (cca 1 s).
   Linux stále není garantovaný realtime systém; plynulost ověř na RPi.
-- STOP okamžitě deaktivuje ENABLE; po úspěchu, chybě nebo odpojení
-  se znovu vypne. Při ukončení procesu se bezpečné stavy nastaví
-  i přes `pinctrl`. Rezistor 10 kΩ na EN a odpojovač VMOT jsou nutné.
+- STOP ukončí motorový proces a hlavní server následně provede
+  `pinctrl set 25 op dh` a `pinctrl set 23 op dl`, stejně jako ruční test.
+  Přečte `pinctrl get 25` a `pinctrl get 23`; stav zobrazí ve webu.
+  Stejný postup po dokončení, chybě a vypnutí serveru. Mezi řezy je EN
+  aktivní kvůli držení pozice. Rezistor 10 kΩ na EN a odpojovač VMOT
+  jsou nutné; softwarový odečet GPIO není měření napětí.
 - Pro sken nastav mechanickou nulu při odpojeném VMOT, zkontroluj
   dráhu a znovu zapni VMOT. Zadej rozsah a klikni START SCAN; v jediném
   potvrzovacím dialogu potvrď nulu a volnou dráhu. Vodováha je volitelná.
@@ -185,7 +185,9 @@ sudo nmcli connection modify HanzScan-AP connection.autoconnect yes connection.a
 Zpět na domácí síť z lokální konzole: `sudo nmcli con down HanzScan-AP`,
 `sudo nmcli con modify HanzScan-AP connection.autoconnect no` a aktivuj
 dříve uložený domácí profil. Aplikaci nevystavuj do veřejného internetu.
-HTTP + ovládací klíč je určen pouze pro vlastní chráněnou WPA2 síť.
+Ovladač nemá přihlašovací klíč: každý klient v této síti může ovládat
+motor. Používej výhradně vlastní důvěryhodnou LAN či chráněný WPA2
+hotspot, bez veřejného přístupu či přesměrování portů.
 Prohlížeč přes běžné HTTP nepovolí GPS: zadej souřadnice z telefonu
 ručně. Automatická GPS vyžaduje důvěryhodné lokální HTTPS a souhlas
 uživatele; aplikace je na tento režim připravena, certifikát zatím neřeší.
@@ -208,7 +210,7 @@ After=network.target
 Type=simple
 User=bird
 WorkingDirectory=/opt/lidar/lidartest
-ExecStart=/usr/bin/python3 /opt/lidar/lidartest/hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --key-file /home/bird/.config/hanzscan/control-key --imu --rgb
+ExecStart=/usr/bin/python3 /opt/lidar/lidartest/hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --imu --rgb
 Restart=on-failure
 UMask=0077
 
@@ -241,5 +243,5 @@ podle překryvu. GPS je jen přibližná počáteční poloha, ne přesná regis
 Kamera/obarvení bodů je budoucí etapa.
 
 Ověření: hostitelské testy pokrývají dekodér, náklon, geometrii, omezení
-pohybu, stop, RGB, export i autentizaci. Ověření fyzického GPIO, MPU,
+pohybu, stop, RGB, export i ochranu příkazů proti požadavkům z jiné webové stránky. Ověření fyzického GPIO, MPU,
 motorizované mechaniky, AP a skutečného měření na RPi zatím čeká.

@@ -9,7 +9,7 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 ## Raspberry Pi V1 – telefon bez internetu
 
 Nový [RPi V1](docs/RPI_V1.md) je samostatný režim pro RPi 3B+ + S9 + A4988.
-Nabízí mobilní panel, vlastní hotspot, dvouosou vodováhu MPU-6050,
+Nabízí mobilní panel bez klíče pro důvěryhodnou LAN/AP, vlastní hotspot, dvouosou vodováhu MPU-6050,
 RGB indikaci, test motoru, START/STOP, živé mračno a lokální CSV/PLY/JSON
 s volitelnou GPS polohou. První běh je diagnostický, bez pohybu;
 mechanika a měření na skutečném RPi čekají na ověření.

@@ -2,11 +2,11 @@
 """HanzScan V1: local, authenticated Raspberry Pi controller, no automatic motion."""
 import argparse
 import csv
-import hmac
 import json
 import math
 import multiprocessing as mp
 import os
+import re
 import secrets
 import signal
 import subprocess
@@ -252,31 +252,45 @@ class Motor:
         self.step.off()
 
     def close(self):
-        # Release GPIO only after disabling the driver, then set the same
-        # safe pin levels used by the proven standalone bench procedure.
+        # The worker must release every gpiozero output. The parent will park
+        # GPIO25/23 *after this process has exited*, just like the bench script.
         try:
             self.off()
         finally:
-            try:
-                for d in [self.step,self.dir,*self.limits,self.en]:
-                    d.close()
-            finally:
-                park_motor_pins()
+            for d in [self.step,self.dir,*self.limits,self.en]:
+                d.close()
 
 
 def park_motor_pins(run=subprocess.run):
-    """Best-effort graceful-exit protection; external EN pull-up is mandatory."""
+    """Apply the exact final command from the proven shell procedure."""
     ok = True
     for pin, level in ((25,"dh"),(23,"dl")):
         try:
             run(["pinctrl","set",str(pin),"op",level],check=True,timeout=3,
                 stdout=subprocess.DEVNULL,stderr=subprocess.PIPE)
         except (OSError,subprocess.SubprocessError) as exc:
-            print(f"VAROVÁNÍ: nelze zajistit GPIO{pin} po ukončení: {exc}. Odpoj VMOT.",file=sys.stderr,flush=True)
+            print(f"VAROVÁNÍ: nelze zajistit GPIO{pin}: {exc}. Odpoj VMOT.",file=sys.stderr,flush=True)
             ok = False
-    if ok:
-        print("Motor vypnut: EN=HIGH, STEP=LOW (pinctrl).",flush=True)
     return ok
+
+
+def park_and_verify(run=subprocess.run):
+    """Park without GPIO ownership, then confirm pinctrl's actual readback."""
+    ok = park_motor_pins(run)
+    readings = []
+    for pin,level in ((25,"hi"),(23,"lo")):
+        try:
+            res=run(["pinctrl","get",str(pin)],check=True,timeout=3,
+                    capture_output=True,text=True)
+            line=res.stdout.strip()
+            readings.append(line)
+            ok = ok and bool(re.search(r"\bop\b.*\|\s*"+level+r"\b",line))
+        except (OSError,subprocess.SubprocessError) as exc:
+            ok=False
+            readings.append(f"GPIO{pin}: {exc}")
+    summary = "EN HIGH / STEP LOW • ověřeno" if ok else "GPIO nelze ověřit – odpoj VMOT"
+    print(summary + ": " + " | ".join(readings),flush=True)
+    return dict(ok=ok,summary=summary,readings=readings)
 
 
 # Motor GPIO ownership stays entirely in a separate process. The UART/I2C,
@@ -288,7 +302,8 @@ def monotonic_ms():
     return int(time.monotonic()*1000) & 0xFFFFFFFF
 
 
-def motor_worker(args, pipe, flags, motor_class=Motor):
+def motor_worker(args,pipe,flags,motor_class=Motor):
+    """One process per motion job. Own GPIO only while the job is active."""
     stop, enabled, limits_ok, fault, beat, pulses = flags
     motor = None
     signal.signal(signal.SIGINT,signal.SIG_IGN)
@@ -296,63 +311,40 @@ def motor_worker(args, pipe, flags, motor_class=Motor):
         raise SystemExit(0)
     signal.signal(signal.SIGTERM,terminate)
 
-    def off():
-        if motor is not None:
-            motor.off()
-        enabled.value = 0
-
     def guard():
         if stop.value:
             raise InterruptedError("STOP")
         if ((monotonic_ms()-beat.value)&0xFFFFFFFF) > WORKER_LEASE_MS:
             raise InterruptedError("Watchdog motoru: ztráta spojení")
         if not motor.safe():
-            limits_ok.value = 0
+            limits_ok.value=0
             raise RuntimeError("Koncový spínač otevřen")
 
     try:
-        motor = motor_class(args)
-        motor.shared_pulses = pulses
-        limits_ok.value = int(motor.safe())
-        off()
+        # Same gpiozero objects and initial EN inactive as the proven script.
+        motor=motor_class(args)
+        motor.shared_pulses=pulses
+        motor.pulses=0
+        pulses.value=0
+        limits_ok.value=int(motor.safe())
+        guard()
+        motor.en.on()
+        enabled.value=1
         pipe.send(("ok",None))
         while True:
-            limits_ok.value = int(motor.safe())
-            if enabled.value:
-                try:
-                    guard()
-                except Exception:
-                    fault.value = int(not stop.value)
-                    off()
+            guard()
             if not pipe.poll(.01):
                 continue
-            command, value = pipe.recv()
-            if command == "close":
-                off()
-                pipe.send(("ok",None))
-                break
-            try:
-                if command == "enable":
-                    guard()
-                    motor.pulses = 0
-                    pulses.value = 0
-                    motor.en.on()
-                    enabled.value = 1
-                elif command == "move":
-                    guard()
-                    if not enabled.value:
-                        raise RuntimeError("Motor není aktivní")
-                    motor.move(value,guard)
-                else:
-                    raise ValueError("Neznámý příkaz motoru")
-                pipe.send(("ok",None))
-            except Exception as exc:
-                fault.value = int(not stop.value)
-                off()
-                pipe.send(("error",str(exc)))
+            command,value=pipe.recv()
+            if command!="move":
+                raise ValueError("Neznámý příkaz motoru")
+            guard()
+            motor.move(value,guard)
+            pipe.send(("ok",None))
     except (EOFError,BrokenPipeError):
         pass
     except Exception as exc:
+        fault.value=int(not stop.value)
         try:
             pipe.send(("error",str(exc)))
         except (BrokenPipeError,EOFError,OSError):
@@ -362,42 +354,24 @@ def motor_worker(args, pipe, flags, motor_class=Motor):
             if motor is not None:
                 motor.close()
         finally:
-            enabled.value = 0
-            fault.value = 1
+            enabled.value=0
             pipe.close()
 
 
 class MotorProcess:
-    """Controller-compatible proxy, with lock-free shared stop/lease signals."""
-    def __init__(self,args,motor_class=Motor):
-        ctx = mp.get_context("spawn")
-        self.stop_flag,self.enabled,self.limits_ok,self.fault = (
-            ctx.RawValue("B",v) for v in (1,0,0,0))
-        self.beat = ctx.RawValue("I",monotonic_ms())
-        self.counter = ctx.RawValue("I",0)
-        self.pipe,child = ctx.Pipe()
-        self.process = ctx.Process(target=motor_worker,args=(args,child,
-            (self.stop_flag,self.enabled,self.limits_ok,self.fault,self.beat,self.counter),motor_class),
-            name="hanzscan-stepper",daemon=True)
-        self.expected_enabled = False
-        self.en = self  # same interface as original Controller
-        self.ipc_lock = threading.Lock()
-        self.process.start()
-        child.close()
-        try:
-            if not self.pipe.poll(8):
-                raise RuntimeError("Motorový proces nenastartoval")
-            status,msg = self.pipe.recv()
-            if status != "ok":
-                raise RuntimeError(msg)
-        except BaseException:
-            self.stop_flag.value = 1
-            if self.process.is_alive():
-                self.process.terminate()
-            self.process.join(3)
-            self.pipe.close()
-            park_motor_pins()
-            raise
+    """Job-scoped GPIO worker. Idle/STOP always run pinctrl in the parent."""
+    def __init__(self,args,motor_class=Motor,park=park_and_verify):
+        self.args,self.motor_class,self.park=args,motor_class,park
+        self.ctx=mp.get_context("spawn")
+        self.stop_flag,self.enabled,self.limits_ok,self.fault=(
+            self.ctx.RawValue("B",v) for v in (1,0,1,0))
+        self.beat=self.ctx.RawValue("I",monotonic_ms())
+        self.counter=self.ctx.RawValue("I",0)
+        self.process,self.pipe=None,None
+        self.en=self
+        self.lifecycle=threading.RLock()
+        self.ipc_lock=threading.Lock()
+        self.pin_state=self.park()
 
     @property
     def pulses(self):
@@ -405,81 +379,100 @@ class MotorProcess:
 
     @pulses.setter
     def pulses(self,value):
-        self.counter.value = value
+        self.counter.value=value
 
     def safe(self):
-        self.beat.value = monotonic_ms()
-        return (self.process.is_alive() and bool(self.limits_ok.value)
-                and not (self.expected_enabled and self.fault.value))
-
-    def _rpc(self,command,value=None,guard=None,timeout=4):
-        with self.ipc_lock:
-            if not self.process.is_alive():
-                raise RuntimeError("Motorový proces neběží")
-            self.pipe.send((command,value))
-            end = time.monotonic()+timeout
-            cancelled = None
-            while not self.pipe.poll(.01):
-                if guard is not None and cancelled is None:
-                    try:
-                        guard()
-                    except Exception as exc:
-                        cancelled = exc
-                        self.stop_flag.value = 1
-                        end = min(end,time.monotonic()+1)
-                if time.monotonic()>end or not self.process.is_alive():
-                    self.stop_flag.value = 1
-                    raise RuntimeError("Motorový proces neodpovídá; odpoj VMOT")
-            status,msg = self.pipe.recv()
-            if cancelled is not None:
-                raise cancelled
-            if status != "ok":
-                if self.stop_flag.value:
-                    raise InterruptedError("STOP")
-                raise RuntimeError(msg)
+        self.beat.value=monotonic_ms()
+        process=self.process
+        if process is None:
+            return bool(self.pin_state["ok"])
+        return process.is_alive() and bool(self.limits_ok.value) and not self.fault.value
 
     def on(self):
-        self.fault.value = 0
-        self.beat.value = monotonic_ms()
-        self.stop_flag.value = 0
-        self.expected_enabled = True
-        try:
-            self._rpc("enable")
-        except BaseException:
-            self.off()
-            raise
+        with self.lifecycle:
+            if self.process is not None:
+                raise RuntimeError("Motorový proces již běží")
+            if not self.pin_state["ok"]:
+                raise RuntimeError(self.pin_state["summary"])
+            self.stop_flag.value=0
+            self.enabled.value=0
+            self.fault.value=0
+            self.limits_ok.value=1
+            self.beat.value=monotonic_ms()
+            self.counter.value=0
+            self.pipe,child=self.ctx.Pipe()
+            self.process=self.ctx.Process(target=motor_worker,
+                args=(self.args,child,(self.stop_flag,self.enabled,self.limits_ok,
+                    self.fault,self.beat,self.counter),self.motor_class),
+                name="hanzscan-stepper-job",daemon=True)
+            self.process.start()
+            child.close()
+            self.pin_state=dict(ok=False,summary="EN aktivní • proces motoru")
+            try:
+                until=time.monotonic()+8
+                while not self.pipe.poll(.025):
+                    self.beat.value=monotonic_ms()
+                    if not self.process.is_alive() or time.monotonic()>until:
+                        raise RuntimeError("Motorový proces nenastartoval")
+                status,msg=self.pipe.recv()
+                if status!="ok":
+                    raise RuntimeError(msg)
+            except BaseException:
+                self.off()
+                raise
 
     def move(self,delta,guard):
-        if delta:
-            self.beat.value = monotonic_ms()
-            self._rpc("move",delta,guard,timeout=abs(delta)/300+5)
+        if not delta:
+            return
+        with self.ipc_lock:
+            process,pipe=self.process,self.pipe
+            if process is None or pipe is None or not process.is_alive():
+                raise RuntimeError("Motorový proces neběží")
+            try:
+                guard()
+                self.beat.value=monotonic_ms()
+                pipe.send(("move",delta))
+                end=time.monotonic()+abs(delta)/300+5
+                while not pipe.poll(.01):
+                    guard()
+                    if time.monotonic()>end or not process.is_alive():
+                        raise RuntimeError("Motorový proces neodpovídá")
+                status,msg=pipe.recv()
+                if status!="ok":
+                    if self.stop_flag.value:
+                        raise InterruptedError("STOP")
+                    raise RuntimeError(msg)
+            except (EOFError,OSError) as exc:
+                if self.stop_flag.value:
+                    raise InterruptedError("STOP") from exc
+                raise RuntimeError("Motorový proces ukončen") from exc
 
     def off(self):
-        self.stop_flag.value = 1
-        self.expected_enabled = False
-        until = time.monotonic()+.5
-        while self.enabled.value and time.monotonic()<until:
-            time.sleep(.005)
-        if self.enabled.value:
-            raise RuntimeError("Motor nepotvrdil vypnutí; odpoj VMOT")
+        # STOP first cancels the worker. Wait until GPIO ownership is gone;
+        # only afterwards apply *pinctrl* in this main process, even on idle.
+        self.stop_flag.value=1
+        with self.lifecycle:
+            process,pipe=self.process,self.pipe
+            if process is not None:
+                process.join(.5)
+                if process.is_alive():
+                    process.terminate()
+                    process.join(.5)
+                if process.is_alive():
+                    process.kill()
+                    process.join(.5)
+                if process.is_alive():
+                    raise RuntimeError("Motorový proces nelze ukončit – odpoj VMOT")
+                self.process,self.pipe=None,None
+                if pipe is not None:
+                    pipe.close()
+            self.enabled.value=0
+            self.pin_state=self.park()
+            if not self.pin_state["ok"]:
+                raise RuntimeError(self.pin_state["summary"])
 
     def close(self):
-        try:
-            self.off()
-            if self.process.is_alive():
-                self._rpc("close")
-        finally:
-            self.process.join(4)
-            if self.process.is_alive():
-                self.process.terminate()
-                self.process.join(4)
-                if self.process.is_alive():
-                    self.process.kill()
-                    self.process.join(2)
-                if self.process.is_alive():
-                    raise RuntimeError("Motorový proces nelze ukončit; odpoj VMOT")
-                park_motor_pins()
-            self.pipe.close()
+        self.off()
 
 
 class ScanFile:
@@ -549,6 +542,7 @@ class Controller:
                         motion=self.motor is not None,max_angle=self.args.max_angle,
                         bench=bool(self.motor and getattr(self.args,'bench_test',False)),
                         operation=self.operation,pulses=getattr(self.motor,'pulses',0),requested_pulses=self.requested_pulses,
+                        gpio=getattr(self.motor,"pin_state",None),
                         zeroed=bool(session and session == self.zero_owner and self.state == "ready"),
                         points=scan.meta["points"] if scan else 0,slices=scan.meta["slices"] if scan else 0,
                         scan=scan.meta["id"] if scan else None,export=bool(scan and (scan.path/"scan.ply").exists()),
@@ -594,7 +588,7 @@ class Controller:
             if kind != "jog" and data.get("confirmed") is not True and not legacy_zero:
                 raise ValueError("Potvrď mechanickou nulu a volnou dráhu")
             if not self.motor.safe():
-                raise ValueError("Koncový spínač otevřen")
+                raise ValueError(getattr(self.motor,"pin_state",{}).get("summary","Koncový spínač otevřen"))
             if kind == "scan" and not self.sensors.status()["lidar"]:
                 raise ValueError("LiDAR neposílá platné rámce")
             self.cancel.clear()
@@ -754,7 +748,7 @@ def rgb_state(s,phase):
     return (0,1,0)
 
 
-def handler(ctrl,key):
+def handler(ctrl):
     class Handler(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -770,22 +764,26 @@ def handler(ctrl,key):
             self.send_header("Content-Length",str(len(content)))
             self.send_header("Cache-Control","no-store")
             self.send_header("X-Content-Type-Options","nosniff")
+            self.send_header("X-Frame-Options","DENY")
+            self.send_header("Content-Security-Policy","frame-ancestors 'none'")
             if filename:
                 self.send_header("Content-Disposition",f'attachment; filename="{filename}"')
             self.end_headers()
             self.wfile.write(content)
 
-        def auth(self):
-            if not hmac.compare_digest(self.headers.get("X-HanzScan-Key","").encode(),key.encode()):
-                self.send({"error":"Neplatný klíč"},403)
+        def local_command(self):
+            if self.headers.get("X-HanzScan-Control") != "1":
+                self.send({"error":"Neplatný lokální požadavek"},403)
+                return False
+            origin=self.headers.get("Origin")
+            if origin and origin not in ("http://"+self.headers.get("Host",""),"https://"+self.headers.get("Host","")):
+                self.send({"error":"Požadavek z jiné stránky"},403)
                 return False
             return True
 
         def do_GET(self):
             if self.path=="/":
                 self.send(WEB.read_bytes(),typ="text/html; charset=utf-8")
-                return
-            if not self.auth():
                 return
             if self.path=="/api/status":
                 self.send(ctrl.status())
@@ -806,7 +804,7 @@ def handler(ctrl,key):
                 self.send({"error":"Nenalezeno"},404)
 
         def do_POST(self):
-            if not self.auth():
+            if not self.local_command():
                 return
             try:
                 count=int(self.headers.get("Content-Length","0"))
@@ -841,7 +839,6 @@ def main():
     p.add_argument("--port",type=int,default=8768)
     p.add_argument("--serial",default=DEFAULT_SERIAL,help="UART GPIO (default) or USB adapter /dev/ttyUSB0")
     p.add_argument("--data",type=Path,default=Path.home()/"hanzscan-data")
-    p.add_argument("--key-file",type=Path,required=True)
     p.add_argument("--allow-motion",action="store_true")
     p.add_argument("--bench-test",action="store_true",help="Enable explicit 90-degree motor bench jogs; clear mechanical travel required")
     p.add_argument("--max-angle",type=float,default=10)
@@ -860,9 +857,6 @@ def main():
         p.error("--bench-test requires --allow-motion")
     if not 0<a.max_angle<=180 or (a.max_angle>10 and not (a.limits or a.verified_travel)) or not 200<=a.steps_per_rev<=100000 or not math.isfinite(a.theta_zero) or not all(math.isfinite(x) and abs(x)<=2 for x in a.pivot):
         p.error("Rozsah >10° vyžaduje --limits nebo --verified-travel; max 180°")
-    key=a.key_file.read_text().strip()
-    if len(key)<16:
-        p.error("Klíč nejméně 16 znaků")
     a.data.mkdir(parents=True,exist_ok=True)
     sensors=Sensors(a.serial,a.imu)
     motor=MotorProcess(a) if a.allow_motion else None
@@ -875,8 +869,8 @@ def main():
     try:
         rgb=RGB(ctrl,a.common_anode) if a.rgb else None
         sensors.start()
-        server=ThreadingHTTPServer((a.host,a.port),handler(ctrl,key))
-        print(f"HanzScan: http://{a.host}:{a.port}/",flush=True)
+        server=ThreadingHTTPServer((a.host,a.port),handler(ctrl))
+        print(f"HanzScan: http://{a.host}:{a.port}/ (bez klíče, pouze důvěryhodná LAN/AP)",flush=True)
         server.serve_forever()
     except KeyboardInterrupt:
         pass

@@ -21,7 +21,7 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
 <body>
 <main>
 <header><h1>HanzScan <span class="muted">V1</span></h1><span id="link" class="chip">Odpojeno</span><button class="stop" id="stop" disabled>STOP</button></header>
-<section class="login"><div class="row"><input id="key" type="password" aria-label="Ovládací klíč" placeholder="Ovládací klíč" autocomplete="off"><button id="connect">Připojit</button></div></section>
+
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
 <section class="motor">
@@ -29,7 +29,7 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
   <div class="motorbuttons"><button id="left" disabled>← 90°</button><button id="right" disabled>90° →</button><button id="roundtrip" disabled>90° ↔</button></div>
   <div class="readout"><span id="pulses" class="big">0 impulsů</span><span id="angle" class="muted">Poloha neměřena</span></div>
   <div class="meter" aria-label="Průběh impulsů"><div id="progress"></div></div>
-  <p id="motion" class="muted">Připoj se k ovladači. STOP nenahrazuje odpojovač VMOT.</p>
+  <p id="motion" class="muted">Připojuji ovladač…</p><p id="gpio" class="muted">GPIO —</p>
 </section>
 <section class="scan">
   <h2>3D sken</h2>
@@ -50,10 +50,10 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
 "use strict";
 const $=id=>document.getElementById(id);
 const session=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");
-let key="",state=null,localError="",pending=false,polling=false,revision=0,sequence=0,points=[],lastCloud=null,yaw=.4,pitch=.5,zoom=1,drag=null;
+let state=null,localError="",pending=false,polling=false,revision=0,sequence=0,points=[],lastCloud=null,yaw=.4,pitch=.5,zoom=1,drag=null;
 const active=()=>state&&["running","stopping"].includes(state.state);
 async function api(path,body){
- const opt={headers:{"X-HanzScan-Key":key}};
+ const opt={headers:{"X-HanzScan-Control":"1"}};
  if(body!==undefined){opt.method="POST";opt.headers["Content-Type"]="application/json";opt.body=JSON.stringify({...body,session});}
  const r=await fetch("/api/"+path,opt);const data=await r.json();if(!r.ok)throw Error(data.error||r.status);return data;
 }
@@ -74,11 +74,13 @@ function level(v){
  $("levelstatus").textContent=ok?"Vyrovnáno ±1°":"Náklon • neblokuje sken";
 }
 function show(s){
+ if(!state)localError="";
  state=s;const names={idle:"Připraveno",ready:"Připraveno",running:s.operation==="scan"?"Skenování":"Test motoru",stopping:"Zastavuji…",complete:"Hotovo",stopped:"Zastaveno",error:"Chyba"};
  $("link").textContent="Připojeno";$("link").classList.add("ok");$("state").textContent=names[s.state]||s.state;
  $("lidar").textContent=s.lidar?"LiDAR OK · "+s.frames+" rámců":"LiDAR bez dat";$("lidar").classList.toggle("ok",!!s.lidar);
  $("mpu").textContent=s.level?"MPU OK":"MPU —";$("mpu").classList.toggle("ok",!!s.level);
  $("motion").textContent=!s.motion?"Pohyb zakázán – spusť s --allow-motion.":!s.bench?"Test 90° je vypnutý – použij --bench-test.":"Test 90° je dostupný. Volná dráha musí být ověřená.";
+ $("gpio").textContent=s.gpio?.summary||"GPIO —";$("gpio").title=(s.gpio?.readings||[]).join(" | ");$("gpio").classList.toggle("ok",!!s.gpio?.ok);
  $("arc").max=s.max_angle;$("scanlimit").textContent="Max. "+s.max_angle+"°";if(Number($("arc").value)>s.max_angle)$("arc").value=String(s.max_angle);
  $("pulses").textContent=(s.pulses||0)+(s.requested_pulses?" / "+s.requested_pulses:"")+" impulsů STEP";
  $("progress").style.width=(s.requested_pulses?Math.min(100,100*(s.pulses||0)/s.requested_pulses):0)+"%";
@@ -86,17 +88,17 @@ function show(s){
  $("counts").textContent=s.points+" bodů • "+s.slices+" řezů";level(s.level);error();controls();
 }
 async function poll(){
- if(!key||polling)return;polling=true;const rev=revision;
+ if(polling)return;polling=true;const rev=revision;
  try{
   const s=await api("heartbeat",{});
   if(rev!==revision||pending)return;
   show(s);
   const marker=s.scan+":"+s.points;
   if(marker!==lastCloud){const p=await api("cloud");if(rev===revision){points=p;lastCloud=marker;draw();}}
- }catch(e){if(rev===revision&&!pending){state=null;localError=e.message;$("link").textContent="Odpojeno";$("link").classList.remove("ok");$("state").textContent="Odpojeno";level(null);error();controls();}}
+ }catch(e){if(rev===revision&&!pending){state=null;localError=e.message;$("gpio").textContent="GPIO — odpojeno";$("link").textContent="Odpojeno";$("link").classList.remove("ok");$("state").textContent="Odpojeno";level(null);error();controls();}}
  finally{polling=false;}
 }
-$("connect").onclick=()=>{key=$("key").value.trim();localError="";lastCloud=null;revision++;poll();};
+
 function position(){const la=$("lat").value,lo=$("lon").value;if(!la&&!lo)return null;if(!la||!lo)throw Error("Vyplň obě GPS souřadnice.");return {lat:Number(la),lon:Number(lo),accuracy:$("accuracy").value===""?null:Number($("accuracy").value)};}
 async function act(name,body){
  if(pending&&name!=="stop")return;
@@ -125,7 +127,7 @@ $("gps").onclick=()=>{
  navigator.geolocation.getCurrentPosition(p=>{$("lat").value=p.coords.latitude;$("lon").value=p.coords.longitude;$("accuracy").value=Math.round(p.coords.accuracy);$("gpsnote").textContent="Poloha načtena.";},e=>{$("gpsnote").textContent=e.message;},{enableHighAccuracy:true,timeout:15000,maximumAge:0});
 };
 async function download(path){
- try{const r=await fetch("/api/"+path,{headers:{"X-HanzScan-Key":key}});if(!r.ok)throw Error("Soubor není hotový");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download=r.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1]||path;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){localError=e.message;error();}
+ try{const r=await fetch("/api/"+path);if(!r.ok)throw Error("Soubor není hotový");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download=r.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1]||path;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){localError=e.message;error();}
 }
 $("ply").onclick=()=>download("ply");$("meta").onclick=()=>download("metadata");
 const canvas=$("cloud"),ctx=canvas.getContext("2d");

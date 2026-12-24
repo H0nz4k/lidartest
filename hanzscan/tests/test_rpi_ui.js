@@ -5,7 +5,7 @@ function el(id){if(!elements.has(id))elements.set(id,{textContent:"",value:"",di
 let s={state:"idle",lidar:false,frames:40,motion:true,bench:true,max_angle:10,points:0,slices:0,angle:null,export:false,scan:null,level:null,pulses:0,requested_pulses:0};
 let fail=false,confirm=true;
 const context=vm.createContext({document:{getElementById:el},window:{addEventListener(){},isSecureContext:false,confirm:()=>confirm},crypto:{getRandomValues:a=>a.fill(2)},devicePixelRatio:1,setInterval(){},setTimeout(){},navigator:{},fetch:async(url,opt)=>{
- const body=opt.body?JSON.parse(opt.body):null;calls.push({url,body});assert.equal(opt.headers["X-HanzScan-Key"],"key");if(fail)throw Error("offline");
+ const body=opt.body?JSON.parse(opt.body):null;calls.push({url,body});assert.equal(opt.headers["X-HanzScan-Control"],"1");if(fail)throw Error("offline");
  if(url==="/api/jog"){assert.equal(body.confirmed,true);s={...s,state:"running",operation:"jog",requested_pulses:800};}
  if(url==="/api/scan"){
    if(!s.lidar)return {ok:false,json:async()=>({error:"LiDAR neposílá platné rámce"})};
@@ -19,7 +19,7 @@ vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
 const ev=x=>vm.runInContext(x,context);
 const latest=()=>calls.at(-1);
 (async()=>{
- el("arc").value="10";el("inc").value="2";ev('key="key"');
+ el("arc").value="10";el("inc").value="2";
  await ev("poll()");
  assert.equal(el("left").disabled,false);assert.equal(el("right").disabled,false);
  assert.equal(el("start").disabled,false);assert.match(el("levelstatus").textContent,/neblokuje sken/);

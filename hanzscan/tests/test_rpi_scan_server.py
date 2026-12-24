@@ -84,24 +84,33 @@ class Tests(unittest.TestCase):
     def test_manually_verified_range_cli(self):
         import subprocess
         script=Path(__file__).resolve().parents[1]/"tools"/"rpi_scan_server.py"
-        base=[sys.executable,str(script),"--host","127.0.0.1","--key-file","/nonexistent-hanzscan-key","--max-angle","180"]
+        base=[sys.executable,str(script),"--host","127.0.0.1","--data","/dev/null","--max-angle","180"]
         rejected=subprocess.run(base,capture_output=True,text=True)
         self.assertIn("--verified-travel",rejected.stderr)
         accepted=subprocess.run(base+["--verified-travel"],capture_output=True,text=True)
-        self.assertIn("FileNotFoundError",accepted.stderr)  # range accepted, no HW initialized
+        self.assertIn("FileExistsError",accepted.stderr)  # range accepted, no HW initialized
         self.assertNotIn("Rozsah >10",accepted.stderr)
 
     def test_isolated_worker(self):
-        m=MotorProcess(SimpleNamespace(limits=False,reverse=False),WorkerFakeMotor)
+        park_calls=[]
+        def park():
+            park_calls.append(True)
+            return dict(ok=True,summary="EN HIGH / STEP LOW",readings=[])
+        m=MotorProcess(SimpleNamespace(limits=False,reverse=False),WorkerFakeMotor,park=park)
         try:
-            self.assertNotEqual(m.process.pid,os.getpid())
+            self.assertIsNone(m.process)
             self.assertTrue(m.safe())
             m.on()
+            process=m.process
+            self.assertNotEqual(process.pid,os.getpid())
             self.assertTrue(m.enabled.value)
             m.move(12,lambda:m.safe())
             self.assertEqual(m.pulses,12)
             m.off()
             self.assertFalse(m.enabled.value)
+            self.assertFalse(process.is_alive())
+            self.assertIsNone(m.process)
+            self.assertGreaterEqual(len(park_calls),2)
             m.on()
             self.assertEqual(m.pulses,0)
             failures=[]
@@ -122,7 +131,7 @@ class Tests(unittest.TestCase):
             self.assertTrue(m.fault.value)
         finally:
             m.close()
-        self.assertFalse(m.process.is_alive())
+        self.assertIsNone(m.process)
 
     def test_exact_motor_pulse_profile(self):
         class Pin(FakeOutput):
@@ -170,6 +179,21 @@ class Tests(unittest.TestCase):
             args.bench_test=False
             with self.assertRaises(ValueError):
                 c.start(session,"jog",{"direction":"right","confirmed":True})
+
+    def test_park_readback(self):
+        calls=[]
+        def run(cmd,**kwargs):
+            calls.append(cmd)
+            if cmd[1]=="get":
+                pin=cmd[2];level="hi" if pin=="25" else "lo"
+                return subprocess.CompletedProcess(cmd,0,stdout=f"{pin}: op -- -- | {level} // GPIO{pin} = output")
+            return subprocess.CompletedProcess(cmd,0)
+        result=park_and_verify(run)
+        self.assertTrue(result["ok"])
+        self.assertEqual(calls,[["pinctrl","set","25","op","dh"],["pinctrl","set","23","op","dl"],["pinctrl","get","25"],["pinctrl","get","23"]])
+        def wrong(cmd,**kwargs):
+            return subprocess.CompletedProcess(cmd,0,stdout="25: op -- -- | lo")
+        self.assertFalse(park_and_verify(wrong)["ok"])
 
     def test_parser(self):
         p=Parser()
@@ -235,15 +259,53 @@ class Tests(unittest.TestCase):
         self.assertEqual(rgb_state({"state":"idle","phone":True,"lidar":True},.01),(0,1,0))
         self.assertEqual(rgb_state({"state":"error","phone":True,"lidar":True},.01),(1,0,0))
 
+    def test_http_stop_parks_after_worker_exit(self):
+        calls=[]
+        def park():
+            calls.append(True)
+            return dict(ok=True,summary="EN HIGH / STEP LOW",readings=[])
+        args=SimpleNamespace(bench_test=True,max_angle=10,steps_per_rev=3200,limits=False,reverse=False)
+        motor=MotorProcess(args,WorkerFakeMotor,park=park)
+        c=Controller(args,FakeSensors(),motor)
+        srv=ThreadingHTTPServer(("127.0.0.1",0),handler(c))
+        thread=Thread(target=srv.serve_forever,daemon=True);thread.start()
+        base=f"http://127.0.0.1:{srv.server_port}"
+        def post(path,**body):
+            req=Request(base+"/api/"+path,data=json.dumps(dict(session="1234567890123456",**body)).encode(),headers={"X-HanzScan-Control":"1"})
+            return json.loads(urlopen(req).read())
+        try:
+            self.assertTrue(post("heartbeat")["gpio"]["ok"])
+            post("jog",direction="right",confirmed=True,seq=1)
+            deadline=time.monotonic()+3
+            while not motor.enabled.value and time.monotonic()<deadline:
+                time.sleep(.01)
+            self.assertTrue(motor.enabled.value)
+            process=motor.process
+            stopped=post("stop",seq=2)
+            self.assertTrue(stopped["gpio"]["ok"])
+            self.assertFalse(process.is_alive())
+            self.assertFalse(motor.enabled.value)
+            self.assertIsNone(motor.process)
+            self.assertGreaterEqual(len(calls),2)
+            job=c.job
+            if job: job.join(4)
+            self.assertEqual(c.state,"stopped")
+        finally:
+            c.shutdown()
+            job=c.job
+            if job: job.join(4)
+            motor.close()
+            srv.shutdown();srv.server_close();thread.join()
+
     def test_http_jog_and_scan(self):
         with tempfile.TemporaryDirectory() as d:
             args=SimpleNamespace(data=Path(d),bench_test=True,max_angle=10,steps_per_rev=3200,theta_sign=1,theta_zero=0,pivot=(0,0,0))
             motor=FakeMotor();c=Controller(args,FakeSensors(),motor)
-            srv=ThreadingHTTPServer(("127.0.0.1",0),handler(c,"correct-key"))
+            srv=ThreadingHTTPServer(("127.0.0.1",0),handler(c))
             thread=Thread(target=srv.serve_forever,daemon=True);thread.start()
             base=f"http://127.0.0.1:{srv.server_port}"
             def post(path,**body):
-                req=Request(base+"/api/"+path,data=json.dumps(dict(session="1234567890123456",**body)).encode(),headers={"X-HanzScan-Key":"correct-key"})
+                req=Request(base+"/api/"+path,data=json.dumps(dict(session="1234567890123456",**body)).encode(),headers={"X-HanzScan-Control":"1"})
                 return json.loads(urlopen(req).read())
             try:
                 self.assertTrue(post("heartbeat")["bench"])
@@ -263,14 +325,19 @@ class Tests(unittest.TestCase):
 
     def test_http(self):
         c=Controller(SimpleNamespace(max_angle=10),FakeSensors(),None)
-        srv=ThreadingHTTPServer(("127.0.0.1",0),handler(c,"correct-key"))
+        srv=ThreadingHTTPServer(("127.0.0.1",0),handler(c))
         t=Thread(target=srv.serve_forever,daemon=True);t.start()
         base=f"http://127.0.0.1:{srv.server_port}"
         try:
             self.assertIn(b"HanzScan",urlopen(base+"/").read())
-            with self.assertRaises(HTTPError) as err: urlopen(base+"/api/status")
+            self.assertFalse(json.loads(urlopen(base+"/api/status").read())["motion"])
+            bad=Request(base+"/api/heartbeat",data=b'{"session":"1234567890123456"}')
+            with self.assertRaises(HTTPError) as err: urlopen(bad)
             self.assertEqual(err.exception.code,403)
-            req=Request(base+"/api/heartbeat",data=b'{"session":"1234567890123456"}',headers={"X-HanzScan-Key":"correct-key"})
+            cross=Request(base+"/api/heartbeat",data=b'{"session":"1234567890123456"}',headers={"X-HanzScan-Control":"1","Origin":"https://other.invalid"})
+            with self.assertRaises(HTTPError) as err: urlopen(cross)
+            self.assertEqual(err.exception.code,403)
+            req=Request(base+"/api/heartbeat",data=b'{"session":"1234567890123456"}',headers={"X-HanzScan-Control":"1"})
             status=json.loads(urlopen(req).read())
             self.assertTrue(status["phone"])
             self.assertFalse(status["motion"])
