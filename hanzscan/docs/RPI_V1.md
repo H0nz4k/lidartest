@@ -12,8 +12,8 @@ starého RPi radaru ani firmware XIAO. Před nasazením ověř hardware.
 | A4988 STEP | 23 | 16 |
 | A4988 DIR | 24 | 18 |
 | A4988 ENABLE (LOW = aktivní) | 25 | 22 |
-| RGB R | 16 | 36 |
-| RGB G | 20 | 38 |
+| RGB R | 20 | 38 |
+| RGB G | 16 | 36 |
 | RGB B | 21 | 40 |
 | MPU-6050 SDA | 2 | 3 |
 | MPU-6050 SCL | 3 | 5 |
@@ -22,6 +22,7 @@ starého RPi radaru ani firmware XIAO. Před nasazením ověř hardware.
 | 3,3 V | — | 1 |
 | GND | — | 6, 9, 14 |
 
+Barvy GPIO16 (zelená), GPIO20 (červená), GPIO21 (modrá) potvrzeny praktickým testem.
 RGB: běžná čtyřvývodová LED se společnou **katodou na GND**.
 Každý barevný vývod přes **vlastní 330–470 Ω rezistor** na příslušný GPIO.
 Při společné anodě připoj společný vývod na 3,3 V (nikdy 5 V) a přidej

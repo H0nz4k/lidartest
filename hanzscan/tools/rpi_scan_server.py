@@ -20,7 +20,7 @@ from motor_test import pulse_rate
 HEADER = b"\x55\xaa\x03\x08"
 DEFAULT_SERIAL = "/dev/serial0"
 LEASE = 5
-RGB_PINS = (16, 20, 21)  # physical 36, 38, 40
+RGB_PINS = (20, 16, 21)  # R, G, B; physical 38, 36, 40 (bench verified)
 WEB = Path(__file__).resolve().parents[1] / "web" / "rpi.html"
 
 
