@@ -104,6 +104,8 @@ class Tests(unittest.TestCase):
             self.assertFalse(m.en.active)
 
     def test_rgb(self):
+        self.assertEqual(DEFAULT_SERIAL,"/dev/serial0")
+        self.assertEqual(RGB_PINS,(16,20,21))
         self.assertEqual(rgb_state({"state":"running","phone":True,"lidar":True},.01),(0,0,1))
         self.assertEqual(rgb_state({"state":"idle","phone":True,"lidar":True},.01),(0,1,0))
         self.assertEqual(rgb_state({"state":"error","phone":True,"lidar":True},.01),(1,0,0))

@@ -18,8 +18,9 @@ from compare_lidars import decode_frame
 from motor_test import pulse_rate
 
 HEADER = b"\x55\xaa\x03\x08"
+DEFAULT_SERIAL = "/dev/serial0"
 LEASE = 5
-RGB_PINS = (17, 27, 22)
+RGB_PINS = (16, 20, 21)  # physical 36, 38, 40
 WEB = Path(__file__).resolve().parents[1] / "web" / "rpi.html"
 
 
@@ -533,7 +534,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--host",default="127.0.0.1")
     p.add_argument("--port",type=int,default=8768)
-    p.add_argument("--serial",default="/dev/ttyUSB0")
+    p.add_argument("--serial",default=DEFAULT_SERIAL,help="UART GPIO (default) or USB adapter /dev/ttyUSB0")
     p.add_argument("--data",type=Path,default=Path.home()/"hanzscan-data")
     p.add_argument("--key-file",type=Path,required=True)
     p.add_argument("--allow-motion",action="store_true")

@@ -7,12 +7,14 @@ starého RPi radaru ani firmware XIAO. Před nasazením ověř hardware.
 
 | Funkce | BCM | Pin |
 |---|---:|---:|
+| LiDAR TX → RPi RX | 15 | 10 |
+| RPi TX (rezerva, nezapojovat) | 14 | 8 |
 | A4988 STEP | 23 | 16 |
 | A4988 DIR | 24 | 18 |
 | A4988 ENABLE (LOW = aktivní) | 25 | 22 |
-| RGB R | 17 | 11 |
-| RGB G | 27 | 13 |
-| RGB B | 22 | 15 |
+| RGB R | 16 | 36 |
+| RGB G | 20 | 38 |
+| RGB B | 21 | 40 |
 | MPU-6050 SDA | 2 | 3 |
 | MPU-6050 SCL | 3 | 5 |
 | Volitelný NC konec 1 | 5 | 29 |
@@ -25,7 +27,9 @@ Každý barevný vývod přes **vlastní 330–470 Ω rezistor** na příslušn�
 Při společné anodě připoj společný vývod na 3,3 V (nikdy 5 V) a přidej
 `--common-anode`. Pořadí nožiček zjisti podle konkrétní LED; nejde o
 WS2812/NeoPixel. Před spuštěním vypni případný starý Wi-Fi blink skript
-používající GPIO17. Žádné jiné služby nepřepisujeme.
+pokud používá některý z nových RGB pinů. SPI1 musí zůstat vypnuté.
+Společná katoda může jít na sousední GND (fyzický pin 39).
+Žádné jiné služby nepřepisujeme.
 
 | RGB | Stav |
 |---|---|
@@ -51,9 +55,14 @@ na HIGH pro 1/16, VMOT ze samostatného ověřeného zdroje, GND společná,
 100 µF/35 V přímo u VMOT. **10 kΩ pull-up EN na 3,3 V** drží driver
 vypnutý při bootu / ukončení procesu. Fyzický odpojovač VMOT nutný,
 softwarový STOP není nouzový vypínač. Nepřipojuj motor pod napětím.
-S9 přes CP2102 USB RX (TX LiDARu na RX převodníku; ověř logickou úroveň).
-Napájej S9 stabilními 5 V s odpovídající proudovou rezervou, ne z
-neověřeného výstupu převodníku. RPi samostatný regulovaný 5 V zdroj.
+S9 přímo na GPIO UART: TX LiDARu (identifikovaný modrý vodič)
+na RX Raspberry Pi, GPIO15 / fyzický pin 10, pouze po ověření
+3,3V UART logiky. GPIO14 / pin 8 ponech nezapojený (pasivní příjem).
+GND LiDARu a RPi spoj (např. fyzický pin 9); S9 napájej stabilními
+5 V s odpovídající proudovou rezervou. Z napájecího napětí neplyne
+úroveň UART. GPIO RPi nejsou tolerantní k 5 V; při 5V TX je nutný
+převod úrovně na 3,3 V (ověřit signál před připojením).
+Původní CP2102 zůstává volitelný přes `--serial /dev/ttyUSB0`. RPi samostatný regulovaný 5 V zdroj.
 Baterie až po ověření ochrany a nabíječky dle [POWER_4S](POWER_4S.md).
 NC spínače (jen s `--limits`) do GND, každý GPIO s 10 kΩ pull-up na
 3,3 V. Otevření kteréhokoli ukončí pohyb. Umísti mimo plánovaný rozsah,
@@ -68,12 +77,28 @@ git switch feature/hanzscan-xiao-3d
 git pull --ff-only
 sudo apt install -y python3-serial python3-gpiozero python3-lgpio python3-smbus i2c-tools
 sudo raspi-config nonint do_i2c 0
+# Jednorázově: Interface Options > Serial Port
+# Login shell over serial? No. Serial port hardware? Yes.
+sudo raspi-config
+# Pokud byl UART právě povolen, restartuj Pi před spuštěním níže.
+ls -l /dev/serial0
 i2cdetect -y 1
 mkdir -p ~/.config/hanzscan
 (umask 077; test -s ~/.config/hanzscan/control-key || python3 -c 'import secrets; print(secrets.token_hex(8))' > ~/.config/hanzscan/control-key)
 cat ~/.config/hanzscan/control-key
 # První start pouze diagnostika, bez ovládání driveru:
 python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --key-file ~/.config/hanzscan/control-key --imu --rgb
+```
+
+Výchozí je `/dev/serial0`, 115200 baud, 8N1. Na RPi 3B+ je nutné
+povolit hardwarový UART a vypnout přihlašovací konzoli na něm;
+`enable_uart=1` stabilizuje také takt mini UART. Pokud zaznamenáš mnoho
+chyb rámců, ověř signál, kabely a konfiguraci UARTu. Nepřepínej Bluetooth
+bez dalšího ověření. Před připojením S9 lze pasivní RX ověřit původním
+nástrojem:
+
+```bash
+python3 tools/sniff_uart.py --port /dev/serial0 --baud 115200 --seconds 10 --output captures/s9-gpio.bin
 ```
 
 Otevři `http://IP_RPI:8768/` z telefonu na soukromé domácí síti.
