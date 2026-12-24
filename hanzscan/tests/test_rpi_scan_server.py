@@ -49,6 +49,22 @@ class FakeMotor:
     def off(self): self.en.off()
 
 
+class WorkerFakeMotor:
+    """Runs in a real spawned child, without touching Raspberry Pi GPIO."""
+    def __init__(self,args):
+        self.en=FakeOutput()
+        self.pulses=0
+    def safe(self): return True
+    def move(self,delta,guard):
+        for _ in range(abs(delta)):
+            guard()
+            self.pulses+=1
+            self.shared_pulses.value=self.pulses
+            time.sleep(.001)
+    def off(self): self.en.off()
+    def close(self): self.off()
+
+
 class Tests(unittest.TestCase):
     def test_stop_disables_immediately_and_blocks_activation(self):
         c=Controller(SimpleNamespace(max_angle=10),FakeSensors(),FakeMotor())
@@ -64,6 +80,39 @@ class Tests(unittest.TestCase):
         calls=[]
         self.assertTrue(park_motor_pins(lambda cmd,**kwargs:calls.append(cmd)))
         self.assertEqual(calls,[["pinctrl","set","25","op","dh"],["pinctrl","set","23","op","dl"]])
+
+    def test_isolated_worker(self):
+        m=MotorProcess(SimpleNamespace(limits=False,reverse=False),WorkerFakeMotor)
+        try:
+            self.assertNotEqual(m.process.pid,os.getpid())
+            self.assertTrue(m.safe())
+            m.on()
+            self.assertTrue(m.enabled.value)
+            m.move(12,lambda:m.safe())
+            self.assertEqual(m.pulses,12)
+            m.off()
+            self.assertFalse(m.enabled.value)
+            m.on()
+            self.assertEqual(m.pulses,0)
+            failures=[]
+            def run_long():
+                try:
+                    m.move(300,lambda:m.safe())
+                except InterruptedError:
+                    failures.append("stopped")
+            t=Thread(target=run_long);t.start();time.sleep(.045);m.off();t.join(2)
+            self.assertFalse(t.is_alive())
+            self.assertFalse(m.enabled.value)
+            self.assertLess(m.pulses,300)
+            self.assertEqual(failures,["stopped"])
+            m.on()
+            # No controller heartbeat: the motor worker must autonomously de-energize.
+            time.sleep(1.2)
+            self.assertFalse(m.enabled.value)
+            self.assertTrue(m.fault.value)
+        finally:
+            m.close()
+        self.assertFalse(m.process.is_alive())
 
     def test_exact_motor_pulse_profile(self):
         class Pin(FakeOutput):

@@ -131,7 +131,11 @@ python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 -
   přímém převodu 1:1, 1/16 DIP, 300→3200 impulsů/s, ramp 800,
   100 ms po nastavení směru a 500 ms pauza po každém úseku.
   90° znamená 800 impulsů, tam/zpět 1600. Počítadlo měří odeslané
-  STEP impulsy, ne skutečné natočení.
+  STEP impulsy, ne skutečné natočení. GPIO motoru obsluhuje samostatný
+  proces: UART, I2C, HTTP, vizualizace a zápis dat se s ním nedělí
+  o GIL ani zámek řídicího vlákna. Minimální watchdog procesu drží
+  ENABLE vypnutý při ztrátě komunikace s hlavním serverem (cca 1 s).
+  Linux stále není garantovaný realtime systém; plynulost ověř na RPi.
 - STOP okamžitě deaktivuje ENABLE; po úspěchu, chybě nebo odpojení
   se znovu vypne. Při ukončení procesu se bezpečné stavy nastaví
   i přes `pinctrl`. Rezistor 10 kΩ na EN a odpojovač VMOT jsou nutné.
