@@ -29,7 +29,7 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
   <div class="motorbuttons"><button id="left" disabled>← 90°</button><button id="right" disabled>90° →</button><button id="roundtrip" disabled>90° ↔</button></div>
   <div class="readout"><span id="pulses" class="big">0 impulsů</span><span id="angle" class="muted">Poloha neměřena</span></div>
   <div class="meter" aria-label="Průběh impulsů"><div id="progress"></div></div>
-  <p id="motion" class="muted">Připojuji ovladač…</p><p id="gpio" class="muted">GPIO —</p>
+  <p id="motion" class="muted">Připojuji ovladač…</p><p id="gpio" class="muted">GPIO —</p><p id="profile" class="muted"></p>
 </section>
 <section class="scan">
   <h2>3D sken</h2>
@@ -80,7 +80,7 @@ function show(s){
  $("lidar").textContent=s.lidar?"LiDAR OK · "+s.frames+" rámců":"LiDAR bez dat";$("lidar").classList.toggle("ok",!!s.lidar);
  $("mpu").textContent=s.level?"MPU OK":"MPU —";$("mpu").classList.toggle("ok",!!s.level);
  $("motion").textContent=!s.motion?"Pohyb zakázán – spusť s --allow-motion.":!s.bench?"Test 90° je vypnutý – použij --bench-test.":"Test 90° je dostupný. Volná dráha musí být ověřená.";
- $("gpio").textContent=s.gpio?.summary||"GPIO —";$("gpio").title=(s.gpio?.readings||[]).join(" | ");$("gpio").classList.toggle("ok",!!s.gpio?.ok);
+ $("profile").textContent=s.motor_profile?"Rychlost STEP: "+s.motor_profile[0]+"–"+s.motor_profile[1]+" impulsů/s • rampa "+s.motor_profile[2]:"";$("gpio").textContent=s.gpio?.summary||"GPIO —";$("gpio").title=(s.gpio?.readings||[]).join(" | ");$("gpio").classList.toggle("ok",!!s.gpio?.ok);
  $("arc").max=s.max_angle;$("scanlimit").textContent="Max. "+s.max_angle+"°";if(Number($("arc").value)>s.max_angle)$("arc").value=String(s.max_angle);
  $("pulses").textContent=(s.pulses||0)+(s.requested_pulses?" / "+s.requested_pulses:"")+" impulsů STEP";
  $("progress").style.width=(s.requested_pulses?Math.min(100,100*(s.pulses||0)/s.requested_pulses):0)+"%";

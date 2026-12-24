@@ -125,9 +125,12 @@ python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 -
   relativní pohyby nesčítat bez kontroly mechaniky. Směr šipek ověř na
   konkrétním uchycení; `--reverse` jej obrátí.
 - Shodné nastavení s ověřeným bench skriptem: 3200 kroků/otáčku při
-  přímém převodu 1:1, 1/16 DIP, 300→3200 impulsů/s, ramp 800,
+  přímém převodu 1:1, 1/16 DIP, 100 impulsů/s konstantně, ramp 200 (ověřeno při 45°),
   100 ms po nastavení směru a 500 ms pauza po každém úseku.
-  90° znamená 800 impulsů, tam/zpět 1600. Počítadlo měří odeslané
+  90° znamená 800 impulsů (nominálně 8 s), tam/zpět 1600.
+  Rychlost lze nastavit přes `--motor-min-speed`, `--motor-max-speed`
+  a `--motor-ramp`; původní experimentální profil 300→3200/ramp 800
+  zůstává volitelný. Při shodných rychlostech je pohyb konstantní. Počítadlo měří odeslané
   STEP impulsy, ne skutečné natočení. GPIO motoru obsluhuje samostatný
   proces na dobu jednotlivého testu nebo skenu: UART, I2C, HTTP a zápis
   dat nesdílí GIL ani zámek řídicího vlákna s motorovým procesem. Minimální watchdog procesu drží

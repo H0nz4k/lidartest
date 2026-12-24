@@ -216,6 +216,15 @@ def gps_value(g):
     return dict(lat=lat,lon=lon,accuracy_m=acc,source="phone_or_manual")
 
 
+def motor_profile(args):
+    return (getattr(args,"motor_min_speed",100),getattr(args,"motor_max_speed",100),
+            getattr(args,"motor_ramp",200))
+
+
+def motion_timeout(delta,args):
+    return abs(delta)/motor_profile(args)[0]+5
+
+
 class Motor:
     def __init__(self, args):
         from gpiozero import OutputDevice, DigitalInputDevice
@@ -236,9 +245,10 @@ class Motor:
         self.dir.value = (delta > 0) != self.args.reverse
         time.sleep(.1)  # proven bench script
         count = abs(delta)
+        minimum,maximum,ramp = motor_profile(self.args)
         for i in range(count):
             guard()
-            delay = 1/(2*pulse_rate(i,count,800,300,3200))
+            delay = 1/(2*pulse_rate(i,count,ramp,minimum,maximum))
             self.step.on()
             self.pulses += 1
             if getattr(self,"shared_pulses",None) is not None:
@@ -432,7 +442,7 @@ class MotorProcess:
                 guard()
                 self.beat.value=monotonic_ms()
                 pipe.send(("move",delta))
-                end=time.monotonic()+abs(delta)/300+5
+                end=time.monotonic()+motion_timeout(delta,self.args)
                 while not pipe.poll(.01):
                     guard()
                     if time.monotonic()>end or not process.is_alive():
@@ -542,7 +552,7 @@ class Controller:
                         motion=self.motor is not None,max_angle=self.args.max_angle,
                         bench=bool(self.motor and getattr(self.args,'bench_test',False)),
                         operation=self.operation,pulses=getattr(self.motor,'pulses',0),requested_pulses=self.requested_pulses,
-                        gpio=getattr(self.motor,"pin_state",None),
+                        gpio=getattr(self.motor,"pin_state",None),motor_profile=motor_profile(self.args),
                         zeroed=bool(session and session == self.zero_owner and self.state == "ready"),
                         points=scan.meta["points"] if scan else 0,slices=scan.meta["slices"] if scan else 0,
                         scan=scan.meta["id"] if scan else None,export=bool(scan and (scan.path/"scan.ply").exists()),
@@ -855,6 +865,9 @@ def main():
     p.add_argument("--verified-travel",action="store_true",help="Manual confirmation: mechanical travel, cable clearance and physical VMOT cutoff verified, no homing")
     p.add_argument("--reverse",action="store_true")
     p.add_argument("--steps-per-rev",type=int,default=3200)
+    p.add_argument("--motor-min-speed",type=float,default=100,help="STEP pulses/s (bench-verified default: 100)")
+    p.add_argument("--motor-max-speed",type=float,default=100,help="STEP pulses/s (bench-verified default: 100)")
+    p.add_argument("--motor-ramp",type=int,default=200,help="Ramp steps (equal min/max means constant speed)")
     p.add_argument("--theta-sign",type=int,choices=(-1,1),default=1)
     p.add_argument("--theta-zero",type=float,default=0)
     p.add_argument("--pivot",type=float,nargs=3,default=(0,0,0),metavar=("RADIAL","TANGENTIAL","VERTICAL"),help="LiDAR pivot offsets in metres")
@@ -862,6 +875,8 @@ def main():
     p.add_argument("--rgb",action="store_true")
     p.add_argument("--common-anode",action="store_true")
     a=p.parse_args()
+    if not (1<=a.motor_min_speed<=a.motor_max_speed<=3200 and 1<=a.motor_ramp<=100000):
+        p.error("Motor: 1 <= min <= max <= 3200 impulsů/s, ramp 1–100000")
     if a.bench_test and not a.allow_motion:
         p.error("--bench-test requires --allow-motion")
     if not 0<a.max_angle<=180 or (a.max_angle>10 and not (a.limits or a.verified_travel)) or not 200<=a.steps_per_rev<=100000 or not math.isfinite(a.theta_zero) or not all(math.isfinite(x) and abs(x)<=2 for x in a.pivot):

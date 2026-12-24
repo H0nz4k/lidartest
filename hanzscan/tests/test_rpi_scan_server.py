@@ -145,13 +145,20 @@ class Tests(unittest.TestCase):
             motor.move(800,lambda:None)
             self.assertTrue(motor.dir.value)
             self.assertEqual(wait.call_args_list[0].args,(.1,))
-            self.assertAlmostEqual(wait.call_args_list[1].args[0],1/600)
-            self.assertAlmostEqual(wait.call_args_list[801].args[0],1/(2*pulse_rate(400,800,800,300,3200)))
+            self.assertAlmostEqual(wait.call_args_list[1].args[0],.005)
+            self.assertAlmostEqual(wait.call_args_list[801].args[0],.005)
             motor.move(-800,lambda:None)
             self.assertFalse(motor.dir.value)
         self.assertEqual(motor.pulses,1600)
         self.assertEqual(motor.step.edges,1600)
         self.assertFalse(motor.step.active)
+        self.assertEqual(motor_profile(motor.args),(100,100,200))
+        self.assertEqual(motion_timeout(800,motor.args),13)
+        with patch("rpi_scan_server.time.sleep") as wait:
+            motor.args=SimpleNamespace(reverse=False,motor_min_speed=300,motor_max_speed=3200,motor_ramp=800)
+            motor.move(800,lambda:None)
+            self.assertAlmostEqual(wait.call_args_list[1].args[0],1/600)
+            self.assertAlmostEqual(wait.call_args_list[801].args[0],1/(2*pulse_rate(400,800,800,300,3200)))
 
     def test_jog_and_direct_scan(self):
         with tempfile.TemporaryDirectory() as d:
