@@ -6,6 +6,14 @@ vlastní Wi-Fi, hostuje web a ukládá řez jen na dobu jeho přenosu.
 Telefon/notebook skládá skutečná XYZ data a exportuje PLY. Raspberry Pi
 není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změny.
 
+## Raspberry Pi V1 – telefon bez internetu
+
+Nový [RPi V1](docs/RPI_V1.md) je samostatný režim pro RPi 3B+ + S9 + A4988.
+Nabízí mobilní panel, vlastní hotspot, dvouosou vodováhu MPU-6050,
+RGB indikaci, test motoru, START/STOP, živé mračno a lokální CSV/PLY/JSON
+s volitelnou GPS polohou. První běh je diagnostický, bez pohybu;
+mechanika a měření na skutečném RPi čekají na ověření.
+
 ## Stav
 
 - ETA Raggio LD00_L7: skutečný 47B UART rámec z listopadu 2026,

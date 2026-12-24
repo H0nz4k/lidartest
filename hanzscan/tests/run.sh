@@ -8,8 +8,10 @@ g++ -std=c++17 -Wall -Wextra -Werror -Iinclude tests/test_core.cpp -o "$tmp/test
 python3 tests/test_compare_lidars.py
 python3 tests/test_analyze_s9.py
 python3 tests/test_motor_test.py
+python3 tests/test_rpi_scan_server.py
 node tests/test_geometry.js
 node tests/test_panel_ui.js
+node tests/test_rpi_ui.js
 python3 - "$tmp/app.js" <<'PY'
 from pathlib import Path
 import re,sys
@@ -19,4 +21,13 @@ assert len(scripts)==1
 Path(sys.argv[1]).write_text(scripts[0])
 PY
 node --check "$tmp/app.js"
+python3 - "$tmp/rpi.js" <<'PY'
+from pathlib import Path
+import re,sys
+src=Path("web/rpi.html").read_text()
+scripts=re.findall(r'<script>(.*?)</script>',src,re.S)
+assert len(scripts)==1
+Path(sys.argv[1]).write_text(scripts[0])
+PY
+node --check "$tmp/rpi.js"
 echo "PASS: browser JS syntax"
