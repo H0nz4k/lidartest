@@ -6,7 +6,12 @@ vlastní Wi-Fi, hostuje web a ukládá řez jen na dobu jeho přenosu.
 Telefon/notebook skládá skutečná XYZ data a exportuje PLY. Raspberry Pi
 není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změny.
 
-## Raspberry Pi V1 – telefon bez internetu
+## Raspberry Pi V1.3 – telefon bez internetu
+
+[3D Studio](docs/STUDIO.md) poskytuje přehled dokončených skenů, půdorys,
+čtyři boční pohledy, hustotu, porovnání filtrů, měření vzdáleností a složení dvou
+stanovišť. [Aktualizace a spuštění](docs/RPI_V1.md) zachovává historii z V1.2.
+
 
 Nový [RPi V1](docs/RPI_V1.md) je samostatný režim pro RPi 3B+ + S9 + A4988.
 Nabízí mobilní panel bez klíče pro důvěryhodnou LAN/AP, vlastní hotspot, dvouosou vodováhu MPU-6050,

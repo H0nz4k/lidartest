@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""HanzScan V1: local, authenticated Raspberry Pi controller, no automatic motion."""
+"""HanzScan V1: trusted-LAN Raspberry Pi controller, no automatic motion."""
 import argparse
 from collections import deque
+from scan_archive import archive_get
 from scan_processing import estimate_csv,rotated_rows,write_color
 import copy
 import csv
@@ -1289,7 +1290,7 @@ def handler(ctrl):
             self.headers_for(len(content),status,typ,filename)
             self.wfile.write(content)
 
-        def headers_for(self,size,status,typ,filename):
+        def headers_for(self,size,status,typ,filename,compressed=False):
             self.send_response(status)
             self.send_header("Content-Type",typ)
             self.send_header("Content-Length",str(size))
@@ -1297,6 +1298,8 @@ def handler(ctrl):
             self.send_header("X-Content-Type-Options","nosniff")
             self.send_header("X-Frame-Options","DENY")
             self.send_header("Content-Security-Policy","frame-ancestors 'none'")
+            if compressed:
+                self.send_header("Content-Encoding","gzip")
             if filename:
                 self.send_header("Content-Disposition",f'attachment; filename="{filename}"')
             self.end_headers()
@@ -1310,6 +1313,17 @@ def handler(ctrl):
                 self.send({"error":"Požadavek z jiné stránky"},403)
                 return False
             return True
+
+        def stream_file(self,file):
+            # Keep large exports out of RAM and release clients that change scans.
+            try:
+                with file.open("rb") as src:
+                    self.headers_for(os.fstat(src.fileno()).st_size,200,"application/octet-stream",file.parent.name+"-"+file.name)
+                    shutil.copyfileobj(src,self.wfile,length=64*1024)
+            except FileNotFoundError:
+                self.send({"error":"Soubor není hotový"},404)
+            except (BrokenPipeError,ConnectionResetError,TimeoutError):
+                self.close_connection=True
 
         def do_GET(self):
             if self.path=="/":
@@ -1329,12 +1343,9 @@ def handler(ctrl):
                 if not file or not file.exists():
                     self.send({"error":"Soubor není hotový"},404)
                     return
-                # Long sweeps can export hundreds of MB on a Pi with 1 GB RAM.
-                with file.open("rb") as src:
-                    self.headers_for(os.fstat(src.fileno()).st_size,200,"application/octet-stream",scan.path.name+"-"+name)
-                    shutil.copyfileobj(src,self.wfile,length=64*1024)
+                self.stream_file(file)
             else:
-                self.send({"error":"Nenalezeno"},404)
+                archive_get(self,ctrl)
 
         def do_POST(self):
             if not self.local_command():

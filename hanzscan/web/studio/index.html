@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HanzScan • 3D Studio</title>
+<link rel="stylesheet" href="/studio/studio.css">
+<script defer src="/studio/points.js"></script>
+<script defer src="/studio/three.js"></script>
+<script defer src="/studio/studio.js"></script>
+</head>
+<body>
+<header>
+  <a href="/" title="Ovládání skeneru" aria-label="Ovládání skeneru">‹</a>
+  <h1>HanzScan <span>Studio</span></h1>
+  <small id="state" role="status">Připojuji…</small><button id="stop">STOP</button>
+</header>
+<main>
+<section class="source">
+  <select id="history" aria-label="Historie skenů"></select>
+  <button id="refresh" title="Obnovit historii" aria-label="Obnovit historii">↻</button>
+  <button id="open">Otevřít PLY</button><input id="file" type="file" accept=".ply" hidden>
+  <button id="png">Uložit PNG</button>
+</section>
+<nav id="tabs" aria-label="Režim prohlížení">
+  <button data-tab="single">3D pohled</button><button data-tab="compare">4 filtry</button>
+  <button data-tab="density">Hustota</button><button data-tab="merge">Složení</button>
+</nav>
+<div class="layout">
+<section class="viewer">
+  <div id="views" class="row">
+    <button data-view="orbit">3D</button><button data-view="top">Půdorys</button>
+    <button data-view="front">Zepředu</button><button data-view="right">Zprava</button>
+    <button data-view="back">Zezadu</button><button data-view="left">Zleva</button>
+  </div>
+  <div id="stage">
+    <canvas id="gpu" aria-hidden="true"></canvas>
+    <canvas id="drawing" aria-label="Mračno bodů, tažením otoč pohled"></canvas>
+    <div id="notice" role="status">Načítám historii…</div>
+  </div>
+  <div class="row tools">
+    <button id="reset">Přizpůsobit</button><button id="minus" aria-label="Oddálit">−</button><button id="plus" aria-label="Přiblížit">+</button>
+    <button id="pan">Posun</button><button id="measure">Měřit</button><button id="clear" hidden>Zrušit měření</button>
+    <strong id="result" aria-live="polite"></strong>
+  </div>
+  <p id="legend"></p>
+</section>
+<aside>
+  <section id="join" hidden>
+    <h2>Složit dva skeny</h2>
+    <label>Druhý sken<select id="secondary"></select></label>
+    <div class="row"><button id="openB">PLY z disku</button><input id="fileB" type="file" accept=".ply" hidden><button id="match">Spojit podle bodů</button></div>
+    <p id="guide"></p>
+    <label class="inline"><input id="mirror" type="checkbox">Zrcadlit druhý sken v ose X</label>
+    <div class="fields">
+      <label>Otočení (°)<input id="angle" type="number" step=".1" value="0"></label>
+      <label>X (cm)<input id="tx" type="number" step="1" value="0"></label>
+      <label>Y (cm)<input id="ty" type="number" step="1" value="0"></label>
+      <label>Z (cm)<input id="tz" type="number" step="1" value="0"></label>
+    </div>
+    <div class="row"><button id="undo">Vynulovat</button><button class="accent" id="save">Sloučené PLY</button></div>
+  </section>
+  <section>
+    <h2>Zobrazení</h2>
+    <label id="filterLabel">Filtr mračna<select id="filter">
+      <option value="stored">Uložený filtr</option><option value="0">Plná data</option>
+      <option value="3">3 mm</option><option value="5">5 mm</option>
+      <option value="10">10 mm</option><option value="20">20 mm</option>
+    </select></label>
+    <label id="colorLabel">Barva<select id="color"><option value="height">Výška</option><option value="depth">Hloubka</option><option value="range">Vzdálenost</option></select></label>
+    <label>Velikost bodu<input id="size" type="range" min="1" max="6" step=".5" value="2"></label>
+    <button id="alignWalls">Zarovnat podle stěn</button>
+    <label>Otočení pohledu <output id="deg"></output><input id="yaw" type="range" min="-180" max="180" step=".5" value="0"></label>
+    <label>Řez<select id="cut"><option value="all">Celý prostor</option><option value="near">Bližší polovina</option><option value="far">Vzdálenější polovina</option><option value="slice">Středový pás 40 cm</option></select></label>
+    <p id="help">Táhni pro otočení, dvěma prsty posouvej a přibližuj. Na počítači použij Shift a kolečko.</p>
+  </section>
+  <section class="summary">
+    <h2>Zdroj dat</h2><p id="info"></p><p id="status" role="status"></p>
+    <p id="engine"></p>
+  </section>
+</aside>
+</div>
+</main>
+</body></html>

@@ -3,9 +3,9 @@
 Samostatný webový ovladač bez XIAO a bez internetu. Nezasahuje do
 starého RPi radaru ani firmware XIAO. Před nasazením ověř hardware.
 
-## Aktualizace a start V1.2 pro stávající sestavu
+## Aktualizace a start V1.3 pro stávající sestavu
 
-Dokonči sken a počkej na export. V1.2 je pro RPi 3B+, S9 přes USB,
+Dokonči sken a počkej na export. V1.3 je pro RPi 3B+, S9 přes USB,
 A4988 s přímým převodem 1/16, pevné MPU, RGB a ověřený rozsah 180°.
 Spouštěj jako uživatel `bird` na důvěryhodné lokální síti.
 Server nemá heslo. Nepřesměrovávej jeho port do internetu.
@@ -15,7 +15,7 @@ cd /opt/lidar/lidartest &&
 git switch feature/hanzscan-xiao-3d &&
 git pull --ff-only &&
 sudo apt-get install -y build-essential linux-libc-dev python3-numpy python3-scipy &&
-bash hanzscan/scripts/start-rpi-v12.sh --verified-travel
+bash hanzscan/scripts/start-rpi.sh --verified-travel
 ```
 
 Stávající instalace už má python3-serial, python3-gpiozero, python3-smbus a
@@ -26,7 +26,14 @@ ukončením. Běžící sken ani ukládání nepřeruší. Jinou instanci, např
 systemd, je třeba spravovat přes její vlastní službu. Nový server se
 spustí na pozadí s korekcí +103° a bez automatického pohybu.
 Log je v `~/hanzscan.log`, PID v `~/hanzscan.pid`. Po aktualizaci obnov stránku.
-Ověř označení V1.2 a v sekci Rychlost a rampa zkontroluj STEP C.
+Ověř označení V1.3 a v sekci Rychlost a rampa zkontroluj STEP C.
+
+### 3D Studio
+
+Po dokončení skenu jsou na hlavní stránce projekce a odkaz na `/studio`.
+[Průvodce Studiem](STUDIO.md) popisuje historii, čtyři filtry, mapu hustoty,
+řezy, měření, překrytí a export dvou skenů. Původní příkaz se
+`start-rpi-v12.sh` funguje i po aktualizaci.
 
 ### Impulsy a čas měření
 
@@ -396,7 +403,7 @@ Jednosměrná rotace by mohla omezit vliv vůle při obratu. Porovnej stejnou
 rychlost a dobu snímání v obou režimech. Nejprve vyřeš všechny přechody
 mezi otočnou a pevnou částí včetně napájení, dat a fyzického zastavení.
 Možností je napájení i počítač přímo na otočné sestavě s bezdrátovým
-ovládáním. V1.2 nadále vynucuje nejvýše 180° na průjezd.
+ovládáním. V1.3 nadále vynucuje nejvýše 180° na průjezd.
 
 Ověření: hostitelské testy pokrývají dekodér, náklon, geometrii, omezení
 pohybu, stop, RGB, export i ochranu příkazů proti požadavkům z jiné webové stránky. Ověření fyzického GPIO, MPU,

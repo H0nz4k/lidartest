@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V1</title>
+<title>HanzScan V1.3</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -27,11 +27,18 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
 #preview{overflow-wrap:anywhere}#viewer canvas{height:clamp(290px,48vh,510px);cursor:grab}#viewer.wide canvas{height:70vh}#viewer.wide{position:fixed;inset:62px 4px 4px;z-index:8;overflow:auto;background:#101c29}
 body:has(#viewer.wide){overflow:hidden}#viewer.wide~*{visibility:hidden}
 section{min-width:0}select{max-width:100%}.levelcard .row{flex-wrap:wrap}.levelcard .row button{min-width:100px}
+.studio-link{color:var(--green);font-weight:650;text-decoration:none;padding:9px 12px;border:1px solid #337664;background:#143533;border-radius:8px;white-space:nowrap;display:inline-block}
+#projections{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+#projections a{color:var(--muted);font-size:13px;text-decoration:none;min-width:0}
+#projections canvas{display:block;width:100%;height:auto;touch-action:auto;cursor:pointer;margin-top:4px}
+#overview[hidden]{display:none}
+@media(max-width:600px){#projections{grid-template-columns:repeat(2,1fr)}header{gap:4px;flex-wrap:wrap}header h1{font-size:18px}header .studio-link{padding:8px;font-size:13px}#stop{min-width:64px}header #link{font-size:11px;padding:4px}}
+select{font-family:Arial,sans-serif}
 </style>
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V1.2</span></h1><span id="link" class="chip">Odpojeno</span><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V1.3</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -79,6 +86,11 @@ section{min-width:0}select{max-width:100%}.levelcard .row{flex-wrap:wrap}.levelc
   <div class="row"><button id="calibrate" disabled>Nastavit nulu</button><button id="uncalibrate" disabled>Zrušit nulu</button></div>
   <p class="muted">Nulu ulož na vyrovnané základně v klidu. Platí jen pro vodováhu.</p>
 </section>
+<section class="cloud" id="overview" hidden>
+  <div class="readout"><h2>Projekce skenu</h2><a class="studio-link" id="inspect" href="/studio" target="_blank" rel="noopener">Otevřít 3D Studio ↗</a></div>
+  <div id="projections"></div>
+  <small>Náhled ze vzorku bodů. Ve Studiu najdeš plná data, porovnání filtrů, měření a skládání skenů.</small>
+</section>
 <section class="cloud" id="viewer"><div class="readout"><h2>Mračno bodů</h2><span id="counts" class="muted">0 bodů • 0 řezů</span><button id="clear" disabled>Vymazat mračno</button></div>
   <div class="viewer-tools">
    <button id="view-3d">3D</button><button id="view-top">Shora</button><button id="view-front">Čelně</button><button id="view-side">Z boku</button>
@@ -101,6 +113,7 @@ section{min-width:0}select{max-width:100%}.levelcard .row{flex-wrap:wrap}.levelc
 </section>
 <details><summary>Poloha GPS (volitelné)</summary><button id="gps" style="width:100%">Načíst GPS telefonu</button><p id="gpsnote" class="muted">Poloha se uloží na Raspberry Pi.</p><div class="gpsgrid"><label>Šířka<input id="lat" type="number" step="any"></label><label>Délka<input id="lon" type="number" step="any"></label><label>Přesnost (m)<input id="accuracy" type="number" min="0" step="any"></label></div></details>
 </main>
+<script src="/studio/gallery.js"></script>
 <script>
 "use strict";
 const $=id=>document.getElementById(id);
@@ -175,7 +188,9 @@ async function poll(){
   const s=await api("heartbeat",{});
   if(rev!==revision||pending)return;
   show(s);
-  const marker=s.scan+":"+s.points+":"+s.color_export;
+  const ready=s.scan&&s.state==="complete"&&s.export;
+  $("overview").hidden=!ready||!!offline;
+  const marker=s.scan+":"+s.points+":"+s.color_export+":"+s.state;
   if(marker!==lastCloud&&!offline){
    let data,label="Živý náhled";
    if(s.color_export&&!active()){
@@ -187,7 +202,8 @@ async function poll(){
     }
    }
    if(!data)data=await api("cloud");
-   if(rev===revision){updateCloud(data,label);lastCloud=marker;}
+   if(rev===revision){updateCloud(data,label);lastCloud=marker;
+    if(ready&&window.scanGallery)window.scanGallery(s.scan,data);}
   }
  }catch(e){if(rev===revision&&!pending){state=null;localError=e.message;$("gpio").textContent="GPIO — odpojeno";$("link").textContent="Odpojeno";$("link").classList.remove("ok");$("state").textContent="Odpojeno";level(null);error();controls();}}
  finally{polling=false;}

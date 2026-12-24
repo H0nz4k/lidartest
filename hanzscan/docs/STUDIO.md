@@ -1,0 +1,33 @@
+# HanzScan Studio 1.3.0
+
+Studio je součástí webu na Raspberry Pi. Z ovládání otevři **Studio** nebo přidej k adrese serveru cestu `/studio`. Na RPi s V1.2 stačí [aktualizace a start](RPI_V1.md). Studio nevyžaduje internet, instalaci Node.js ani přístup ke cloudu.
+
+## Postup po skenu
+
+1. Počkej na dokončení zpracování. Na stránce skeneru se zobrazí půdorys, čtyři pohledy na bližší polovinu prostoru a mapa hustoty. Tyto rychlé náhledy vycházejí ze vzorku.
+2. Klepnutím na náhled otevři konkrétní záznam ve Studiu. V historii jsou dokončené složky v adresáři `--data` (výchozí `~/hanzscan-data`) s platným `metadata.json` a hotovým `scan.ply`. Čas se přepočte do místního pásma prohlížeče. Vymazání aktivního mračna historii nemaže.
+3. V **Půdorysu** zkus **Zarovnat podle stěn**. Odhad hledá dominantní kolmé linie a otáčí pouze pohled. Při nepravidelném půdorysu dolaď azimut jezdcem. V bočním pohledu zvol **Bližší polovinu** nebo **Vzdálenější polovinu**, aby se stěny nepřekrývaly. **Středový pás** vybírá body do 20 cm na obě strany od roviny pohledu vedené počátkem.
+4. Tažením otáčej, kolečkem či dvěma prsty přibližuj. Na počítači posouvej se Shiftem, na telefonu dvěma prsty nebo tlačítkem **Posun**. **Přizpůsobit** centruje pohled podle aktuálního řezu a potlačuje vliv odlehlých bodů na měřítko. Oddálením uvidíš i vzdálenější body.
+5. **Měřit** a dva krátké dotyky vyberou skutečné body. Výsledek je přímá vzdálenost v XYZ. Při překryvu se upřednostní bližší viditelný bod. Měř na detailu, zkontroluj výběr otočením pohledu. Rozlišení výpisu v mm neudává přesnost LiDARu. Řez může schovat vybraný bod, při změně řezu se měření vynuluje.
+6. **Uložit PNG** stáhne pohled bez ovládacích prvků. Tlačítko **Otevřít PLY** zpracuje vlastní HanzScan ASCII PLY v metrech lokálně, bez odesílání na Pi.
+
+## Filtry a hustota
+
+Studio otevírá nejprve uložený filtr. Pokud chybí, načte plný barevný export se zarovnáním, pokud je dostupné, případně původní PLY. Režim **4 filtry** ukazuje buňky 3, 5, 10 a 20 mm se stejnou kamerou. Každá obsahuje alespoň dvě měření, která se nahradí průměrem jejich souřadnic. Při shodě velikosti má přednost přímo uložený filtr. Ostatní velikosti počítá prohlížeč z plných dat. Přepočet z barevného exportu může kvůli zaokrouhlení XYZ na hranicích buněk mírně změnit počty. Lokální PLY se vždy považuje za vstup. Pro srovnání otevři plný soubor, ne dříve filtrovanou kopii.
+
+**Hustota** počítá všechny body aktuálního výběru v políčkách projekce. Jas zvýrazňuje i slabě zastoupená místa. Velikost políček závisí na velikosti bodu, přiblížení a rozlišení displeje. Pro hustotu původních měření vyber plná data. Pro porovnání dvou různých pozic zachovej měřítko. Nejde o počet bodů na metr čtvereční.
+
+## Spojení dvou stanovišť
+
+- V režimu **Složení** zvol druhý sken z historie nebo z disku. První je tyrkysový, druhý oranžový. Druhý se otevírá z uloženého filtru, pokud existuje.
+- Začni půdorysem. Pokud mají starší a novější sken opačnou orientaci, můžeš před párováním zrcadlit druhý sken. Ověř to podle skutečné orientace dílny.
+- Zvol **Spojit podle bodů**. Postupně označ stejné místo A v prvním a druhém skenu, potom místo B v prvním a druhém. Vol dva pevné, dobře rozlišitelné a vzdálené rohy ve stejné výšce v obou skenech. Při párování se zobrazuje vždy jeden zdroj v původních souřadnicích.
+- Vypočítá se natočení okolo svislé osy a posun XYZ bez změny měřítka. Ke kontrole použij i třetí místo a boční pohled. Náklon základen se automaticky nekoriguje. Shoda vybraných dvojic nedokazuje přesnost celé mapy.
+- Ručně dolaď stupně a centimetry. Nastavení dvojice z historie si pamatuje daný prohlížeč, pokud dovoluje místní úložiště. **Sloučené PLY** stáhne oba celé vybrané zdroje v souřadnicích prvního, včetně bodů mimo výřez. Export XYZ neobsahuje barvy ani informace o kvalitě. Nemění originály. Další stanoviště lze přidat otevřením sloučeného PLY.
+
+## Provoz a testování
+
+- Při skenování nech otevřenou kartu ovládání, případně už při spuštění zapni **Pokračovat i bez prohlížeče**. Studio samo neprodlužuje oprávnění k pohybu. STOP potřebuje funkční spojení. Na nedůvěryhodné síti server bez hesla nezpřístupňuj.
+- Server čte PLY po blocích a nabízí historii pouze ke čtení. Velké porovnání může přenést desítky až stovky MB. Výpočty filtrů a sestavení výsledného PLY běží v samostatných vláknech prohlížeče. Limit jednoho vstupu je osm milionů bodů. Na telefonu s omezenou pamětí preferuj uložený filtr.
+- WebGL 2 používá lokální balíček Three.js 0.180.0 s licencí MIT v `web/studio/THREE-LICENSE.txt`. Bez WebGL se použije Canvas. Vývojáři mohou balíček obnovit příkazem `bash hanzscan/scripts/build-three.sh` v prostředí s npm a gzip.
+- Z kořene repozitáře spusť `bash hanzscan/tests/run.sh`. Pro doplňkový test prohlížeče s nainstalovaným Python Playwright a Chromium spusť `python3 hanzscan/tests/studio_browser.py`. Cestu k vlastnímu Chromiu lze předat v proměnné `CHROMIUM`. Testuje lokální simulaci na náhodném portu bez přístupu ke GPIO.

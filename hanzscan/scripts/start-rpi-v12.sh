@@ -66,7 +66,7 @@ for ((i=0;i<40;i++)); do
     kill -0 "$pid" 2>/dev/null || break
     if current=$(status 2>/dev/null); then
         if [[ $current == "idle C True" ]]; then
-            echo "HanzScan V1.2 · STEP C · GPIO v klidu"
+            echo "HanzScan V1.3 · STEP C · GPIO v klidu"
             hostname -I 2>/dev/null | awk '{print "http://" $1 ":8768/"}' || true
             exit 0
         fi
