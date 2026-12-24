@@ -17,6 +17,7 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
 .levelmini{display:flex;gap:14px;align-items:center}.level{width:82px;height:82px;position:relative;flex-shrink:0;border:1px solid #6f899b;border-radius:50%;background:repeating-radial-gradient(circle,#688d9f44 0 1px,transparent 2px 13px)}.level:before,.level:after{content:"";position:absolute;background:#6c8497}.level:before{width:1px;height:100%;left:50%}.level:after{height:1px;width:100%;top:50%}#bubble{width:14px;height:14px;border:1px solid #fff;background:#edc568;border-radius:50%;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:none;z-index:1}.levelvalues{flex:1}#roll,#pitch{font-weight:700;font-size:20px;font-variant-numeric:tabular-nums}canvas{width:100%;height:240px;background:#0b141d;border:1px solid var(--line);border-radius:8px;touch-action:none}details{border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--panel)}summary{cursor:pointer;font-weight:600}details[open] summary{margin-bottom:10px}.gpsgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}#gpsnote{margin:7px 0}
 @media(min-width:740px){main{grid-template-columns:1fr 1fr;align-items:start}header,.login,.statusbar,.motor,.cloud,#error{grid-column:1/-1}.motorbuttons{grid-template-columns:1fr 1fr 1fr}.cloud canvas{height:320px}.scan,.levelcard{min-height:150px}}@media(max-width:450px){main{padding:10px}.motorbuttons button{padding:10px 4px}.gpsgrid{grid-template-columns:1fr 1fr}.levelcard{padding:10px}.login button{flex:1}}
 .tuning{margin-top:8px;padding:8px 0;border:none}.speeds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.speeds label{min-width:0}#timing{font-variant-numeric:tabular-nums}
+.scan .grid{grid-template-columns:repeat(2,minmax(0,1fr))}.scan label{min-width:0}.scan .switch{display:flex;align-items:center;gap:9px;color:var(--text);min-height:44px}.switch input{width:20px;height:20px;accent-color:var(--green)}#hdinfo{margin:0 0 10px;color:var(--green)}#eta{color:var(--green);font-weight:650;font-variant-numeric:tabular-nums}#eta:empty,#filter-note:empty{display:none}.cloud .row{flex-wrap:wrap}.cloud .row button{min-width:54px}.cloud #filtered{min-width:110px}
 </style>
 </head>
 <body>
@@ -38,21 +39,31 @@ button,input,select{font:inherit;color:inherit;background:#253846;border:1px sol
       <label>Max. STEP/s<input type="number" id="maxpps" min="1" max="3200" step="any"></label>
       <label>Rampa (kroky)<input type="number" id="ramp" min="1" max="100000"></label>
     </div>
-    <small>Platí pro příští test i sken. Shodné rychlosti vypnou rampu.</small>
+    <small>Pro test a běžný sken. High Density má vlastní rychlost. Shodné rychlosti vypnou rampu.</small>
   </details>
 </section>
 <section class="scan">
   <h2>Plynulý 3D sken</h2>
+  <div class="grid" style="align-items:center;margin-bottom:8px">
+    <label class="switch"><input id="hd" type="checkbox">High Density</label>
+    <label>Základ HD (STEP/s)<input id="hdspeed" type="number" value="50" min="2" max="3018" step="any" disabled></label>
+  </div>
+  <p id="hdinfo" class="muted" hidden>Střídá rychlost mezi průjezdy a na konci přidá filtrované PLY.</p>
   <div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="180" value="180"></label><label>Průjezdy (1–100)<input id="passes" type="number" inputmode="numeric" min="1" max="100" step="1" value="2" list="presets"><datalist id="presets"><option value="1"></option><option value="2"></option><option value="4"></option><option value="6"></option><option value="8"></option><option value="10"></option><option value="12"></option><option value="16"></option><option value="20"></option><option value="24"></option><option value="30"></option><option value="40"></option><option value="50"></option><option value="60"></option><option value="80"></option><option value="100"></option></datalist></label></div>
   <small>2 průjezdy = jednou tam a zpět. Sudý počet vrátí hlavu na start.</small>
-  <div class="grid" style="margin-top:8px"><label>Korekce LiDARu (°)<input id="theta" type="number" step="any"></label><label>Směr prvního průjezdu<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div><div class="actions" style="margin-top:10px"><button class="start" id="start" disabled>START SCAN</button><span id="scanlimit" class="muted" style="align-self:center">Max. 10°</span></div>
+  <div class="grid" style="margin-top:8px"><label>Korekce LiDARu (°)<input id="theta" type="number" step="any"></label><label>Směr prvního průjezdu<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div>
+  <label class="switch"><input id="background" type="checkbox" checked>Pokračovat i bez prohlížeče</label>
+  <small>Po zamknutí nebo výpadku Wi-Fi poběží sken dál. Pro vzdálený STOP potřebuješ spojení.</small>
+  <p id="eta"></p>
+  <div class="actions" style="margin-top:10px"><button class="start" id="start" disabled>START SCAN</button><span id="scanlimit" class="muted" style="align-self:center">Max. 10°</span></div>
 </section>
 <section class="levelcard">
   <h2>Vodováha <span class="muted">volitelná</span></h2>
   <div class="levelmini"><div class="level" aria-label="Dvouosá vodováha"><div id="bubble"></div></div><div class="levelvalues"><div class="grid"><div><span class="muted">Příčný</span><div id="roll">—</div></div><div><span class="muted">Podélný</span><div id="pitch">—</div></div></div><p id="levelstatus" class="muted">Senzor nedostupný</p></div></div>
 </section>
 <section class="cloud"><div class="readout"><h2>Mračno bodů</h2><span id="counts" class="muted">0 bodů • 0 řezů</span><button id="clear" disabled>Vymazat mračno</button></div><canvas id="cloud" aria-label="Živé naměřené body"></canvas>
-  <div class="row" style="margin-top:8px"><button id="zoomout">−</button><button id="zoomin">+</button><button id="ply" disabled>PLY</button><button id="meta" disabled>JSON</button></div>
+  <div class="row" style="margin-top:8px"><button id="zoomout">−</button><button id="zoomin">+</button><button id="ply" disabled>PLY</button><button id="filtered" hidden disabled>PLY · filtr</button><button id="meta" disabled>JSON</button></div>
+  <p class="muted" id="filter-note"></p>
   <p class="muted">Přetažením měníš pohled. Data zatím nejsou metrickým způsobem kalibrována.</p>
 </section>
 <details><summary>Poloha GPS (volitelné)</summary><button id="gps" style="width:100%">Načíst GPS telefonu</button><p id="gpsnote" class="muted">Poloha se uloží na Raspberry Pi.</p><div class="gpsgrid"><label>Šířka<input id="lat" type="number" step="any"></label><label>Délka<input id="lon" type="number" step="any"></label><label>Přesnost (m)<input id="accuracy" type="number" min="0" step="any"></label></div></details>
@@ -64,7 +75,7 @@ const session=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toStrin
 let state=null,localError="",pending=false,polling=false,revision=0,sequence=0,points=[],lastCloud=null,yaw=.4,pitch=.5,zoom=1,drag=null;
 const tuneIds=["minpps","maxpps","ramp"];
 let initialized=false;
-const active=()=>state&&["running","stopping"].includes(state.state);
+const active=()=>state&&["running","stopping","saving"].includes(state.state);
 async function api(path,body){
  const opt={headers:{"X-HanzScan-Control":"1"}};
  if(body!==undefined){opt.method="POST";opt.headers["Content-Type"]="application/json";opt.body=JSON.stringify({...body,session});}
@@ -74,10 +85,15 @@ function controls(){
  const connected=!!state,available=connected&&state.motion&&!active()&&!pending;
  for(const id of ["left","right","roundtrip"])$(id).disabled=!(available&&state.bench);
  $("start").disabled=!available;
- for(const id of [...tuneIds,"theta","arc","passes","sweepdir"])$(id).disabled=!available;
+ for(const id of [...tuneIds,"theta","arc","passes","sweepdir","hd","background"])$(id).disabled=!available;
+ $("hdspeed").disabled=!available||!$("hd").checked;
+ $("hdinfo").hidden=!$("hd").checked;
+ $("filtered").hidden=!state?.filtered;$("filtered").disabled=!state?.filtered;
  $("stop").disabled=!connected;
  $("ply").disabled=!state?.export;$("meta").disabled=!state?.scan;$("clear").disabled=!state?.scan||active()||pending;
 }
+$("hd").onchange=controls;
+function duration(sec){return Math.floor(sec/60)+" min "+String(sec%60).padStart(2,"0")+" s";}
 function error(){ $("error").textContent=localError||state?.error||""; }
 function level(v){
  const b=$("bubble");
@@ -89,7 +105,7 @@ function level(v){
 }
 function show(s){
  if(!state)localError="";
- state=s;const names={idle:"Připraveno",ready:"Připraveno",running:s.operation==="sweep"?"Plynulé skenování":s.operation==="scan"?"Skenování":"Test motoru",stopping:"Zastavuji…",complete:"Hotovo",stopped:"Zastaveno",error:"Chyba"};
+ state=s;const names={idle:"Připraveno",ready:"Připraveno",running:s.operation==="sweep"?"Plynulé skenování":s.operation==="scan"?"Skenování":"Test motoru",stopping:"Zastavuji…",saving:"Motor vypnutý · ukládám data…",complete:"Hotovo",stopped:"Zastaveno",error:"Chyba"};
  $("link").textContent="Připojeno";$("link").classList.add("ok");$("state").textContent=names[s.state]||s.state;
  $("lidar").textContent=s.lidar?"LiDAR OK · "+s.frames+" rámců":"LiDAR bez dat";$("lidar").classList.toggle("ok",!!s.lidar);
  $("mpu").textContent=s.level?"MPU OK":"MPU —";$("mpu").classList.toggle("ok",!!s.level);
@@ -99,6 +115,11 @@ function show(s){
  }
  const profile=s.motor_profile;
  if(profile)$("profile").textContent=(active()?"Běží":s.requested_pulses?"Poslední pohyb":"Výchozí profil")+" · "+(profile[0]===profile[1]?profile[0]+" STEP/s bez rampy":profile[0]+"–"+profile[1]+" STEP/s · rampa "+profile[2]);
+ const plan=s.sweep;
+ const running=s.state==="running"&&s.operation==="sweep"&&plan;
+ if(plan?.high_density)$("profile").textContent="High Density"+(running&&plan.speed?" · "+plan.speed+" STEP/s":"");
+ $("eta").textContent=running?"Zbývá asi "+duration(plan.remaining_s)+" pohybu"+(plan.background?" · běží na Pi i bez spojení":" · vyžaduje spojení"):"";
+ $("filter-note").textContent=s.filter_note||(s.filtered?"Filtr 10 mm · průměr z alespoň dvou bodů v buňce. PLY obsahuje všechna měření.":"");
  const t=s.step_timing;
  $("timing").textContent=t?.n?"Rozestupy STEP "+t.min_ms.toFixed(2)+"–"+t.max_ms.toFixed(2)+" ms · největší odchylka "+t.max_error_ms.toFixed(2)+" ms":"";
  $("gpio").textContent=s.gpio?.summary||"GPIO —";$("gpio").title=(s.gpio?.readings||[]).join(" | ");$("gpio").classList.toggle("ok",!!s.gpio?.ok);
@@ -126,13 +147,19 @@ async function act(name,body){
  pending=true;localError="";const rev=++revision;controls();error();
  try{
   if(name==="sweep"||name==="jog"){
+   if(name==="sweep"&&$("hd").checked){
+    const hd_speed=Number($("hdspeed").value);
+    if(!(hd_speed>=2&&hd_speed<=3018))throw Error("Základ HD musí být 2 až 3018 STEP/s.");
+    body={...body,high_density:true,hd_speed};
+   }else{
    const [min_pps,max_pps,ramp]=tuneIds.map(id=>Number($(id).value));
    if(!(min_pps>=1&&max_pps>=min_pps&&max_pps<=3200&&Number.isInteger(ramp)&&ramp>=1&&ramp<=100000))throw Error("Zkontroluj rychlost a rampu. Minimum nesmí být vyšší než maximum.");
    body={...body,min_pps,max_pps,ramp};
+   }
    if(name==="sweep"){
     const raw=$("theta").value;
     if(raw===""||!Number.isFinite(Number(raw)))throw Error("Zadej korekci úhlu LiDARu ve stupních.");
-    body.theta_zero=Number(raw);
+    body.theta_zero=Number(raw);body.background=$("background").checked===true;
    }
   }
   const s=await api(name,{...body,seq:++sequence});if(rev===revision){show(s);if(name==="clear"){points=[];lastCloud=null;draw();}}}
@@ -152,7 +179,9 @@ $("start").onclick=()=>{
   const gps=position();
   const passes=Number($("passes").value),direction=$("sweepdir").value;
   if(!Number.isInteger(passes)||passes<1||passes>100)throw Error("Zadej celý počet průjezdů od 1 do 100.");
-  if(window.confirm("Plynulý sken "+arc+"°, "+(direction==="right"?"nejprve vpravo":"nejprve vlevo")+", "+passes+" průjezdů? Výchozí poloha, dráha a kabely jsou ověřené."))act("sweep",{arc,passes,direction,gps,confirmed:true});
+  const offline=$("background").checked?" Sken pokračuje i po odpojení prohlížeče.":" Při ztrátě spojení se sken zastaví.";
+  const mode=$("hd").checked?"High Density, základ "+$("hdspeed").value+" STEP/s, ":"Plynulý sken ";
+  if(window.confirm(mode+arc+"°, "+(direction==="right"?"nejprve vpravo":"nejprve vlevo")+", "+passes+" průjezdů?"+offline+" Výchozí poloha, dráha a kabely jsou ověřené."))act("sweep",{arc,passes,direction,gps,confirmed:true});
  }catch(e){localError=e.message;error();}
 };
 $("stop").onclick=()=>{act("stop",{});};
@@ -164,7 +193,7 @@ $("gps").onclick=()=>{
 async function download(path){
  try{const r=await fetch("/api/"+path);if(!r.ok)throw Error("Soubor není hotový");const url=URL.createObjectURL(await r.blob()),a=document.createElement("a");a.href=url;a.download=r.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1]||path;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);}catch(e){localError=e.message;error();}
 }
-$("ply").onclick=()=>download("ply");$("meta").onclick=()=>download("metadata");
+$("filtered").onclick=()=>download("filtered");$("ply").onclick=()=>download("ply");$("meta").onclick=()=>download("metadata");
 const canvas=$("cloud"),ctx=canvas.getContext("2d");
 function draw(){
  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=Math.min(devicePixelRatio,2);canvas.width=w*dpr;canvas.height=h*dpr;ctx.scale(dpr,dpr);ctx.fillStyle="#0b141d";ctx.fillRect(0,0,w,h);

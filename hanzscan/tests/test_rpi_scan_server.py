@@ -53,9 +53,15 @@ class WorkerFakeMotor:
     """Runs in a real spawned child, without touching Raspberry Pi GPIO."""
     def __init__(self,args):
         self.en=FakeOutput()
+        self.args=args
         self.pulses=0
+        self.leg=0
     def safe(self): return True
     def move(self,delta,guard):
+        if getattr(self.args,"pass_speeds",()):
+            speed=self.args.pass_speeds[self.leg]
+            assert motor_profile(self.args)[:2]==(speed,speed)
+            self.leg+=1
         for _ in range(abs(delta)):
             guard()
             self.history.record(self.history.current.value+(1 if delta>0 else -1))
@@ -161,6 +167,67 @@ class Tests(unittest.TestCase):
         self.assertEqual(missed,0)
         self.assertEqual(len(rows),8)
         self.assertTrue(all(abs(r[4]-1.125)<1e-8 for r in rows))
+
+    def test_hd_plan_and_filter(self):
+        cfg=SimpleNamespace()
+        for invalid in [0,-5,3019,float("nan")]:
+            with self.assertRaises(ValueError):
+                sweep_plan(cfg,dict(high_density=True,hd_speed=invalid),10,1600)
+        sweep_plan(cfg,dict(high_density=True,background=True),20,1600)
+        self.assertEqual(cfg.pass_speeds[:7],(50,53,47,51,49,52,50))
+        self.assertEqual(sweep_status(cfg,0)["total_s"],635)
+        self.assertEqual(sweep_status(cfg,1600)["speed"],53)
+        self.assertEqual(sweep_status(cfg,32000)["remaining_s"],0)
+        self.assertGreater(motion_timeout(32000,cfg),sum(cfg.pass_seconds))
+        with tempfile.TemporaryDirectory() as root:
+            scan=ScanFile(Path(root),{})
+            scan.append_rows([(x,0,0,q,0,0,1) for x,q in [(.001,5),(.003,7),(-.001,9)]])
+            scan.finish("complete",None)
+            raw=(scan.path/"scan.ply").read_bytes()
+            scan.filter_cloud(threading.Event())
+            self.assertEqual(scan.meta["filtered_points"],1)
+            self.assertEqual((scan.path/"filtered.ply").read_text().splitlines()[-1],"0.0020000 0.0000000 0.0000000 6")
+            self.assertEqual((scan.path/"scan.ply").read_bytes(),raw)
+
+    def test_background_sweep(self):
+        for action in ("complete","stop","lidar","lease"):
+            with self.subTest(action=action), tempfile.TemporaryDirectory() as root:
+                cfg=SimpleNamespace(data=Path(root),max_angle=180,steps_per_rev=3200,theta_sign=1,
+                                    theta_zero=103,pivot=(0,0,0),limits=False,reverse=False)
+                motor=MotorProcess(cfg,WorkerFakeMotor,park=lambda:dict(ok=True,summary="parked",readings=[]))
+                c=Controller(cfg,FakeLiveSensors(),motor)
+                try:
+                    c.start("initial-session-123","sweep",dict(arc=5,passes=8,confirmed=True,
+                            high_density=True,hd_speed=50,background=action!="lease"))
+                    job=c.job
+                    deadline=time.monotonic()+3
+                    while motor.pulses<5 and time.monotonic()<deadline:
+                        time.sleep(.005)
+                    self.assertGreaterEqual(motor.pulses,5)
+                    with c.lock:
+                        c.owner_time=time.monotonic()-LEASE-1
+                    state=c.heartbeat("new-device-session-456")
+                    self.assertTrue(state["sweep"]["high_density"])
+                    self.assertEqual(state["sweep"]["background"],action!="lease")
+                    if action=="stop":
+                        c.stop("new-device-session-456",1)
+                    if action=="lidar":
+                        c.sensors.status=lambda:dict(lidar=False,level=None)
+                    job.join(4)
+                    self.assertFalse(job.is_alive())
+                    self.assertIsNone(motor.process)
+                    self.assertFalse(motor.enabled.value)
+                    self.assertEqual(c.state,dict(complete="complete",stop="stopped",lidar="error",lease="stopped")[action],c.error)
+                    if action=="complete":
+                        self.assertEqual(c.scan.meta["passes"],8)
+                        self.assertTrue(c.status()["filtered"])
+                        self.assertEqual(c.scan.meta["pass_speeds"],(50,53,47,51,49,52,50,53))
+                    if action=="lidar":
+                        self.assertIn("LiDAR",c.error)
+                finally:
+                    c.shutdown()
+                    if c.job: c.job.join(4)
+                    motor.close()
 
     def test_continuous_scan(self):
         for passes,arc in [(2,18),(12,4),(100,1)]:

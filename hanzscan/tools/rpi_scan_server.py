@@ -27,6 +27,7 @@ HEADER = b"\x55\xaa\x03\x08"
 DEFAULT_SERIAL = "/dev/serial0"
 LEASE = 5
 MAX_PASSES = 100
+HD_PATTERN = (50,53,47,51,49,52)
 RGB_PINS = (20, 16, 21)  # R, G, B; physical 38, 36, 40 (bench verified)
 WEB = Path(__file__).resolve().parents[1] / "web" / "rpi.html"
 
@@ -271,8 +272,41 @@ def job_settings(args, data):
     return cfg
 
 
+def sweep_plan(cfg,data,passes,steps):
+    """Snapshot the entire plan before enabling GPIO. No IPC at turnarounds."""
+    cfg.background=data.get("background") is True
+    cfg.pass_speeds=()
+    if data.get("high_density") is True:
+        base=float(data.get("hd_speed",50))
+        speeds=tuple(round(base*n/50,3) for n in HD_PATTERN)
+        if not 2<=base<=3018 or not all(1<=n<=3200 for n in speeds):
+            raise ValueError("Rychlost High Density musí být v rozsahu 2 až 3018 STEP/s")
+        cfg.pass_speeds=tuple(speeds[i%len(speeds)] for i in range(passes))
+        cfg.motor_min_speed=cfg.motor_max_speed=cfg.pass_speeds[0]
+        cfg.pass_seconds=tuple(steps/speed for speed in cfg.pass_speeds)
+    else:
+        lo,hi,ramp=motor_profile(cfg)
+        seconds=steps/lo if lo==hi else sum(1/pulse_rate(i,steps,ramp,lo,hi) for i in range(steps))
+        cfg.pass_seconds=(seconds,)*passes
+    cfg.pass_steps=steps
+
+
+def sweep_status(cfg,pulses):
+    durations=getattr(cfg,"pass_seconds",())
+    if not durations:
+        return {}
+    leg,offset=divmod(pulses,cfg.pass_steps)
+    remaining=sum(durations[leg:])
+    if leg<len(durations):
+        remaining-=durations[leg]*offset/cfg.pass_steps
+    return dict(high_density=bool(cfg.pass_speeds),background=cfg.background,
+                speed=cfg.pass_speeds[leg] if leg<len(cfg.pass_speeds) else None,
+                remaining_s=math.ceil(max(0,remaining)),total_s=round(sum(durations)))
+
+
 def motion_timeout(delta,args):
-    return 1.25*abs(delta)/motor_profile(args)[0]+5
+    speeds=getattr(args,"pass_speeds",())
+    return 1.25*abs(delta)/(min(speeds) if speeds else motor_profile(args)[0])+5
 
 
 class StepHistory:
@@ -503,8 +537,12 @@ def motor_worker(args,pipe,flags,history,motor_class=Motor):
                 guard()
                 motor.move(value,guard)
             elif command=="sweep":
-                for delta in value:
+                speeds=getattr(args,"pass_speeds",())
+                for index,delta in enumerate(value):
                     guard()
+                    if speeds:
+                        # Only this spawned worker mutates its own private copy.
+                        args.motor_min_speed=args.motor_max_speed=speeds[index]
                     motor.move(delta,guard)
                     passes.value+=1
             else:
@@ -620,6 +658,8 @@ class MotorProcess:
                     if self.stop_flag.value:
                         raise InterruptedError("STOP")
                     raise RuntimeError(msg)
+            except InterruptedError:
+                raise
             except (EOFError,OSError) as exc:
                 if self.stop_flag.value:
                     raise InterruptedError("STOP") from exc
@@ -694,6 +734,45 @@ class ScanFile:
         (self.path/"scan.ply.tmp").replace(self.path/"scan.ply")
 
 
+    def filter_cloud(self,cancel):
+        """Post-process only after motor OFF and atomic publication of raw PLY."""
+        import sqlite3
+        import tempfile
+        from contextlib import closing
+
+        def samples():
+            with self.csv.open() as src:
+                rows=csv.reader(src)
+                next(rows,None)
+                for i,row in enumerate(rows):
+                    if i%1024==0 and cancel.is_set():
+                        raise InterruptedError("STOP")
+                    x,y,z=map(float,row[:3])
+                    yield (math.floor(x*100),math.floor(y*100),math.floor(z*100),x,y,z,int(row[3]))
+
+        # File-backed table with bounded page cache, even on a 1 GB Pi.
+        with tempfile.TemporaryDirectory(dir=self.path) as tmp, closing(sqlite3.connect(str(Path(tmp)/"bins.db"))) as db:
+            db.execute("PRAGMA cache_size=-16384")
+            db.execute("PRAGMA journal_mode=OFF")
+            db.execute("CREATE TABLE bins(a,b,c,x,y,z,q,n,PRIMARY KEY(a,b,c)) WITHOUT ROWID")
+            db.executemany("""INSERT INTO bins VALUES (?,?,?,?,?,?,?,1)
+                ON CONFLICT(a,b,c) DO UPDATE SET x=x+excluded.x,y=y+excluded.y,
+                z=z+excluded.z,q=q+excluded.q,n=n+1""",samples())
+            count=db.execute("SELECT COUNT(*) FROM bins WHERE n>=2").fetchone()[0]
+            self.meta.update(filter_voxel_mm=10,filter_min_points=2,filtered_points=count)
+            if not count:
+                self.meta["filter_note"]="Žádná buňka neměla dva body. Použij původní PLY."
+                return
+            result=Path(tmp)/"filtered.ply"
+            with result.open("w") as out:
+                out.write(f"ply\nformat ascii 1.0\nelement vertex {count}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar quality\nend_header\n")
+                for i,(x,y,z,q,n) in enumerate(db.execute("SELECT x,y,z,q,n FROM bins WHERE n>=2")):
+                    if i%1024==0 and cancel.is_set():
+                        raise InterruptedError("STOP")
+                    out.write(f"{x/n:.7f} {y/n:.7f} {z/n:.7f} {round(q/n)}\n")
+            result.replace(self.path/"filtered.ply")
+
+
 class Controller:
     def __init__(self,args,sensors,motor):
         self.args,self.sensors,self.motor = args,sensors,motor
@@ -736,6 +815,9 @@ class Controller:
                         passes_requested=scan.meta.get("passes_requested",0) if scan else 0,
                         captured_frames=scan.meta.get("captured_frames",0) if scan else 0,
                         scan=scan.meta["id"] if scan else None,export=bool(scan and (scan.path/"scan.ply").exists()),
+                        sweep=sweep_status(self.settings,getattr(self.motor,"pulses",0)) if self.operation=="sweep" else {},
+                        filtered=bool(scan and (scan.path/"filtered.ply").exists()),
+                        filter_note=scan.meta.get("filter_note","") if scan else "",
                         phone=time.monotonic()-self.last_phone < LEASE and self.last_phone > 0)
 
     def zero(self,session,confirmed):
@@ -779,6 +861,7 @@ class Controller:
                 if not end:
                     raise ValueError("Úhel je příliš malý")
                 positions=[end if i%2==0 else 0 for i in range(passes)]
+                sweep_plan(settings,data,passes,abs(end))
             else:
                 inc=int(data.get("increment",2))
                 if inc not in (1,2,5,10):
@@ -814,7 +897,10 @@ class Controller:
         if self.cancel.is_set():
             raise InterruptedError("STOP")
         with self.lock:
-            if time.monotonic()-self.owner_time > LEASE:
+            # Detached operation applies only to the confirmed, finite sweep.
+            # GPIO watchdog, limit switches, STOP and sensor checks still apply.
+            detached=self.operation=="sweep" and getattr(self.settings,"background",False)
+            if not detached and time.monotonic()-self.owner_time > LEASE:
                 raise InterruptedError("Ztráta spojení s telefonem")
         if not self.motor.safe():
             raise RuntimeError("Motorový proces nebo koncový spínač není připraven")
@@ -925,6 +1011,8 @@ class Controller:
                 steps_per_rev=args.steps_per_rev,theta_sign=args.theta_sign,theta_zero=args.theta_zero,
                 pivot_m=args.pivot,geometry="vertical_plane_manual_calibration",
                 mode="continuous",passes=0,passes_requested=len(positions),
+                background=args.background,high_density=bool(args.pass_speeds),
+                pass_speeds=args.pass_speeds,planned_motion_s=sum(args.pass_seconds),
                 requested_arc=abs(positions[0])*360/args.steps_per_rev,
                 direction="right" if positions[0]<0 else "left",
                 reverse_dir=bool(getattr(args,"reverse",False)),
@@ -957,10 +1045,20 @@ class Controller:
                     if stream is not None:
                         drain(check=False)
                         flush()
+                    with self.lock:
+                        if self.state=="running":
+                            self.state="saving"
                     scan.meta["step_timing"]=self.motor.history.timing()
                     if status=="complete" and not scan.meta["points"]:
                         status,error="error","LiDAR: žádné body se nepodařilo přiřadit k úhlu"
                     scan.finish(status,error)
+                    if status=="complete" and args.pass_speeds:
+                        try:
+                            scan.filter_cloud(self.cancel)
+                        except Exception as exc:
+                            # Preserve the raw scan even on a full disk or cancelled filter.
+                            scan.meta["filter_note"]=f"Filtr nedokončen ({exc}). Použij původní PLY."
+                        scan.save()
                 except Exception as exc:
                     status,error="error",str(exc)
             with self.lock:
@@ -1045,7 +1143,7 @@ class RGB:
 def rgb_state(s,phase):
     if s["state"] in ("error","stopped","stopping"):
         return (1,0,0) if phase<.7 else (0,0,0)
-    if s["state"]=="running":
+    if s["state"] in ("running","saving"):
         return (0,0,1) if phase%0.25<.125 else (0,0,0)
     if not s["phone"]:
         return (1,1,0) if phase<.35 else (0,0,0)
@@ -1102,10 +1200,10 @@ def handler(ctrl):
                 with ctrl.lock:
                     sample=ctrl.cloud[::max(1,math.ceil(len(ctrl.cloud)/6000))]
                 self.send(sample)
-            elif self.path in ("/api/ply","/api/metadata"):
+            elif self.path in ("/api/ply","/api/filtered","/api/metadata"):
                 with ctrl.lock:
                     scan=ctrl.scan
-                name="scan.ply" if self.path.endswith("ply") else "metadata.json"
+                name={"/api/ply":"scan.ply","/api/filtered":"filtered.ply","/api/metadata":"metadata.json"}[self.path]
                 file=scan.path/name if scan else None
                 if not file or not file.exists():
                     self.send({"error":"Soubor není hotový"},404)

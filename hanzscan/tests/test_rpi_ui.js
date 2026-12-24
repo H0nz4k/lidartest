@@ -54,6 +54,16 @@ const latest=()=>calls.at(-1);
    assert.equal(latest().url,"/api/sweep");assert.equal(latest().body.passes,passes);
    assert.equal(el("passes").disabled,true);await ev('act("stop",{})');
  }
+ el("hd").checked=true;el("hd").onchange();el("hdspeed").value="50";el("background").checked=true;
+ assert.equal(el("hdspeed").disabled,false);
+ el("start").onclick();await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(latest().body.high_density,true);assert.equal(latest().body.background,true);
+ assert.equal(latest().body.hd_speed,50);assert(!("min_pps" in latest().body));
+ s={...s,sweep:{remaining_s:95,background:true,high_density:true,speed:53}};await ev("poll()");
+ assert.match(el("eta").textContent,/1 min 35 s/);assert.match(el("profile").textContent,/53 STEP/);
+ s={...s,state:"saving"};await ev("poll()");assert.equal(el("start").disabled,true);
+ s={...s,state:"complete",filtered:true};await ev("poll()");assert.equal(el("filtered").disabled,false);
+ await ev('act("stop",{})');
  s={...s,scan:"test-scan",points:50,slices:1,export:true};await ev("poll()");assert.equal(el("clear").disabled,false);
  await ev('act("clear",{})');assert.equal(el("counts").textContent,"0 bodů • 0 řezů");assert.equal(el("clear").disabled,true);
  ev('level({roll:.5,pitch:-.5,stable:true})');assert.equal(el("levelstatus").textContent,"Vyrovnáno ±1°");

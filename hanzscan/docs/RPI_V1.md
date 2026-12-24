@@ -263,14 +263,48 @@ ztracené kroky či vůle narušují registraci průjezdů. Metadata uvádějí
 počet průjezdů, rámců, bodů bez dostupné historie a použitý profil.
 Body se průběžně ukládají do CSV, PLY vzniká po dokončení/STOP.
 
-Po ztrátě telefonu nebo výpadku platných dat LiDARu se pohyb bezpečně
-zruší, nikoli čeká na další řez. Starý režim po řezech zůstává jen pro
-kompatibilitu dřívějšího API, web nyní spouští plynulý režim.
+### High Density
+
+Zapni **High Density**, zvol základ 50 STEP/s, 20 průjezdů, rozsah 180°
+a korekci podle konkrétní montáže. Při 3200 STEP/otáčku vychází odhad pohybu
+10 min 35 s plus zpracování. LiDAR běží nepřetržitě. Pi opakuje pořadí
+50, 53, 47, 51, 49 a 52 STEP/s, aby následující průjezdy nevzorkovaly
+stejné dráhy. Přesné proložení paprsků není zaručené. Změna základu škáluje
+všechny rychlosti ve stejném poměru. Uvnitř průjezdu je rychlost konstantní.
+Nastavení rampy a min/max patří jen běžnému režimu a testům. V metadatech HD
+použij seznam `pass_speeds` pro skutečný plán, `motor_profile` popisuje
+první průjezd. Zbývající čas vychází z vydaných STEP a plánu, při rampě
+je odhad v rámci aktuálního průjezdu lineární. Nezahrnuje dobu exportu.
+
+Po dokončení HD se vypne motor, uloží se plný PLY a teprve poté se spustí
+filtr. V každé krychli o hraně 10 mm průměruje souřadnice a kvalitu alespoň
+dvou bodů. Osamocené body vynechá, takže může ztratit jemné detaily.
+Částečný sken po STOP se uloží bez filtru. Nech místo na CSV, PLY,
+filtrovaný soubor a dočasnou databázi SQLite ve složce skenu.
+
+### Sken po zamknutí telefonu
+
+**Pokračovat i bez prohlížeče** je ve webu při otevření zaškrtnuté.
+Při potvrzení plynulého skenu předá web Pi celý konečný plán. Zamknutí
+telefonu, zavření stránky ani odpojení Wi-Fi jej nepřeruší. Po návratu
+otevři stejnou adresu z telefonu či notebooku. Stav a STOP fungují i z jiné
+relace. Bez připojení nelze odeslat STOP. Zůstaň u zařízení s dostupným
+fyzickým odpojením napájení motoru. Server musí po celou dobu běžet na Pi.
+Při spuštění přes SSH použij službu nebo `nohup` s přesměrovanými vstupy
+a výstupy. Zavření okna SSH může jinak ukončit samotný server.
+
+Při vypnuté volbě, u ručních testů a starého API zůstává limit 5 sekund
+bez zprávy z původního prohlížeče. API vyžaduje pro nezávislý sken explicitně
+`background: true` na `/api/sweep`. Režim HD zapíná `high_density: true`
+a základ nastaví `hd_speed`. Výpadek platných dat LiDARu, STOP, aktivní
+koncové spínače při zapojené ochraně a dohled motorového procesu zůstávají
+účinné i bez prohlížeče.
 
 Každý sken je v nové složce `~/hanzscan-data/`:
 - `points.csv` průběžně ukládané XYZ, raw kvalita, oba úhly, vzdálenost;
 - `metadata.json` GPS a přesnost, náklon při začátku, stav, počty;
 - `scan.ply` po dokončení nebo řízeném STOP, včetně částečného výsledku.
+- `filtered.ply` po úspěšné filtraci HD, ve webu jako **PLY · filtr**.
 
 Při výpadku napájení může poslední zápis zůstat neúplný; CSV předchozích
 řezů zůstává, PLY nemusí vzniknout. V UI stáhneš aktuální PLY/JSON;
