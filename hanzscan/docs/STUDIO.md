@@ -1,4 +1,4 @@
-# HanzScan Studio 2.12.0
+# HanzScan Studio 2.12.1
 
 Studio je součástí webu na Raspberry Pi. Z ovládání otevři **Studio** nebo přidej k adrese serveru cestu `/studio`. Na RPi s V1.2 stačí [aktualizace a start](RPI_V1.md). Studio nevyžaduje internet, instalaci Node.js ani přístup ke cloudu.
 
@@ -53,16 +53,16 @@ Na panelu skeneru klikni na **Přehled v plném rozlišení** nebo ve Studiu vyb
 
 ## Outdoor a obrácení osy Z
 
-**Nový sken** — V panelu nastav **Filtr mračna → Outdoor** a zvol alespoň dva průjezdy nebo dvě celé otáčky. Při otevření ovládání je **Obrátit Z** zapnuté pro současné uchycení LiDARu. Před startem ho můžeš vypnout. Přepnutí profilu volbu zachová. Studio použije orientaci uloženou u konkrétního skenu. Výchozí filtr je 5 mm.
+**Nový sken** — V panelu nastav **Outdoor · 5 mm** pro blízké předměty nebo **Outdoor · 10 mm** pro širší okolí a zvol alespoň dva průjezdy nebo dvě celé otáčky. Při otevření ovládání je **Obrátit Z** zapnuté pro současné uchycení LiDARu. Před startem ho můžeš vypnout. Přepnutí profilu volbu zachová. Studio použije orientaci uloženou u konkrétního skenu. Výchozí filtr je 5 mm.
 
 - Po vypnutí motoru porovná Pi každý bod s body z opačného směru. U jednosměrné točny porovnává liché a sudé otáčky. Pokud zapneš zarovnání, použije se před porovnáním.
-- Stačí jeden soused v druhé skupině do vzdálenosti větší z hodnot 20 mm a 1,5 % vzdálenosti bodu od skeneru. V 5 m je to 75 mm. Zůstávají i jednotlivá měření v buňce, pokud našla protějšek. Výstup průměruje takto potvrzené body v buňkách o hraně 10 mm. Větší tolerance může spojit i odlišné blízké povrchy. Nejde o údaj o přesnosti.
+- Stačí jeden soused v druhé skupině do vzdálenosti větší z hodnot 20 mm a 1,5 % vzdálenosti bodu od skeneru. V 5 m je to 75 mm. Zůstávají i jednotlivá měření v buňce, pokud našla protějšek. Výstup průměruje takto potvrzené body v buňkách o hraně 5 nebo 10 mm podle zvoleného profilu. Obě velikosti používají stejnou vzdálenost pro vyhledání souseda. Větší tolerance může spojit i odlišné blízké povrchy. Nejde o údaj o přesnosti.
 - **Obrátit Z** změní pouze znaménko výšky vůči skeneru v náhledu, galerii, RGB a filtrovaném PLY. Nekoriguje náklon. Původní `scan.ply` a `points.csv` zůstávají nezměněné. Když je zvolen Outdoor, barvy odpovídají výšce −3 až +9 m nebo vzdálenosti 0 až 9 m.
 - **PLY · Outdoor** stáhne výsledek po zpracování. Při chybě nebo přerušení filtru zůstává původní PLY dostupné. Metadata uvádějí `filter_mode`, `flip_z`, `pass_counts`, `outdoor.supported_points` před průměrováním a `filtered_points` po něm.
 
 **Starší sken** — Ve Studiu otevři sken z historie nebo původní `scan.ply` z disku. Vyber **Outdoor · shoda průjezdů**, nastav **Obrátit Z** podle bočního pohledu a klikni na **Uložit výběr PLY**. Stáhne se celá vybraná varianta XYZ v metrech, včetně bodů mimo výřez, bez barvy a kvality. Soubor na Pi se nemění. V režimu Složení má druhý sken vlastní přepínač Z.
 
-Pokud Studio najde uložený Outdoor, použije ho přímo. Jinak ho počítá z původních souřadnic bez dodatečného zarovnání. U nových skenů v historii zná hranice průjezdů podle `pass_counts`. Ze starých či lokálních PLY je pouze odhaduje ze změn úhlu v pořadí měření. Přeskládané, sloučené nebo již filtrované PLY pro nový výpočet Outdoor nepoužívej. U hotového PLY stačí otevřít **Plná data** a případně obrátit Z. U samostatného souboru Studio nezná orientaci z metadat.
+Pokud Studio najde uložený Outdoor, použije ho přímo a zobrazí velikost buňky. Při otevření samotného původního PLY bez metadat používá pro výpočet Outdoor 10 mm. Přepočet vychází z původních souřadnic bez dodatečného zarovnání. U nových skenů v historii zná hranice průjezdů podle `pass_counts`. Ze starých či lokálních PLY je pouze odhaduje ze změn úhlu v pořadí měření. Přeskládané, sloučené nebo již filtrované PLY pro nový výpočet Outdoor nepoužívej. U hotového PLY stačí otevřít **Plná data** a případně obrátit Z. U samostatného souboru Studio nezná orientaci z metadat.
 
 ## Filtry a hustota
 

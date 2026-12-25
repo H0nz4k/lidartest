@@ -1,6 +1,6 @@
-# HanzScan 2.12.0 · 3D skener S9
+# HanzScan 2.12.1 · 3D skener S9
 
-**[Dřevník, strom a pozemek](docs/RPI_V2.md#dřevník-a-další-objekty)** mají vlastní profily pro točnu 360°. Pro detail polen začni zkouškou na 6 otáček. Po přerušení skenu můžeš [stáhnout uložené body a diagnostiku](docs/RPI_V2.md#přerušený-sken).
+**[Dřevník, strom a pozemek](docs/RPI_V2.md#dřevník-a-další-objekty)** mají vlastní profily pro točnu 360°. Pro detail polen začni zkouškou na 6 otáček s filtrem Outdoor 5 mm. Po přerušení skenu můžeš [stáhnout uložené body a diagnostiku](docs/RPI_V2.md#přerušený-sken).
 
 **[Uložit rentgen HTML](docs/STUDIO.md#rentgen)** vytvoří samostatný interaktivní pohled na sken, výřez nebo vrstvy spojené přes ICP. Soubor otevřeš i bez připojení ke skeneru.
 

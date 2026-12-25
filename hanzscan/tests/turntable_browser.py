@@ -14,7 +14,7 @@ def check_filter_help(page):
     if page.evaluate('CSS.supports("selector(::picker(select)) and (appearance:base-select)")'):
         field.evaluate("e=>e.scrollIntoView({block:'center'})")
         field.click()
-        for value,keyword in [("outdoor","odrazy"),("3","nářadí"),("5","interiéry"),
+        for value,keyword in [("outdoor5","Detail"),("outdoor","odrazy"),("3","nářadí"),("5","interiéry"),
                               ("10","půdorysy"),("20","mapa")]:
             option=field.locator(f'option[value="{value}"]')
             option.hover()
@@ -117,8 +117,8 @@ def check(browser, base):
     page.select_option("#voxel","5")
     assert page.locator('#turnProfiles [aria-pressed="true"]').count()==0
     page.select_option("#voxel","outdoor")
-    for profile,turns,base,voxel in (("woodTest360",6,50,"5"),("wood360",24,50,"5"),
-                                    ("tree360",18,75,"10"),("garden360",12,100,"outdoor")):
+    for profile,turns,base,voxel in (("woodTest360",6,50,"outdoor5"),("wood360",24,50,"outdoor5"),
+                                    ("tree360",18,75,"outdoor"),("garden360",12,100,"outdoor")):
         page.click("#"+profile)
         assert page.is_visible("#sceneHint") and page.is_checked("#hd")
         assert page.input_value("#passes")==str(turns) and page.input_value("#hdspeed")==str(base)

@@ -181,7 +181,8 @@ const Cloud = (()=>{
     return group;
   }
 
-  function outdoor(points,counts){
+  function outdoor(points,counts,mm=10){
+    if(mm!==5&&mm!==10)throw Error("Outdoor vyžaduje buňku 5 nebo 10 mm.");
     const group=passGroups(points,counts),n=group.length;
     const mask=2**Math.ceil(Math.log2(Math.max(64,n)))-1;
     const heads=new Uint32Array(mask+1),next=new Uint32Array(n),keep=new Uint8Array(n);
@@ -224,7 +225,7 @@ const Cloud = (()=>{
     for(let i=0,j=0;i<n;i++)if(keep[i]){
       selected[j++]=points[i*3];selected[j++]=points[i*3+1];selected[j++]=points[i*3+2];
     }
-    return voxel(selected,10,1);
+    return voxel(selected,mm,1);
   }
   function flipZ(p){
     for(let i=2;i<p.length;i+=3)p[i]=-p[i];

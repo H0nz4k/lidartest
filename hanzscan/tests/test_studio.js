@@ -49,6 +49,10 @@ function stream(str){
 })().catch(err=>{console.error(err);process.exit(1);});
 const scene=Float64Array.from([.495,0,.2,-.501,0,.2,6,0,.2,1,0,0,
                              .506,0,.2,-.499,0,.2,6.08,0,.2,1,0,.027]);
+const closePair=[1.001,0,0,1.008,0,0];
+assert.equal(Cloud.outdoor(closePair,[1,1]).length,3);
+assert.equal(Cloud.outdoor(closePair,[1,1],5).length,6);
+assert.throws(()=>Cloud.outdoor(closePair,[1,1],3),/Outdoor/);
 const clean=Cloud.outdoor(scene,[4,4]);
 assert.equal(clean.length,18);
 assert(clean.every((val,i)=>i%3!==2||Math.abs(val-.2)<1e-6));

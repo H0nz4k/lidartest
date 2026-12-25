@@ -56,7 +56,7 @@ onmessage=async({data})=>{
       source=await Cloud.parse(stream,(done,total)=>postMessage({done,total}));
       postMessage({ready:source.length/3});
     }else{
-      const points=data.mm==="outdoor"?Cloud.outdoor(source,data.counts):data.mm?Cloud.voxel(source,data.mm):new Float32Array(source);
+      const points=data.mm==="outdoor"?Cloud.outdoor(source,data.counts,data.outdoorMm):data.mm?Cloud.voxel(source,data.mm):new Float32Array(source);
       postMessage({points,mm:data.mm},[points.buffer]);
     }
   }catch(e){postMessage({error:e.message});}

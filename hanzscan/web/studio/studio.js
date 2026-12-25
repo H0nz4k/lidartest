@@ -272,6 +272,9 @@ function terminate(slot){
   slot.worker=null;slot.source=null;slot.points=null;slot.ready=false;
   slot.cache.clear();slot.pending=new Set();
 }
+function outdoorSize(slot){
+  return slot.scan?.filter_mode==="outdoor"&&slot.scan?.filter_voxel_mm===5?5:10;
+}
 function storedKey(){
   return A.scan?.filter_mode==="outdoor"?"outdoor":A.scan?.filter_voxel_mm;
 }
@@ -282,7 +285,7 @@ function cloudFor(mm){
 function request(slot,mm){
   if(!slot.ready||slot.cache.has(mm)||slot.pending.has(mm))return;
   slot.pending.add(mm);
-  slot.worker.postMessage({mm,counts:slot.scan?.pass_counts});
+  slot.worker.postMessage({mm,counts:slot.scan?.pass_counts,outdoorMm:outdoorSize(slot)});
 }
 function load(slot,full,raw=false){
   terminate(slot);
@@ -340,8 +343,8 @@ function update(){
   const keys=comparison?sizes:[stored?"stored":outdoor?"outdoor":Number($("filter").value)];
   $("outdoorNote").hidden=!outdoor&&!(stored&&storedKey()==="outdoor");
   $("outdoorNote").textContent=storedKey()==="outdoor"&&A.scan?.files.includes("filtered.ply")
-    ?"Outdoor · uložená shoda průjezdů, průměrování po 10 mm."
-    :A.scan?.pass_counts?"Outdoor · shoda průjezdů z původních dat, průměrování po 10 mm."
+    ?"Outdoor · uložená shoda průjezdů, průměrování po "+outdoorSize(A)+" mm."
+    :A.scan?.pass_counts?"Outdoor · shoda průjezdů z původních dat, průměrování po "+outdoorSize(A)+" mm."
     :"Outdoor odhaduje průjezdy z pořadí bodů. Použij původní scan.ply.";
   $("saveRay").hidden=$("saveView").hidden=comparison||mode==="merge";
   $("saveRay").disabled=$("saveView").disabled=true;
@@ -377,7 +380,7 @@ function selectA(scan,file){
   $("alignWalls").disabled=false;pressed($("alignWalls"),false);
   const stored=!!scan?.files.includes("filtered.ply"),filter=$("filter");
   filter.options[0].disabled=!stored;
-  filter.options[0].textContent=stored?"Uložený filtr · "+(storedKey()==="outdoor"?"Outdoor":(scan.filter_voxel_mm||"?")+" mm"):"Bez uloženého filtru";
+  filter.options[0].textContent=stored?"Uložený filtr · "+(storedKey()==="outdoor"?"Outdoor "+outdoorSize(A)+" mm":(scan.filter_voxel_mm||"?")+" mm"):"Bez uloženého filtru";
   filter.value=stored&&mode!=="single"?"stored":"0";
   $("history").value=scan?.id||"";
   if(file)history.replaceState(null,"",location.pathname);

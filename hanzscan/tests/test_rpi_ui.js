@@ -116,7 +116,8 @@ const latest=()=>calls.at(-1);
    assert.equal(b.one_way,true);assert.equal(b.arc,360);assert.equal(b.passes,n);
    if(mm){
      assert.equal(b.voxel_mm,mm);
-     assert.equal(b.filter_mode,id==="garden360"?"outdoor":"voxel");
+     assert.equal(b.filter_mode,"outdoor");
+     assert.equal(el("outdoorSize").textContent,String(mm));
      assert.equal(el("sceneHint").hidden,false);
      assert(!("clip" in b));
    }

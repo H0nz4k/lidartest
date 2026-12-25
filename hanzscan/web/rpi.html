@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V2.12.0</title>
+<title>HanzScan V2.12.1</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -107,7 +107,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V2.12.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.12.1</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -147,7 +147,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
     <option value="turn">Točna 360° · jedním směrem</option>
   </select></label>
   <div id="turnProfiles" role="group" aria-label="Profily točny 360°" hidden>
-    <div class="profile-label">Podle objektu · doporučená vzdálenost</div>
+    <div class="profile-label">Outdoor · doporučená vzdálenost</div>
     <button id="woodTest360" type="button" disabled><span>Dřevo · zkouška<small id="woodTest360Time"></small></span><small>0,5–1,5 m · 6× · HD 50 · 5 mm</small></button>
     <button id="wood360" type="button" disabled><span>Dřevo · detail<small id="wood360Time"></small></span><small>0,5–1,5 m · 24× · HD 50 · 5 mm</small></button>
     <button id="tree360" type="button" disabled><span>Strom<small id="tree360Time"></small></span><small>1,5–3 m · 18× · HD 75 · 10 mm</small></button>
@@ -177,7 +177,8 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
        <div class="adjust"><button type="button" id="theta-less" aria-label="Snížit korekci LiDARu o 0,1" title="Snížit korekci LiDARu o 0,1" disabled>−</button><input id="theta" type="number" step="any" inputmode="decimal"><button type="button" id="theta-more" aria-label="Zvýšit korekci LiDARu o 0,1" title="Zvýšit korekci LiDARu o 0,1" disabled>+</button></div></div><label>Směr otáčení<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div>
   <div class="grid" style="margin-top:8px">
    <label>Filtr mračna<select id="voxel" aria-describedby="voxelHint outdoorNote">
-    <option value="outdoor" data-help="Venkovní skeny. Omezuje náhodné odrazy porovnáním otáček.">Outdoor</option>
+    <option value="outdoor5" data-help="Detail venku. Porovná liché a sudé otáčky, shody průměruje po 5 mm.">Outdoor · 5 mm</option>
+    <option value="outdoor" data-help="Venkovní skeny. Omezuje náhodné odrazy porovnáním otáček.">Outdoor · 10 mm</option>
     <option value="3" data-help="Drobné detaily a nářadí. Pro husté skeny.">3 mm</option>
     <option value="5" data-help="Pro detail polen zblízka, běžné interiéry a nábytek." selected>5 mm</option>
     <option value="10" data-help="Kmeny stromů, celé místnosti, stěny a půdorysy.">10 mm</option>
@@ -186,7 +187,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
    <label>Barevné PLY<select id="exportmode"><option value="height">Výška</option><option value="distance">Vzdálenost</option></select></label>
   </div>
   <small id="voxelHint"></small>
-  <small id="outdoorNote" hidden>Outdoor porovná liché a sudé průjezdy a zprůměruje shody v buňkách 10 mm. Vyžaduje alespoň dva průjezdy nebo otáčky.</small>
+  <small id="outdoorNote" hidden>Outdoor porovná liché a sudé průjezdy a zprůměruje shody v buňkách <span id="outdoorSize">10</span> mm. Vyžaduje alespoň dva průjezdy nebo otáčky.</small>
   <label class="switch"><input id="flipZ" type="checkbox" checked>Obrátit Z pro náhled, RGB a filtr</label>
   <label class="switch"><input id="align" type="checkbox" checked>Zarovnat průjezdy po skenu</label>
   <label class="switch"><input id="background" type="checkbox" checked>Pokračovat i bez prohlížeče</label>
@@ -285,7 +286,7 @@ const sceneTips={
  garden360:"Pro skládání zachovej překryv pevných objektů. Na vzdálené větve se podívej i v původním PLY."
 };
 const turnProfiles={
- woodTest360:[6,50,"5"],wood360:[24,50,"5"],tree360:[18,75,"10"],garden360:[12,100,"outdoor"],
+ woodTest360:[6,50,"outdoor5"],wood360:[24,50,"outdoor5"],tree360:[18,75,"outdoor"],garden360:[12,100,"outdoor"],
  test360:[1,0],quick360:[3,0],shop360:[6,100],fine360:[12,50],
  bridge360:[4,0],balanced360:[20,100],indoor360:[50,50,"3"],outdoor360:[50,50,"outdoor"]
 };
@@ -335,6 +336,8 @@ for(const [id,[turns,base,filter]] of Object.entries(turnProfiles)){
   controls();
  };
 }
+function outdoorFilter(){return ["outdoor","outdoor5"].includes($("voxel").value)}
+function outdoorSize(){return $("voxel").value==="outdoor5"?5:10}
 function travelInfo(){
  const turn=turning(),s=state;
  if(!s)return;
@@ -365,7 +368,7 @@ function travelInfo(){
    // Manually selecting four rotations must not exclude a scan from export.
    if(id==="bridge360"&&!matches)bridge=false;
    btn.setAttribute("aria-pressed",String(matches&&(id!=="bridge360"||bridge)));
-   const incompatible=turns===1&&$("voxel").value==="outdoor";
+   const incompatible=turns===1&&outdoorFilter();
    btn.disabled=$("drive").disabled||incompatible;
    btn.title=incompatible?"Outdoor vyžaduje alespoň dvě otáčky":sceneTips[id]||"Použít profil bez spuštění motoru";
    const eta=Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");
@@ -389,15 +392,16 @@ function travelInfo(){
    $("voxelHint").textContent=help;
   }
  }
- const outdoor=$("voxel").value==="outdoor";
+ const outdoor=outdoorFilter();
  $("outdoorNote").hidden=!outdoor;
+ if(outdoor)$("outdoorSize").textContent=String(outdoorSize());
  $("passes").min=outdoor?2:1;
  if(outdoor)$("unit").textContent=turn?"Otáčky (2–100)":"Průjezdy (2–100)";
  $("travelHint").textContent=note;
 }
 function driveDefaults(){
  bridge=false;
- $("passes").value=turning()&&$("voxel").value!=="outdoor"?"1":"2";
+ $("passes").value=turning()&&!outdoorFilter()?"1":"2";
  $("arc").value=turning()?"360":String(state.max_angle);
  if(turning()){
   $("hd").checked=false;$("hdspeed").value="50";$("background").checked=false;
@@ -526,11 +530,11 @@ function show(s){
  if(plan?.high_density)$("profile").textContent="High Density"+(running&&plan.speed?" · "+plan.speed+" STEP/s":"");
  $("eta").textContent=running?"Zbývá asi "+duration(plan.remaining_s)+" pohybu"+(plan.background?" · běží na Pi i bez spojení":" · vyžaduje spojení"):"";
  if(running&&plan.filter_mode){
-  $("voxel").value=plan.filter_mode==="outdoor"?"outdoor":String(plan.voxel_mm);
+  $("voxel").value=plan.filter_mode==="outdoor"?(plan.voxel_mm===5?"outdoor5":"outdoor"):String(plan.voxel_mm);
   $("flipZ").checked=plan.flip_z;
  }
- const filter=s.filter_mode==="outdoor"?"Outdoor":s.voxel_mm+" mm";
- $("filtered").textContent=s.filter_mode==="outdoor"?"PLY · Outdoor":"PLY · filtr";
+ const filter=(s.filter_mode==="outdoor"?"Outdoor ":"")+s.voxel_mm+" mm";
+ $("filtered").textContent=s.filter_mode==="outdoor"?"PLY · Outdoor "+s.voxel_mm+" mm":"PLY · filtr";
  $("filter-note").textContent=(s.filtered?filter+" · "+(s.filtered_points||0).toLocaleString("cs-CZ")+" bodů · zarovnáno "+(s.aligned_count||0)+" průjezdů. ":"")+(s.flip_z?"Z obráceno v náhledu, RGB a filtru. Originál beze změny. ":"")+(s.filter_note||"");
  const t=s.step_timing;
  $("timing").textContent=t?.n?"Rozestupy STEP "+t.min_ms.toFixed(2)+"–"+t.max_ms.toFixed(2)+" ms · největší odchylka "+t.max_error_ms.toFixed(2)+" ms":"";
@@ -605,9 +609,9 @@ async function act(name,body){
    if(name==="sweep"){
     const raw=$("theta").value;
     if(raw===""||!Number.isFinite(Number(raw)))throw Error("Zadej korekci úhlu LiDARu ve stupních.");
-    body.filter_mode=$("voxel").value==="outdoor"?"outdoor":"voxel";
+    body.filter_mode=outdoorFilter()?"outdoor":"voxel";
     body.flip_z=$("flipZ").checked===true;
-    body.voxel_mm=body.filter_mode==="outdoor"?10:Number($("voxel").value||5);
+    body.voxel_mm=body.filter_mode==="outdoor"?outdoorSize():Number($("voxel").value||5);
     body.color_mode=$("exportmode").value||"height";
     body.align=$("align").checked===true;
     body.theta_zero=Number(raw);body.background=$("background").checked===true;
@@ -630,7 +634,7 @@ $("start").onclick=()=>{
   const gps=position();
   const passes=Number($("passes").value),direction=$("sweepdir").value;
   if(!Number.isInteger(passes)||passes<1||passes>100)throw Error("Zadej celý počet průjezdů od 1 do 100.");
-  if($("voxel").value==="outdoor"&&passes<2)throw Error("Outdoor vyžaduje alespoň 2 průjezdy nebo otáčky.");
+  if(outdoorFilter()&&passes<2)throw Error("Outdoor vyžaduje alespoň 2 průjezdy nebo otáčky.");
   const offline=$("background").checked?" Sken pokračuje i po odpojení prohlížeče.":" Při ztrátě spojení se sken zastaví.";
   const mode=$("hd").checked?"High Density, základ "+$("hdspeed").value+" STEP/s, ":"Plynulý sken ";
   if(one_way){

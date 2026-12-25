@@ -1022,7 +1022,7 @@ class ScanFile:
         from contextlib import closing
 
         outdoor=self.meta.get("filter_mode")=="outdoor"
-        mm=10 if outdoor else self.meta.get("voxel_mm",10)
+        mm=self.meta.get("voxel_mm",10)
         minimum=1 if outdoor else 2
         scale=1000/mm
         sign=-1 if self.meta.get("flip_z") else 1
@@ -1231,7 +1231,9 @@ class Controller:
                     raise ValueError("Neplatný filtr nebo orientace Z")
                 if settings.filter_mode=="outdoor" and passes<2:
                     raise ValueError("Outdoor vyžaduje alespoň 2 průjezdy nebo otáčky.")
-                settings.voxel_mm=10 if settings.filter_mode=="outdoor" else data.get("voxel_mm",10)
+                settings.voxel_mm=data.get("voxel_mm",10)
+                if settings.filter_mode=="outdoor" and settings.voxel_mm not in (5,10):
+                    raise ValueError("Outdoor vyžaduje buňku 5 nebo 10 mm")
                 settings.color_mode=data.get("color_mode","height")
                 settings.align=data.get("align",True) is True
                 if type(settings.voxel_mm) is not int or settings.voxel_mm not in (3,5,10,20):

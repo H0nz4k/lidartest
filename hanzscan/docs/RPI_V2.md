@@ -1,4 +1,4 @@
-# HanzScan 2.12.0 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.12.1 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -34,7 +34,7 @@ Pi zaznamenává profil i při povoleném běhu bez prohlížeče. Pokud má pla
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.12.0 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.12.1 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -101,14 +101,14 @@ Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné v
 
 ## Nastavení na notebooku a telefonu
 
-V režimu **Točna 360°** vyber jeden z dvanácti profilů. Výběr nastaví počet otáček a rychlost. Profily podle objektu a Maximum nastaví i filtr. Všechny profily zachovají směr, korekce, zarovnání, obarvení a volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
+V režimu **Točna 360°** vyber jeden z dvanácti profilů. Výběr nastaví počet otáček a rychlost. Profily Outdoor podle vzdálenosti a Maximum nastaví i filtr. Všechny profily zachovají směr, korekce, zarovnání, obarvení a volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
 
 | Profil | Otáčky | Rychlost v STEP/s | Čas pohybu |
 |---|---:|---|---:|
-| Dřevo · zkouška | 6 | HD 50, filtr 5 mm | 6:35 |
-| Dřevo · detail | 24 | HD 50, filtr 5 mm | 25:41 |
-| Strom | 18 | HD 75, filtr 10 mm | 12:53 |
-| Pozemek | 12 | HD 100, Outdoor | 6:28 |
+| Dřevo · zkouška | 6 | HD 50, Outdoor 5 mm | 6:35 |
+| Dřevo · detail | 24 | HD 50, Outdoor 5 mm | 25:41 |
+| Strom | 18 | HD 75, Outdoor 10 mm | 12:53 |
+| Pozemek | 12 | HD 100, Outdoor 10 mm | 6:28 |
 | Test (výchozí) | 1 | 100 → 350, rampa 800 | 0:13 |
 | Rychlý | 3 | 100 → 350, rampa 800 | 0:31 |
 | Spojovací | 4 | 100 → 350, rampa 800 | 0:40 |
@@ -136,7 +136,7 @@ Klepni na − nebo +, napiš číslo přímo nebo v poli použij ↑ a ↓. Shif
 
 Začni profilem **Dřevo · zkouška** asi 0,8–1 m před čely polen, přibližně v polovině výšky hranice. **Dosah náhledu** přepni na 2 m. Změní se pouze zobrazení, v originálu zůstane i okolí. Zkontroluj ve Studiu **Plné body → Půdorys → Výřez**. Pokud jsou vidět spáry mezi poleny, zkus **Dřevo · detail**. Když je část dřeva schovaná, posuň skener o 30–50 cm stranou. Nech v obou záběrech sloupek dřevníku a další pevné hrany pro ICP.
 
-Pro dřevo počítej s odstupem 0,5–1,5 m. Filtr 5 mm udává velikost buňky při průměrování. Přesnost a množství detailů ověř na původním PLY. **Strom** počítá s odstupem 1,5–3 m a **Pozemek** s 3–6 m. Vzdálenosti slouží k volbě stanoviště. Všechny čtyři profily využívají rampu 800 a souvislou rotaci 360°.
+Pro dřevo počítej s odstupem 0,5–1,5 m. Outdoor 5 mm porovná liché a sudé otáčky a potvrzené body zprůměruje v menších buňkách. Při stejné scéně tak může zachovat víc bodů než Outdoor 10 mm. Velikost buňky neurčuje přesnost měření. Množství detailů ověř na původním PLY. **Strom** počítá s odstupem 1,5–3 m a **Pozemek** s 3–6 m. Vzdálenosti slouží k volbě stanoviště. Všechny čtyři profily využívají rampu 800 a souvislou rotaci 360°.
 
 ### Nápověda k filtrům
 

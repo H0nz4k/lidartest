@@ -65,10 +65,19 @@ class OutdoorTest(unittest.TestCase):
         self.assertEqual(s.meta["filtered_points"],0)
         self.assertIn("Outdoor",s.meta["filter_note"])
 
+    def test_detail_supported_pair(self):
+        s=ScanFile(self.root,dict(mode="continuous",passes=2,filter_mode="outdoor"))
+        s.append_rows([(1.001,0,0,2,0,0,0,1),(1.008,0,0,2,0,0,0,2)])
+        for mm,count in [(10,1),(5,2)]:
+            s.meta["voxel_mm"]=mm
+            s.filter_cloud(self.stop)
+            self.assertEqual(s.meta["filter_voxel_mm"],mm)
+            self.assertEqual(s.meta["filtered_points"],count)
+
     def test_reject_bad_start(self):
         cfg=SimpleNamespace(data=self.root,steps_per_rev=3200,max_angle=180,theta_zero=103)
         controller=Controller(cfg,FakeSensors(),FakeMotor())
-        for options in [dict(filter_mode="outdoor",passes=1),dict(filter_mode="novel"),
+        for options in [dict(filter_mode="outdoor",passes=1),dict(filter_mode="novel"),dict(filter_mode="outdoor",passes=2,voxel_mm=3),
                         dict(flip_z=1),dict(flip_z="false")]:
             with self.assertRaises(ValueError):
                 controller.start("test-outdoor-session","sweep",dict(arc=180,confirmed=True,**options))
