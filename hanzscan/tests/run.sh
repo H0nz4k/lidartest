@@ -19,6 +19,7 @@ python3 tests/test_scan_archive.py
 for script in web/studio/*.js; do node --check "$script"; done
 node tests/test_studio.js
 node tests/test_icp.js
+node tests/test_surface.js
 node tests/test_geometry.js
 node tests/test_panel_ui.js
 node tests/test_rpi_ui.js

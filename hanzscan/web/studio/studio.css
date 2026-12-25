@@ -118,3 +118,23 @@ select,.source select,label select{height:42px;padding-block:0;line-height:norma
 .station .warning{color:#ffbf78}
 #legend.assembly:before{display:none}
 #icpActions{margin-top:10px}
+
+/* The rendering controls stay with the view, including on narrow screens. */
+#detailBar{display:flex;flex-wrap:wrap;gap:7px 12px;align-items:center;margin-bottom:9px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+#styles{display:grid;grid-template-columns:repeat(4,1fr)}
+#styles button{white-space:nowrap}
+#detailStats{flex:1 1 190px;font-size:13px;font-variant-numeric:tabular-nums}
+#drawHint{display:block}
+#meshLabel{margin:0;display:flex;align-items:center;gap:7px}
+#meshStep{width:auto;margin:0}
+#drawing.crop{cursor:crosshair}
+#cropBox{position:absolute;background:#58eccd21;border:1px solid #78ffe5;pointer-events:none}
+#crop[aria-pressed=true]{color:#ffe0a6;border-color:#ffc769;background:#50391b}
+@media(max-width:600px){
+ #styles{width:100%;gap:3px;grid-template-columns:repeat(4,minmax(0,1fr))}
+ #styles button{padding-inline:1px;font-size:clamp(11px,3.3vw,13px)}
+ #detailStats{flex-basis:100%}
+ #drawHint{display:inline;margin-left:6px}
+ #meshLabel{width:100%;justify-content:space-between}
+ #stage{height:clamp(305px,48vh,630px)}
+}

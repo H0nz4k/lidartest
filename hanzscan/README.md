@@ -1,4 +1,6 @@
-# HanzScan 2.7.0 · 3D skener S9
+# HanzScan 2.8.0 · 3D skener S9
+
+**[Studio → 3D pohled](docs/STUDIO.md#3d-pohled-a-výřez)** přepíná mezi náhledem, plnými body, povrchem a body se sítí. V půdorysu můžeš vyříznout strom, prohlédnout si ho z různých stran a uložit výběr do PLY.
 
 **[Studio → Složení](docs/STUDIO.md#automatické-složení-přes-icp)** zarovná 2 až 6 skenů včetně výškového rozdílu. Výsledek si zkontroluješ po vrstvách a stáhneš jako společné PLY.
 

@@ -72,6 +72,58 @@ def exercise(browser,base,fallback):
     page.click("[data-tab=single]")
     page.wait_for_function("tiles.length===1 && activePoints?.length===5202*3")
     assert page.evaluate("!!gl")== (not fallback)
+    # Select a region in the preview and verify its export still uses all points.
+    page.click("[data-view=top]")
+    page.click("[data-style=preview]")
+    page.wait_for_function("tiles[0].layers[0][0].length===651*3")
+    page.select_option("#color","local")
+    page.wait_for_function("$('legend').textContent.includes('Výška výběru')")
+    initial_scale=page.evaluate("heightScale()")
+    pose=page.evaluate("[yaw,pitch,zoom,panX,panY]")
+    page.click("#crop")
+    box=page.locator("#drawing").bounding_box()
+    left,top=box["x"],box["y"]
+    page.mouse.move(left+.32*box["width"],top+.29*box["height"])
+    page.mouse.down()
+    page.mouse.move(left+.62*box["width"],top+.7*box["height"])
+    page.mouse.up()
+    page.wait_for_function("detailView.cropped")
+    count=page.evaluate("detailView.selected().length/3")
+    assert 20<count<5202
+    assert page.evaluate("heightScale()[1]")<initial_scale[1]
+    with page.expect_download() as crop:
+        page.click("#saveView")
+    assert f"element vertex {count}\n" in crop.value.path().read_text()
+    page.click("#uncrop")
+    page.click("[data-style=full]")
+    page.wait_for_function("tiles[0].layers[0][0].length===5202*3")
+    assert page.evaluate("[yaw,pitch,zoom,panX,panY]")==pose
+    assert page.evaluate("heightScale()")==initial_scale
+    if fallback:
+        assert page.is_disabled("[data-style=surface]")
+    else:
+        page.evaluate("""()=>{
+          document.querySelector('[data-style=surface]').click();
+          document.querySelector('[data-style=preview]').click();
+        }""")
+        page.wait_for_function("!detailView.surfaceOnly && tiles[0].layers[0][0].length===651*3")
+        page.click("[data-style=surface]")
+        page.wait_for_function("detailView.surfaceOnly && !animation")
+        assert page.is_disabled("#measure")
+        assert page.evaluate("heightScale()")==initial_scale
+        assert page.evaluate("gl.renderer.getContext().getError()===0")
+        with page.expect_download() as snapshot:
+            page.click("#png")
+        assert snapshot.value.path().read_bytes().startswith(b"\x89PNG")
+        page.select_option("#meshStep",".06")
+        page.wait_for_function("detailView.surfaceOnly && $('drawHint').textContent.includes('60 mm')")
+        page.click("[data-style=mixed]")
+        page.wait_for_function("!animation")
+        assert page.evaluate("gl.renderer.getContext().getError()===0")
+        page.click("[data-style=full]")
+        assert page.evaluate("[yaw,pitch,zoom,panX,panY]")==pose
+        assert page.is_enabled("#measure")
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
     z=page.evaluate("activePoints[2]")
     page.check("#flipZ")
     assert page.evaluate("activePoints[2]")==-z
@@ -150,7 +202,7 @@ def main():
                     browser.close()
             finally:
                 srv.shutdown()
-    print("PASS: desktop WebGL, mobile Canvas, gallery, six full views, zoom, keyboard, filters, density, pairing, distances, PLY, PNG, STOP")
+    print("PASS: desktop WebGL, mobile Canvas, gallery, surface, preview, crop, six full views, zoom, keyboard, filters, density, pairing, distances, PLY, PNG, STOP")
 
 
 if __name__=="__main__":

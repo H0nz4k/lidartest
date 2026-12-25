@@ -1,6 +1,26 @@
-# HanzScan Studio 2.7.0
+# HanzScan Studio 2.8.0
 
 Studio je součástí webu na Raspberry Pi. Z ovládání otevři **Studio** nebo přidej k adrese serveru cestu `/studio`. Na RPi s V1.2 stačí [aktualizace a start](RPI_V1.md). Studio nevyžaduje internet, instalaci Node.js ani přístup ke cloudu.
+
+## 3D pohled a výřez
+
+V **3D pohledu** otevři soubor z historie nebo místní ASCII PLY v metrech. Pro společnou mapu můžeš znovu otevřít i **Sloučené PLY** z ICP. Ovládání nad scénou zachová úhel pohledu a přiblížení při přepnutí vykreslení stejného výběru.
+
+| Tlačítko | Co se zobrazí |
+| --- | --- |
+| Náhled ⅛ | Každý osmý bod aktuálního výběru. Na ovládacím panelu skeneru se podíl vzorků mění podle velikosti souboru. |
+| Plné body | Všechny body načteného skenu nebo jeho výřezu. Tlačítko vypíná filtr. Už filtrovaný soubor na disku neobsahuje vynechaná měření. |
+| Povrch | Odhad obálky vyhlazením obsazených prostorových buněk. Větve se mohou zesílit nebo spojit. Povrch neslouží k měření. |
+| Body + síť | Naměřené body s drátěnou obálkou. Měření používá pouze skutečné body. |
+
+**Jak vybrat strom**
+
+1. Zvol **Plné body → Půdorys → Výřez**. Tažením vyznač obdélník okolo stromu. Výběr zahrne celou hloubku zobrazeného řezu včetně bodů za objektem.
+2. Přepni na boční pohled. Dalším výřezem můžeš odstranit zem nebo vzdálené větve. Tlačítko **Celý sken** výběr zruší. Změna filtru, záložky nebo zdroje ho také zruší.
+3. V poli **Barva** vyzkoušej **Výška · podle výběru**. Barevná škála pokryje rozsah Z vybraných bodů a zůstane stejná v náhledu i na povrchu. Další možnosti jsou pevná výšková škála, vzdálenost od skeneru a hloubka v pohledu. Jde o výpočet ze souřadnic XYZ. Skutečné barvy scény samotný S9 neměří.
+4. **Uložit výběr PLY** stáhne XYZ všech vybraných bodů po aktuálním filtru, i když je vidět jen osmina. Pro obrázek s barvami nebo povrchem použij **Uložit PNG**. Původní soubory v historii se nemění.
+
+Povrch se počítá v samostatném vlákně prohlížeče a k vykreslení potřebuje WebGL 2. Při přepnutí na body se rozpracovaný výpočet zruší. Velikost buňky lze zvolit ručně. Studio ji při překročení limitu mřížky nebo počtu trojúhelníků automaticky zvětší a ukáže použitou hodnotu. Pro jemnější detail vyber menší část skenu. Obálka může vyplnit drobné mezery a nezachycuje skutečnou zadní stranu objektu.
 
 ## Přehled
 
@@ -36,7 +56,7 @@ Pokud Studio najde uložený Outdoor, použije ho přímo. Jinak ho počítá z 
 
 ## Filtry a hustota
 
-Studio otevírá nejprve uložený filtr. Pokud chybí, načte plný barevný export se zarovnáním, pokud je dostupné, případně původní PLY. Režim **4 filtry** ukazuje buňky 3, 5, 10 a 20 mm se stejnou kamerou. Každá obsahuje alespoň dvě měření, která se nahradí průměrem jejich souřadnic. Při shodě velikosti má přednost přímo uložený filtr. Ostatní velikosti počítá prohlížeč z plných dat. Přepočet z barevného exportu může kvůli zaokrouhlení XYZ na hranicích buněk mírně změnit počty. Lokální PLY se vždy považuje za vstup. Pro srovnání otevři plný soubor, ne dříve filtrovanou kopii.
+V záložce 3D pohled se nový sken otevře v plném rozlišení. Ostatní záložky při výběru nového skenu přednostně nastaví uložený filtr, pokud je dostupný. Pro plná data se použije barevný export se zarovnáním, pokud existuje, jinak původní PLY. Režim **4 filtry** ukazuje buňky 3, 5, 10 a 20 mm se stejnou kamerou. Každá obsahuje alespoň dvě měření, která se nahradí průměrem jejich souřadnic. Při shodě velikosti má přednost přímo uložený filtr. Ostatní velikosti počítá prohlížeč z plných dat. Přepočet z barevného exportu může kvůli zaokrouhlení XYZ na hranicích buněk mírně změnit počty. Lokální PLY se vždy považuje za vstup. Pro srovnání otevři plný soubor, ne dříve filtrovanou kopii.
 
 **Hustota** počítá všechny body aktuálního výběru v políčkách projekce. Jas zvýrazňuje i slabě zastoupená místa. Velikost políček závisí na velikosti bodu, přiblížení a rozlišení displeje. Pro hustotu původních měření vyber plná data. Pro porovnání dvou různých pozic zachovej měřítko. Nejde o počet bodů na metr čtvereční.
 

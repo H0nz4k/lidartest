@@ -12,8 +12,23 @@ function notice(t){
 const labels={height:"Výška od −2 do +2 m",range:"Vzdálenost od 0 do 4 m",depth:"Hloubka od vzdálených bodů po blízké"};
 const outsideLabels={...labels,height:"Výška od −3 do +9 m",range:"Vzdálenost od 0 do 9 m"};
 function outside(){
-  return mode!=="compare"&&($("filter").value==="outdoor"||($("filter").value==="stored"&&storedKey()==="outdoor"));
+  return mode!=="compare"&&((A.scan?.filter_mode==="outdoor"&&$("filter").value==="0")||$("filter").value==="outdoor"||($("filter").value==="stored"&&storedKey()==="outdoor"));
 }
+// Keep the same colour scale when switching from all points to a preview
+// or a surface. All comparison tiles also share the same scale.
+let rangeSource=null,localScale=null;
+function heightScale(){
+  if($("color").value!=="local")return outside()?[-3,12]:[-2,4];
+  const p=detailView.selected();
+  if(!p?.length)return [-2,4];
+  if(rangeSource!==p){
+    let low=Infinity,high=-Infinity;
+    for(let i=2;i<p.length;i+=3){low=Math.min(low,p[i]);high=Math.max(high,p[i]);}
+    rangeSource=p;localScale=high>low?[low,high-low]:[low-.5,1];
+  }
+  return localScale;
+}
+const colorIndex=()=>({height:0,local:0,range:1,depth:2})[$("color").value];
 const cuts=["all","near","far","slice"];
 let mode="single",view="orbit",yaw=-32,pitch=24,zoom=1,panX=0,panY=0,radius=1;
 let orientationOffset=0;
@@ -23,6 +38,7 @@ const clamp=(val,lo,hi)=>Math.max(lo,Math.min(hi,val));
 
 const A={cache:new Map()},B={cache:new Map()};
 const assembly=createAssembly();
+const detailView=createDetail();
 const automatic=()=>mode==="merge"&&assembly.active;
 const dot=(axis,x,y,z)=>axis[0]*x+axis[1]*y+axis[2]*z;
 function visible(depth,cut){
@@ -42,11 +58,11 @@ function initGPU(){
   renderer.setClearColor(0x07121d);
   renderer.autoClear=false;
   const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera();
-  const uniforms=Object.fromEntries(["right","up","eye","scale","offset","diam","colorBy","cut","span","layer","outside"].map(k=>[k,{value:0}]));
+  const uniforms=Object.fromEntries(["right","up","eye","scale","offset","diam","colorBy","cut","span","layer","outside","heightScale"].map(k=>[k,{value:0}]));
   const material=new THREE.ShaderMaterial({uniforms,
     vertexShader:`
     uniform vec3 right, up, eye;
-    uniform vec2 scale, offset;
+    uniform vec2 scale, offset, heightScale;
     uniform float diam, span;
     uniform int colorBy, cut, layer, outside;
     varying vec3 tint;
@@ -64,7 +80,7 @@ function initGPU(){
       tint=layer==1?vec3(.34,.87,.80):layer==2?vec3(1.,.70,.37):
         layer==3?vec3(.69,.60,1.):layer==4?vec3(.98,.51,.71):
         layer==5?vec3(.54,.77,1.):layer==6?vec3(.83,.93,.43):
-        palette(colorBy==0?(outside==1?(position.z+3.)/12.:(position.z+2.)/4.):
+        palette(colorBy==0?(position.z-heightScale.x)/heightScale.y:
           colorBy==1?length(position)/(outside==1?9.:4.):.5+.5*z/span);
     }`,
     fragmentShader:`varying vec3 tint; void main(){gl_FragColor=vec4(tint,1.);}`
@@ -73,7 +89,7 @@ function initGPU(){
   points.frustumCulled=false;scene.add(points);
   const geometries=new Map();
   gl={renderer,scene,camera,uniforms,points,geometries};
-  gpu.addEventListener("webglcontextlost",event=>{event.preventDefault();gl=null;render();});
+  gpu.addEventListener("webglcontextlost",event=>{event.preventDefault();gl=null;detailView.sync();render();});
 }
 try{initGPU();}catch(e){console.warn(e);}
 function drawGPU(tile,points,layer){
@@ -87,13 +103,13 @@ function drawGPU(tile,points,layer){
   const {x,y,w,h,axes,k,ox,oy,cut,size}=tile;
   const params={right:axes[0],up:axes[1],eye:axes[2],scale:[2*k/w,2*k/h],
     offset:[2*(ox-x)/w-1,1-2*(oy-y)/h],diam:size,span:radius,cut,layer,outside:outside()?1:0,
-    colorBy:["height","range","depth"].indexOf($("color").value)};
+    colorBy:colorIndex(),heightScale:heightScale()};
   for(const key in params)uniforms[key].value=params[key];
   renderer.setViewport(x,canvas.height-y-h,w,h);
   renderer.render(scene,camera);
 }
 function drawCPU(t){
-  const outdoor=outside();
+  const outdoor=outside(),[low,span]=heightScale();
   const density=mode==="density",bin=density?Math.max(1,Math.round(t.size)):1;
   const w=Math.ceil(t.w/bin),h=Math.ceil(t.h/bin),img=ctx.createImageData(w,h);
   const depth=new Float32Array(w*h),shade=$("color").value;
@@ -106,7 +122,7 @@ function drawCPU(t){
       const X=Math.floor((t.ox-t.x+t.k*dot(u,x,y,z))/bin),Y=Math.floor((t.oy-t.y-t.k*dot(v,x,y,z))/bin);
       if(X<0||X>=w||Y<0||Y>=h)continue;
       if(density){depth[Y*w+X]++;continue;}
-      const val=shade==="height"?(outdoor?(z+3)/12:(z+2)/4):shade==="range"?Math.sqrt(x*x+y*y+z*z)/(outdoor?9:4):.5+.5*d/radius;
+      const val=(shade==="height"||shade==="local")?(z-low)/span:shade==="range"?Math.sqrt(x*x+y*y+z*z)/(outdoor?9:4):.5+.5*d/radius;
       const rgb=layer?assembly.colors[layer-1]:ramp[clamp(Math.round(val*255),0,255)];
       const size=Math.round(t.size),start=-Math.floor(size/2);
       for(let j=start;j<start+size;j++)for(let l=start;l<start+size;l++){
@@ -162,6 +178,7 @@ function annotate(t){
   ctx.restore();
 }
 function render(){
+  if(rangeSource!==detailView.selected())rangeSource=null;
   if(!animation)animation=requestAnimationFrame(paint);
 }
 function paint(){
@@ -175,7 +192,7 @@ function paint(){
   gpu.hidden=!useGPU;
   if(gl){
     if(gpu.width!==w||gpu.height!==h)gl.renderer.setSize(w,h,false);
-    gl.renderer.clear();
+    gl.renderer.setClearColor(0x07121d);gl.renderer.clear();
   }
   const axes=Cloud.basis(yaw,pitch),cut=cuts.indexOf($("cut").value);
   const size=Math.max(1,Number($("size").value)*dpr*(mode==="compare"?.55:1));
@@ -189,7 +206,7 @@ function paint(){
   }
   for(let i=0;i<cols*cols;i++){
     const x=(i%cols)*(tw+2),y=Math.floor(i/cols)*(th+2);
-    const p=split?cloudFor(sizes[i]):activePoints;
+    const p=split?cloudFor(sizes[i]):detailView.displayed();
     if(!p)continue;
     let layers=[[p,joining?1:0]];
     if(automatic())layers=assembly.layers(p);
@@ -199,8 +216,16 @@ function paint(){
     }
     const title=split?sizes[i]+" mm · "+fmt(p.length/3):"";
     const tile={x,y,w:tw,h:th,k,ox:x+tw*(.5+panX),oy:y+th*(.5+panY),axes,cut,size,layers,title};
+    const center=detailView.center;
+    if(center){
+      tile.ox-=k*dot(axes[0],...center);
+      tile.oy+=k*dot(axes[1],...center);
+    }
     tiles.push(tile);
-    if(useGPU){for(const [pts,layer] of layers)if(pts.length)drawGPU(tile,pts,layer);}
+    if(useGPU){
+      if(!detailView.surfaceOnly)for(const [pts,layer] of layers)if(pts.length)drawGPU(tile,pts,layer);
+      detailView.draw(tile);
+    }
     else drawCPU(tile);
     annotate(tile);
   }
@@ -215,6 +240,11 @@ function paint(){
     return;
   }
   $("legend").className=mode;
+  if(!joining&&mode!=="density"&&$("color").value==="local"){
+    const [lo,span]=heightScale();
+    $("legend").textContent="Výška výběru · "+fmt(+lo.toFixed(2))+" až "+fmt(+(lo+span).toFixed(2))+" m";
+    return;
+  }
   if(mode!=="density")$("legend").textContent=joining?"Tyrkysová · první sken / oranžová · druhý sken":(outside()?outsideLabels:labels)[$("color").value];
 }
 function scanTitle(scan){
@@ -264,7 +294,7 @@ function load(slot,full,raw=false){
     if(worker!==slot.worker)return;
     terminate(slot);notice(prefix+message);
     if(slot===B)clearB();
-    else{activePoints=null;render();}
+    else{activePoints=null;detailView.sync();render();}
   }
   worker.onerror=e=>fail(e.message||"Prohlížeč nezvládl zpracovat soubor.");
   worker.onmessage=({data})=>{
@@ -308,7 +338,7 @@ function update(){
   const comparison=mode==="compare",stored=$("filter").value==="stored";
   const outdoor=$("filter").value==="outdoor"&&!comparison;
   const keys=comparison?sizes:[stored?"stored":outdoor?"outdoor":Number($("filter").value)];
-  $("outdoorNote").hidden=!outside();
+  $("outdoorNote").hidden=!outdoor&&!(stored&&storedKey()==="outdoor");
   $("outdoorNote").textContent=storedKey()==="outdoor"&&A.scan?.files.includes("filtered.ply")
     ?"Outdoor · uložená shoda průjezdů, průměrování po 10 mm."
     :A.scan?.pass_counts?"Outdoor · shoda průjezdů z původních dat, průměrování po 10 mm."
@@ -322,7 +352,7 @@ function update(){
     const raw=outdoor&&!needStored&&!A.file;
     const name=raw?"scan.ply":sourceName(A,!needStored);
     if(name!==A.source){
-      activePoints=null;load(A,!needStored,raw);render();return;
+      activePoints=null;detailView.sync();load(A,!needStored,raw);render();return;
     }
     if(!A.ready)return;
     if(needStored)request(A,0);
@@ -330,6 +360,7 @@ function update(){
     notice("Připravuji mračno · "+(keys.length-missing.length)+"/"+keys.length);
   }else if(!B.worker||B.points)notice("");
   activePoints=cloudFor(keys[0])||null;
+  detailView.sync();
   if(automatic())assembly.checkReference();
   $("saveView").disabled=!activePoints?.length||!!exporting;
   if(!A.fitted&&activePoints?.length){
@@ -339,7 +370,7 @@ function update(){
   assembly.sync();info();render();
 }
 function selectA(scan,file){
-  assembly.reset(true);terminate(A);clearB();clearMarks();
+  detailView.reset();assembly.reset(true);terminate(A);clearB();clearMarks();
   $("atlasZ").checked=$("flipZ").checked=!!scan?.flip_z;
   overview.reset();
   A.scan=scan;A.file=file;A.stored=null;A.fitted=false;activePoints=null;orientationOffset=0;
@@ -347,7 +378,7 @@ function selectA(scan,file){
   const stored=!!scan?.files.includes("filtered.ply"),filter=$("filter");
   filter.options[0].disabled=!stored;
   filter.options[0].textContent=stored?"Uložený filtr · "+(storedKey()==="outdoor"?"Outdoor":(scan.filter_voxel_mm||"?")+" mm"):"Bez uloženého filtru";
-  filter.value=stored?"stored":"0";
+  filter.value=stored&&mode!=="single"?"stored":"0";
   $("history").value=scan?.id||"";
   if(file)history.replaceState(null,"",location.pathname);
   else history.replaceState(null,"","#"+scan.id+(mode==="overview"?"/overview":""));
@@ -356,6 +387,7 @@ function selectA(scan,file){
 }
 function tabs(next){
   if(next==="overview"&&assembly.busy)assembly.reset();
+  if(next!==mode){if(detailView.cropped)A.fitted=false;detailView.reset();}
   mode=next;clearMarks();cancelMatch();
   const grid=mode==="overview";
   $("workspace").hidden=grid;
@@ -377,7 +409,7 @@ function tabs(next){
   if(mode==="density"){ $("cut").value="all";setView("top"); }
 
   if(mode==="compare")$("status").textContent="Čtyři filtry ze stejného skenu";
-  update();render();
+  update();detailView.sync();render();
 }
 function selectB(scan,file){
   clearB();clearMarks();B.scan=scan;B.file=file;
@@ -408,7 +440,7 @@ function fitView(){
   // Robust bounds keep isolated returns from shrinking the workshop to a dot.
   const [u,v,e]=Cloud.basis(yaw,pitch),cut=cuts.indexOf($("cut").value);
   const xs=[],ys=[];
-  const sets=automatic()?assembly.layers(activePoints).map(l=>l[0]):mode==="merge"&&registered?[activePoints,registered]:[activePoints];
+  const sets=automatic()?assembly.layers(activePoints).map(l=>l[0]):mode==="merge"&&registered?[activePoints,registered]:[detailView.selected()];
   for(const p of sets){
     const step=3*Math.max(1,Math.floor(p.length/36000));
     for(let i=0;i<p.length;i+=step){
@@ -419,11 +451,13 @@ function fitView(){
   }
   if(!xs.length)return;
   xs.sort((a,b)=>a-b);ys.sort((a,b)=>a-b);
-  const lo=Math.floor(xs.length*.003),hi=xs.length-1-lo;
+  const lo=Math.floor(xs.length*(detailView.cropped ? .0005 : .003)),hi=xs.length-1-lo;
   const w=canvas.clientWidth,h=canvas.clientHeight;
   const k=.89*Math.min(w/Math.max(.05,xs[hi]-xs[lo]),h/Math.max(.05,ys[hi]-ys[lo]));
   zoom=clamp(k*radius/(Math.min(w,h)*.49),.08,40);
-  panX=-(xs[lo]+xs[hi])*k/(2*w);panY=(ys[lo]+ys[hi])*k/(2*h);
+  const center=detailView.center||[0,0,0],actual=Math.min(w,h)*.49*zoom/radius;
+  panX=(dot(u,...center)-(xs[lo]+xs[hi])/2)*actual/w;
+  panY=((ys[lo]+ys[hi])/2-dot(v,...center))*actual/h;
   render();
 }
 function setView(name){
@@ -441,7 +475,7 @@ function clearMarks(){
 }
 function measuring(value){
   measure=value;
-  if(measure){cancelMatch();$("result").textContent="Vyber bod A";}
+  if(measure){detailView.stopCrop();detailView.sync();cancelMatch();$("result").textContent="Vyber bod A";}
   else clearMarks();
   pressed($("measure"),measure);canvas.classList.toggle("pick",measure);
 }
@@ -529,7 +563,7 @@ function saveMerged(single=false){
   if(!activePoints?.length||exporting||(!single&&(!registered||match)))return;
   const button=$(single?"saveView":"save");
   const label=button.textContent;
-  const name=single?"HanzScan-"+(A.scan?.id||"lokalni")+"-"+$("filter").value+($("flipZ").checked?"-Z":"")+".ply":"HanzScan-spojene.ply";
+  const name=single?"HanzScan-"+(detailView.cropped?"vyrez-":"")+(A.scan?.id||"lokalni")+"-"+$("filter").value+($("flipZ").checked?"-Z":"")+".ply":"HanzScan-spojene.ply";
   const worker=new Worker("/studio/worker.js");
   exporting=true;$("save").disabled=$("saveView").disabled=true;button.textContent="Ukládám…";
   function finish(blob){
@@ -541,7 +575,7 @@ function saveMerged(single=false){
   }
   worker.onmessage=({data})=>finish(data.blob);
   worker.onerror=()=>finish(null);
-  worker.postMessage({merge:single?[activePoints]:[activePoints,registered]});
+  worker.postMessage({merge:single?[detailView.selected()]:[activePoints,registered]});
 }
 const touches=new Map();
 let drag=null;
@@ -555,10 +589,12 @@ function begin(){
   drag=p?{...p,panX,panY,yaw,pitch,zoom,moved:!!p.d}:null;
 }
 canvas.onpointerdown=e=>{
+  if(detailView.start(e))return;
   canvas.setPointerCapture(e.pointerId);
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY});begin();
 };
 canvas.onpointermove=e=>{
+  if(detailView.move(e))return;
   if(!drag||!touches.has(e.pointerId))return;
   touches.set(e.pointerId,{x:e.clientX,y:e.clientY});
   const p=touch(),dx=p.x-drag.x,dy=p.y-drag.y;
@@ -574,6 +610,7 @@ canvas.onpointermove=e=>{
   render();
 };
 function release(e){
+  if(detailView.move(e,true))return;
   if(!touches.delete(e.pointerId))return;
   if(e.type==="pointerup"&&drag&&!drag.moved&&(measure||match)){
     const rect=canvas.getBoundingClientRect();pick((e.clientX-rect.left)*dpr,(e.clientY-rect.top)*dpr);
@@ -597,7 +634,7 @@ $("alignWalls").onclick=()=>{
 $("yaw").oninput=()=>{view=null;yaw=Number($("yaw").value);syncAngle();render();};
 for(const el of document.querySelectorAll("[data-view]"))el.onclick=()=>setView(el.dataset.view);
 for(const el of document.querySelectorAll("[data-tab]"))el.onclick=()=>tabs(el.dataset.tab);
-$("filter").onchange=()=>{assembly.reset();clearMarks();cancelMatch();update();};
+$("filter").onchange=()=>{detailView.reset();assembly.reset();clearMarks();cancelMatch();update();if(mode==="single")fitView();};
 $("color").onchange=$("size").oninput=render;
 $("cut").onchange=()=>{clearMarks();render();};
 $("history").onchange=()=>{const s=scans.find(s=>s.id===$("history").value);if(s)selectA(s,null);};
@@ -618,7 +655,8 @@ $("match").onclick=()=>{
 $("save").onclick=()=>saveMerged();
 $("saveView").onclick=()=>saveMerged(true);
 function toggleZ(slot){
-  if(slot===A)assembly.reset();
+  rangeSource=null;
+  if(slot===A){detailView.flip();assembly.reset();}
   const clouds=slot===A?new Set([A.stored,...A.cache.values()]):new Set([B.points]);
   for(const p of clouds)if(p){
     Cloud.flipZ(p);
@@ -627,7 +665,7 @@ function toggleZ(slot){
   }
   clearMarks();cancelMatch();
   if(B.points)setTransform(readTransform());
-  fitView();render();
+  detailView.sync();fitView();render();
 }
 $("flipZ").onchange=()=>toggleZ(A);
 $("atlasZ").onchange=()=>{
@@ -637,6 +675,7 @@ $("atlasZ").onchange=()=>{
 $("flipB").onchange=()=>toggleZ(B);
 $("png").onclick=()=>{
   if(mode==="overview")return overview.exportPNG(A.scan?.id||"PLY");
+  if(animation){cancelAnimationFrame(animation);paint();}
   const out=document.createElement("canvas");out.width=canvas.width;out.height=canvas.height;
   const c=out.getContext("2d");c.fillStyle="#07121d";c.fillRect(0,0,out.width,out.height);
   if(!gpu.hidden)c.drawImage(gpu,0,0);

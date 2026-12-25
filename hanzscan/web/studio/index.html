@@ -8,6 +8,7 @@
 <script defer src="/studio/three.js"></script>
 <script defer src="/studio/gallery.js"></script>
 <script defer src="/studio/assembly.js"></script>
+<script defer src="/studio/detail.js"></script>
 <script defer src="/studio/studio.js"></script>
 </head>
 <body>
@@ -55,6 +56,18 @@
 </div>
 <div class="layout" id="workspace">
 <section class="viewer">
+  <div id="detailBar">
+    <div class="row" id="styles" role="group" aria-label="Vykreslení mračna">
+      <button data-style="preview" title="Každý osmý bod z výběru">Náhled ⅛</button>
+      <button data-style="full" title="Všechny body bez filtru">Plné body</button>
+      <button data-style="surface">Povrch</button>
+      <button data-style="mixed">Body + síť</button>
+    </div>
+    <div id="detailStats"><strong id="drawCount"></strong><small role="status" id="drawHint"></small></div>
+    <label id="meshLabel" hidden>Buňka povrchu
+      <select id="meshStep"><option value="0">Automaticky</option><option value=".015">15 mm</option><option value=".03">30 mm</option><option value=".06">60 mm</option><option value=".12">120 mm</option></select>
+    </label>
+  </div>
   <div id="views" class="row">
     <button data-view="orbit">3D</button><button data-view="top">Půdorys</button>
     <button data-view="front">Zepředu</button><button data-view="right">Zprava</button>
@@ -63,10 +76,13 @@
   <div id="stage">
     <canvas id="gpu" aria-hidden="true"></canvas>
     <canvas id="drawing" aria-label="Mračno bodů, tažením otoč pohled"></canvas>
+    <div id="cropBox" hidden></div>
     <div id="notice" role="status">Načítám historii…</div>
   </div>
   <div class="row tools">
     <button id="reset">Přizpůsobit</button><button id="minus" aria-label="Oddálit">−</button><button id="plus" aria-label="Přiblížit">+</button>
+    <button id="crop" title="Tažením označ obdélník. Vybere body v celé viditelné hloubce.">Výřez</button>
+    <button id="uncrop" hidden>Celý sken</button>
     <button id="pan">Posun</button><button id="measure">Měřit</button><button id="clear" hidden>Zrušit měření</button>
     <strong id="result" aria-live="polite"></strong>
   </div>
@@ -112,7 +128,7 @@
     <p id="outdoorNote" hidden>Outdoor hledá shodu lichých a sudých průjezdů. Pro starší PLY odhaduje průjezdy z pořadí bodů.</p>
     <label class="inline"><input id="flipZ" type="checkbox">Obrátit Z</label>
     <button id="saveView" disabled>Uložit výběr PLY</button>
-    <label id="colorLabel">Barva<select id="color"><option value="height">Výška</option><option value="depth">Hloubka</option><option value="range">Vzdálenost</option></select></label>
+    <label id="colorLabel">Barva<select id="color"><option value="height">Výška</option><option value="local">Výška · podle výběru</option><option value="depth">Hloubka</option><option value="range">Vzdálenost</option></select></label>
     <label>Velikost bodu<input id="size" type="range" min="1" max="6" step=".5" value="2"></label>
     <button id="alignWalls">Zarovnat podle stěn</button>
     <label>Otočení pohledu <output id="deg"></output><input id="yaw" type="range" min="-180" max="180" step=".5" value="0"></label>
