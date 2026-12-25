@@ -3,7 +3,7 @@ import argparse, queue, json, secrets, shutil, subprocess, signal, urllib.reques
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from math import sin,cos,radians,hypot,atan2,degrees
-VERSION='1.2.0'
+VERSION='1.2.1'
 PANEL='Panel v'+VERSION
 now=time.monotonic
 BG='#05121e';FG='#effaff';M='#60f5cb';B='#63caff';Y='#ffc66a';R='#ff8875';P='#122c40';G='#94b3c9'
@@ -179,7 +179,13 @@ def draw(page,s,t=0):
     elif page=='status':
         text(120,91,s['title'],23,s.get('color',M));text(120,145,s['detail'],16);text(120,175,s.get('note',''),14,G);box(242,'Zpět',B)
     else:
-        text(17,61,s['heading'],14,B,'lm')
+        x=17
+        if page=='home':
+            d.line([(17,60),(25,53),(33,60)],M,2)
+            d.line([(19,60),(19,68),(31,68),(31,60)],M,2)
+            d.rectangle((24,63,26,68),fill=M);x=41
+        text(x,61,s['heading'],14,M if page=='home' else B,'lm',180-x)
+        text(222,61,str(s['idx']+1)+' / '+str(len(s['items'])),13,G,'rm',48)
         idx=s['idx'];items=s['items'];base=max(0,min(idx-1,len(items)-4))
         for i,k in enumerate(items[base:base+4]):
             y=94+38*i;active=i+base==idx
@@ -187,6 +193,27 @@ def draw(page,s,t=0):
             text(24,y,k,16,BG if active else FG,'lm',182)
             if active:text(212,y,'›',19,BG)
         text(120,248,s.get('footer','Stiskem zpět'),13,G)
+    if 'held' in s:
+        sec=s['held']
+        if page=='home':
+            d.rounded_rectangle((12,225,228,268),12,P)
+            text(120,246,'Jsi v hlavním menu',15,M)
+            return im
+        ready=sec>=3
+        color=M if ready else B if sec>=1 else Y
+        d.rounded_rectangle((8,47,231,268),22,'#081c2c',outline='#24506a',width=2)
+        text(120,72,'NAVIGACE',13,color)
+        circle(120,134,43,'#1c4056',7)
+        if ready:circle(120,134,43,M,7)
+        else:d.arc((77,91,163,177),-90,-90+sec*120,color,7)
+        if ready:
+            d.line([(100,132),(120,115),(140,132)],M,4)
+            d.line([(105,132),(105,151),(135,151),(135,132)],M,4)
+            d.rectangle((116,140,124,151),fill=M)
+        else:
+            text(120,134,math.ceil(3-sec),36,color)
+        text(120,204,'HLAVNÍ MENU' if ready else 'Pusť pro ZPĚT' if sec>=1 else 'Drž pro ZPĚT',21,color)
+        text(120,238,'Uvolni tlačítko' if ready else 'Do hlavního menu za '+str(math.ceil(3-sec))+' s',13,FG)
     return im
 
 import http.client,re,html
@@ -330,7 +357,7 @@ class Panel:
             self.next_poll=t+(.17 if self.page in ('level','field','count') else .4)
         if self.page=='question' and self.action in ('start','series') and reason(self.s):
             self.notify(reason(self.s),'Start zrušen')
-        if self.page=='saved' and t-self.saved_at>=2:
+        if self.page=='saved' and not self.down and t-self.saved_at>=2:
             self.page='field';self.field_ready=t+.5
         if self.page=='count':
             err=self.warning() if self.series else reason(self.s)
@@ -351,7 +378,7 @@ class Panel:
                     else:self.notify('Server nedostupný')
     def entries(self):
         p=self.page;c=self.cfg
-        if p=='home':return 'OVLÁDÁNÍ',MENU,reason(self.s) or 'Připraveno  ·  360°'
+        if p=='home':return 'HLAVNÍ MENU',MENU,reason(self.s) or 'Připraveno  ·  360°'
         if p=='scan':
             name,b=self.items[self.sel]
             return name,['Terénní série' if c['field'] else 'Spustit sken','Změnit profil','Vodováha','Odklad   '+str(c['delay'])+' s','Zpět'],desc(b)
@@ -366,8 +393,9 @@ class Panel:
         self.action=action;self.yes=False;self.page='question'
     def back(self):
         self.series=False;self.down=None
-        if self.page=='level' and getattr(self,'from_scan',False):self.page='scan';return
-        self.page={'record':'archive','about':'system','question':'home','profiles':'scan','count':'scan','field':'scan','saved':'scan'}.get(self.page,'home')
+        if self.page in ('level','profiles'):
+            self.page='scan' if getattr(self,'from_scan',False) else 'home';return
+        self.page={'record':'archive','about':'system','question':'home','count':'scan','field':'scan','saved':'scan'}.get(self.page,'home')
     def event(self,e,t):
         if e=='press':
             if self.page=='run':
@@ -381,7 +409,8 @@ class Panel:
             down=self.down;self.down=None
             if not down or down[1]!=self.page:return
             if t-down[0]>=1:
-                if t-down[0]>=3:self.series=False;self.page='home'
+                if t-down[0]>=3:
+                    self.series=False;self.page='home';self.pos['home']=0
                 else:self.back()
                 return
             try:self.click(t)
@@ -481,6 +510,9 @@ class Panel:
             s.update(title=stamp,rows=[('Bodů',a.get('points','—')),('Průjezdy',a.get('passes','—')),('Filtr',a.get('filter_mode','—')),('PLY',f'{mb:.1f} MiB'),('Cíl',a.get('orbis_target','—'))],footer=a['id'])
         elif p=='about':
             p='info';s.update(title='ORBIS  ·  3D LiDAR',rows=[('Panel',VERSION),('Server',s.get('state','—')),('STEP',s.get('step_engine','—')),('Kroků / ot.',s.get('steps_per_rev','—')),('SPI','0 / CE0')],footer='HanzZillion')
+        if (self.down and self.down[1]==self.page and t-self.down[0]>=.25
+                and self.page not in ('run','count') and not self.failure):
+            s['held']=t-self.down[0]
         return draw(p,s)
 
 DEMO_ITEMS=[('Dřevo · zkouška', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 6, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': True, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'outdoor', 'voxel_mm': 5, 'hd_speed': 50}), ('Dřevo · detail', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 24, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': True, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'outdoor', 'voxel_mm': 5, 'hd_speed': 50}), ('Strom', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 18, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': True, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'outdoor', 'voxel_mm': 10, 'hd_speed': 75}), ('Pozemek', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 12, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': True, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'outdoor', 'voxel_mm': 10, 'hd_speed': 100}), ('Test · 1×', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 1, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': False, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'voxel', 'voxel_mm': 5, 'min_pps': 100, 'max_pps': 350}), ('Rychlý · 3×', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 3, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': False, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'voxel', 'voxel_mm': 5, 'min_pps': 100, 'max_pps': 350}), ('Dílna · 6×', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 6, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': True, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'voxel', 'voxel_mm': 5, 'hd_speed': 100}), ('Detail · 12×', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 12, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': True, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'voxel', 'voxel_mm': 5, 'hd_speed': 50}), ('Spojovací · 4×', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 4, 'direction': 'right', 'background': False, 'registration_only': True, 'ramp': 800, 'high_density': False, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'voxel', 'voxel_mm': 5, 'min_pps': 100, 'max_pps': 350}), ('Zlatý střed · 20×', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 20, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': True, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'voxel', 'voxel_mm': 5, 'hd_speed': 100}), ('Maximum Indoor', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 50, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': True, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'voxel', 'voxel_mm': 3, 'hd_speed': 50}), ('Maximum Outdoor', {'orbis_hub': True, 'one_way': True, 'confirmed': True, 'arc': 360, 'passes': 50, 'direction': 'right', 'background': False, 'registration_only': False, 'ramp': 800, 'high_density': True, 'align': True, 'mirror_y': True, 'flip_z': True, 'color_mode': 'height', 'filter_mode': 'outdoor', 'voxel_mm': 10, 'hd_speed': 50})]
