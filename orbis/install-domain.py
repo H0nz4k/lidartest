@@ -23,7 +23,7 @@ ROUTES = '''
             from dashboard_birds_access import authorized
             allowed = authorized(self, controls=True)
             return self.send_content(b'{}', 'application/json', 200 if allowed else 403)
-        if calendar_path == '/living-glass/' and urlsplit(self.path).query == 'orbis=1':
+        if calendar_path == '/living-glass/' and _orbis_urlsplit(self.path).query == 'orbis=1':
             from dashboard_birds_access import authorized
             if not authorized(self, controls=True):
                 return self.send_content((
@@ -36,8 +36,8 @@ ROUTES = '''
 '''
 # Keep the normal dashboard, including its Host checks and template options.
 RECOVER = """
-        if not lidar and not demo:
-            html = html.replace('<head>', '<head><script>'
+    if not lidar and not demo:
+        html = html.replace('<head>', '<head><script>'
                 'if(location.hash==="#lidar" && location.search!=="?orbis=1")'
                 'location.replace("/lidar");'
                 'else if(location.hostname==="hanzhub.cz" && !location.search)'
@@ -49,19 +49,42 @@ RECOVER = """
 
 def patch(source):
     if MARK in source:
-        if ROUTES not in source or RECOVER not in source:
+        if ROUTES not in source:
             raise ValueError('Odlišná instalace ORBIS')
         return source
-    for part in ('lidar=authorized(self, controls=True)', 'if lidar:', 'dashboard_lidar.archive('):
-        if part not in source:
-            raise ValueError('Chybí soukromá integrace LiDAR 1.1')
-    if '"/lidar"' in source or "'/lidar'" in source:
+    import ast
+    tree=ast.parse(source)
+    def unique(nodes,label):
+        if len(nodes)!=1:
+            raise ValueError(f'Nelze bezpečně určit {label} ({len(nodes)}). Dashboard ponechán.')
+        return nodes[0]
+    # The running dashboard is assembled by multiple installers. The spelling
+    # of the authorization expression and the navigation links is not an API.
+    handlers=[node for cls in tree.body if isinstance(cls,ast.ClassDef)
+              for node in cls.body if isinstance(node,ast.FunctionDef)
+              and node.name=='do_GET' and node.args.args[0].arg=='self']
+    handler=unique(handlers,'obsluhu GET')
+    if any(isinstance(n,ast.Constant) and n.value in ('/lidar','/lidar/') for n in ast.walk(handler)):
         raise ValueError('Adresa /lidar už existuje')
-    anchor = '        calendar_path = urlsplit(self.path).path\n'
-    menu = '        html = html.replace(meteo_link, bird_link + meteo_link, 1)\n'
-    if source.count(anchor)!=1 or source.count(menu)!=1 or source.partition(anchor)[0].split('\n    def ')[-1].splitlines()[0] != 'do_GET(self):':
-        raise ValueError('Odlišné rozložení dashboardu')
-    result = source.replace(anchor,anchor+ROUTES).replace(menu,menu+RECOVER)
+    if not any(isinstance(n,ast.Constant) and isinstance(n.value,str) and
+               '/living-glass/' in n.value for n in ast.walk(handler)):
+        raise ValueError('Chybí cesta dashboardu /living-glass/')
+    if 'send_content' not in source:
+        raise ValueError('Nepodporovaný server dashboardu')
+    lines=source.splitlines(keepends=True)
+    first=handler.body[0]
+    if first.col_offset!=8:
+        raise ValueError('Nestandardní odsazení obsluhy GET')
+    lines[first.lineno-1]=('        from urllib.parse import urlsplit as _orbis_urlsplit\n        calendar_path = _orbis_urlsplit(self.path).path\n'
+                           +ROUTES+lines[first.lineno-1])
+    # Recovery for the old hash link is optional. Leave custom templates alone.
+    homes=[n for n in tree.body if isinstance(n,ast.FunctionDef) and n.name=='living_glass_home']
+    if len(homes)==1 and {'lidar','demo'} <= {a.arg for a in homes[0].args.args}:
+        end=homes[0].body[-1]
+        if isinstance(end,ast.Return) and isinstance(end.value,ast.Call) and any(
+                isinstance(n,ast.Name) and n.id=='html' for n in ast.walk(end)):
+            lines[end.lineno-1]=RECOVER+lines[end.lineno-1]
+    result=''.join(lines)
     compile(result,'dashboard-web.py','exec')
     return result
 
@@ -83,8 +106,12 @@ def main():
     parser.add_argument('--apply',action='store_true')
     args=parser.parse_args()
     if SERVER.is_symlink():raise SystemExit('Neočekávaný odkaz')
+    for file in ('dashboard_birds_access.py','dashboard_lidar.py','lidar-view.html'):
+        if not (SERVER.parent/file).is_file():
+            raise SystemExit('Soubor nenalezen: '+str(SERVER.parent/file))
     original=SERVER.read_text()
-    result=patch(original)
+    try: result=patch(original)
+    except ValueError as exc:raise SystemExit(str(exc)) from exc
     if original==result:
         check()
         print('Adresa je již nainstalovaná.')
