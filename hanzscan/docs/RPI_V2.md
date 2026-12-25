@@ -1,4 +1,4 @@
-# HanzScan 2.6.0 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.6.1 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -24,7 +24,7 @@ Od verze 2.5.3 se při pohybu nekontrolují soubory exportů při každém dotaz
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.6.0 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.6.1 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -91,7 +91,7 @@ Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné v
 
 ## Nastavení na notebooku a telefonu
 
-V režimu **Točna 360°** vyber jeden ze šesti profilů. Výběr nastaví počet otáček a rychlost. Profily Maximum nastaví i filtr. Všechny profily zachovají směr, korekce, zarovnání, obarvení a volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
+V režimu **Točna 360°** vyber jeden ze sedmi profilů. Výběr nastaví počet otáček a rychlost. Profily Maximum nastaví i filtr. Všechny profily zachovají směr, korekce, zarovnání, obarvení a volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
 
 | Profil | Otáčky | Rychlost v STEP/s | Čas pohybu |
 |---|---:|---|---:|
@@ -99,8 +99,11 @@ V režimu **Točna 360°** vyber jeden ze šesti profilů. Výběr nastaví poč
 | Rychlý | 3 | 100 → 350, rampa 800 | 0:31 |
 | Dílna | 6 | HD 100, střídá 94–106 | 3:17 |
 | Detail | 12 | HD 50, střídá 47–53 | 12:57 |
+| Zlatý střed | 50 | HD 200, střídá 188–212 | 13:18 |
 | Maximum Indoor | 50 | HD 50, střídá 47–53 | 53:13 |
 | Maximum Outdoor | 50 | HD 50, střídá 47–53 | 53:13 |
+
+**Zlatý střed** zachová vybraný filtr. Za podobnou dobu jako Detail provede více otáček při vyšší rychlosti. Počet naměřených bodů závisí na době měření a platných odrazech. Rovnoměrnost pokrytí lze ověřit srovnáním obou profilů ze stejného místa.
 
 **Maximum Indoor** zvolí filtr 3 mm. Ten průměruje body v buňkách s alespoň dvěma měřeními. **Maximum Outdoor** porovná liché a sudé otáčky a shody průměruje v buňkách 10 mm. Obě varianty ukládají původní `scan.ply`. Při změně filtru nebo počtu otáček se zvýraznění profilu upraví podle aktuálních hodnot. Pro téměř hodinový sken předem zkontroluj napájení a prostor na kartě. Pokud budeš zamykat telefon, zapni před potvrzením **Pokračovat i bez prohlížeče**.
 
