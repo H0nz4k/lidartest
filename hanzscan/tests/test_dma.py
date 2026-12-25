@@ -142,7 +142,7 @@ class DMA(unittest.TestCase):
         self.assertFalse(self.pi.slots)
 
     def test_turntable_presets(self):
-        for turns,base,seconds in [(1,0,13),(3,0,31),(6,100,197),(12,50,777),(50,50,3193),(50,200,798)]:
+        for turns,base,seconds in [(1,0,13),(3,0,31),(6,100,197),(12,50,777),(50,50,3193),(20,100,642)]:
             with self.subTest(turns=turns):
                 cfg=NS(one_way=True)
                 sweep_plan(cfg,dict(high_density=bool(base),hd_speed=base),turns,3200)
@@ -328,6 +328,70 @@ class Worker(unittest.TestCase):
         self.assertTrue(0<scan.meta["max_beat_gap_ms"]<=1000)
         self.assertTrue(self.c.status()["export"])
         self.assertFalse(self.motor.enabled.value)
+
+    def test_slow_conversion_does_not_starve_motor(self):
+        import rpi_scan_server as server
+        original=server.timed_rows
+        stalled=False
+        def delayed(*args,**kwargs):
+            nonlocal stalled
+            if not stalled and self.motor.pulses>=12:
+                stalled=True
+                time.sleep(1.15)
+            return original(*args,**kwargs)
+        with patch.object(server,"timed_rows",delayed):
+            self.c.start("turntable-session","sweep",self.req | dict(
+                passes=4, high_density=False, min_pps=100, max_pps=350, ramp=800))
+            self.c.job.join(8)
+        self.assertTrue(stalled)
+        self.assertEqual(self.c.state,"complete",self.c.error)
+        self.assertEqual(self.motor.pulses,800)
+        self.assertFalse(self.motor.enabled.value)
+        self.assertEqual(self.c.scan.meta["unmatched_points"],0)
+        self.assertEqual(self.c.scan.meta["points"],sum(self.c.scan.meta["pass_counts"]))
+        self.assertTrue(all(self.c.scan.meta["pass_counts"]))
+        self.assertLess(self.c.scan.meta["max_beat_gap_ms"],1000)
+
+        self.assertGreaterEqual(self.c.scan.meta["max_conversion_ms"],1100)
+        self.assertGreater(self.c.scan.meta["frame_queue_peak"],1)
+
+    def test_stop_with_blocked_converter(self):
+        self.check_blocked_converter(manual=True)
+
+    def test_stuck_conversion_aborts_before_join(self):
+        self.check_blocked_converter(manual=False)
+
+    def check_blocked_converter(self,manual):
+        import rpi_scan_server as server
+        original=server.timed_rows
+        entered,release=threading.Event(),threading.Event()
+        def block(*args,**kwargs):
+            if self.motor.pulses>10 and not entered.is_set():
+                entered.set()
+                release.wait(7)
+            return original(*args,**kwargs)
+        with patch.object(server,"timed_rows",block):
+            self.c.start("turntable-session","sweep",self.req | dict(passes=8,hd_speed=100))
+            job=self.c.job
+            try:
+                self.assertTrue(entered.wait(4))
+                self.assertTrue(self.motor.enabled.value)
+                if manual:
+                    self.c.stop()
+                deadline=time.monotonic()+(1 if manual else 3.5)
+                while self.motor.enabled.value and time.monotonic()<deadline:
+                    time.sleep(.01)
+                self.assertFalse(self.motor.enabled.value)
+                self.assertLess(self.motor.pulses,1600)
+                self.assertTrue(job.is_alive())
+            finally:
+                release.set()
+                job.join(6)
+        self.assertFalse(job.is_alive())
+        self.assertEqual(self.c.state,"stopped" if manual else "error",self.c.error)
+        if not manual:
+            self.assertIn("Převod dat LiDARu",self.c.error)
+        self.assertIn("abort",json.loads((self.args.data/"trace").read_text()))
 
     def test_missing_heartbeat_still_aborts_background_motion(self):
         guard=self.c.guard

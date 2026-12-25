@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V2.6.1</title>
+<title>HanzScan V2.6.2</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -92,7 +92,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V2.6.1</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.6.2</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -130,7 +130,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
     <button id="quick360" type="button" disabled><span>Rychlý · 3×<small id="quick360Time"></small></span><small>100 → 350 STEP/s</small></button>
     <button id="shop360" type="button" disabled><span>Dílna · 6×<small id="shop360Time"></small></span><small>HD · 100 STEP/s</small></button>
     <button id="fine360" type="button" disabled><span>Detail · 12×<small id="fine360Time"></small></span><small>HD · 50 STEP/s</small></button>
-    <button id="balanced360" type="button" disabled><span>Zlatý střed · 50×<small id="balanced360Time"></small></span><small>HD · 200 STEP/s · ponechá filtr</small></button>
+    <button id="balanced360" type="button" disabled><span>Zlatý střed · 20×<small id="balanced360Time"></small></span><small>HD · 100 STEP/s · rampa 800 · ponechá filtr</small></button>
     <button id="indoor360" type="button" disabled><span>Maximum Indoor<small id="indoor360Time"></small></span><small>50× · HD 50 · 3 mm</small></button>
     <button id="outdoor360" type="button" disabled><span>Maximum Outdoor<small id="outdoor360Time"></small></span><small>50× · HD 50 · 10 mm</small></button>
   </div>
@@ -218,7 +218,7 @@ function turning(){return !!state?.turntable_available && $("drive").value==="tu
 // Turns, HD base (zero for standard motion), optional filter override.
 const turnProfiles={
  test360:[1,0],quick360:[3,0],shop360:[6,100],fine360:[12,50],
- balanced360:[50,200],indoor360:[50,50,"3"],outdoor360:[50,50,"outdoor"]
+ balanced360:[20,100],indoor360:[50,50,"3"],outdoor360:[50,50,"outdoor"]
 };
 function turnSeconds(n,base,lo,hi,ramp){
  const steps=state.steps_per_rev*n,pattern=state.hd_pattern;

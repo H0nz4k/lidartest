@@ -639,6 +639,8 @@ def park_and_verify(run=subprocess.run):
 # Motor GPIO ownership stays entirely in a separate process. The UART/I2C,
 # HTTP, JSON, filesystem, and controller locks never execute in its pulse loop.
 WORKER_LEASE_MS = 1000
+# Buffer brief slowdowns without allowing a stuck converter to run a blind scan.
+CONVERSION_TIMEOUT_S = 2.0
 
 
 def monotonic_ms():
@@ -1181,12 +1183,11 @@ class Controller:
     def guard(self):
         if self.cancel.is_set():
             raise InterruptedError("STOP")
-        with self.lock:
-            # Detached operation applies only to the confirmed, finite sweep.
-            # GPIO watchdog, limit switches, STOP and sensor checks still apply.
-            detached=self.operation=="sweep" and getattr(self.settings,"background",False)
-            if not detached and time.monotonic()-self.owner_time > LEASE:
-                raise InterruptedError("Ztráta spojení s telefonem")
+        # Operation and settings are fixed for the lifetime of this job.
+        # Read the owner's timestamp without waiting for HTTP/preview work.
+        detached=self.operation=="sweep" and getattr(self.settings,"background",False)
+        if not detached and time.monotonic()-self.owner_time > LEASE:
+            raise InterruptedError("Ztráta spojení s telefonem")
         if not self.motor.safe():
             if self.cancel.is_set():
                 raise InterruptedError("STOP")
@@ -1262,6 +1263,11 @@ class Controller:
         frames=deque()
         dma=step_engine(args)=="DMA"
         clock=FrameClock(args.pass_steps,skip_idle=args.one_way)
+        converter=task=None
+        finish_capture=threading.Event()
+        checkpoint=(time.monotonic(),0)
+        max_conversion_ms=0
+        queue_peak=0
 
         def flush():
             nonlocal last_flush,pending
@@ -1279,17 +1285,38 @@ class Controller:
             last_flush=time.monotonic()
 
         def supervise():
+            # Only this control path renews the motor lease. Never wait for
+            # conversion, file IO, preview generation or an unfinished Future.
             self.guard()
-            writer.check()
             if not self.sensors.status()["lidar"]:
                 raise RuntimeError("LiDAR přestal posílat platné rámce")
             if stream.dropped:
                 raise RuntimeError("Přetečení fronty LiDARu")
+            if task.done():
+                task.result()
+                raise RuntimeError("Převod dat LiDARu se zastavil")
+            if writer.failed:
+                raise RuntimeError("Selhal zápis mračna")
+            last,seq=checkpoint
+            if (time.monotonic()-last>CONVERSION_TIMEOUT_S or
+                    self.motor.pulses-seq>=self.motor.history.SIZE*3//4):
+                raise RuntimeError("Převod dat LiDARu nestíhá sledovat motor")
+
+        def convert():
+            # Single consumer preserves UART ordering and exclusive ownership
+            # of the clock, pending rows, preview batches and writer queue.
+            nonlocal checkpoint,max_conversion_ms,queue_peak
+            while not finish_capture.wait(.01):
+                started=time.monotonic()
+                queue_peak=max(queue_peak,stream.queue.qsize())
+                writer.check()
+                drain()
+                now=time.monotonic()
+                max_conversion_ms=max(max_conversion_ms,round((now-started)*1000,1))
+                checkpoint=(now,self.motor.pulses)
 
         def drain(check=True):
-            if check:
-                supervise()
-            # A burst of UART data must not monopolize the supervisor.
+            # Leave new arrivals for the next batch.
             for _ in range(stream.queue.maxsize):
                 try:
                     frames.append(stream.queue.get_nowait())
@@ -1300,16 +1327,14 @@ class Controller:
             history=self.motor.history
             if dma:
                 stamp=history.time[(history.count.value-1)%history.SIZE]
-            processed=0
             while frames:
-                if check and processed and processed%32==0:
-                    supervise()
-                if dma and end_time is None:
+                if check and finish_capture.is_set():
+                    break
+                if dma and check:
                     ahead=(round(frames[0][0]*1e6)-stamp)&history.MASK
                     if 0 < ahead < 0x80000000:
                         break
                 received,frame=frames.popleft()
-                processed+=1
                 # Ignore new frames during driver parking and GPIO readback.
                 if end_time is not None and received>end_time:
                     continue
@@ -1358,9 +1383,12 @@ class Controller:
             deltas=[target-prev for prev,target in zip([0]+positions,positions)]
             # Send all sweeps at once. The motor worker never waits for the
             # parent, the LiDAR, or a disk flush at reversal boundaries.
-            self.motor.sweep(deltas,drain)
+            converter=ThreadPoolExecutor(max_workers=1,thread_name_prefix="scan-frames")
+            checkpoint=(time.monotonic(),0)
+            task=converter.submit(convert)
+            self.motor.sweep(deltas,supervise)
             end_time=time.monotonic()
-            drain()
+            supervise()
         except InterruptedError as exc:
             status,error="stopped",str(exc)
         except Exception as exc:
@@ -1368,6 +1396,7 @@ class Controller:
         finally:
             if end_time is None:
                 end_time=time.monotonic()
+            finish_capture.set()
             try:
                 self.motor.off()
             except Exception as exc:
@@ -1377,6 +1406,17 @@ class Controller:
                     self.sensors.close_stream(stream)
                 except Exception as exc:
                     status,error="error",str(exc)
+            # First de-energize and close acquisition, then take back the
+            # converter state. No join or drain may delay STOP.
+            if converter is not None:
+                converter.shutdown(wait=True)
+                if task is not None:
+                    try:
+                        task.result()
+                    except Exception as exc:
+                        if status=="complete":
+                            status,error="error",str(exc)
+                scan.meta.update(max_conversion_ms=max_conversion_ms,frame_queue_peak=queue_peak)
             if index is not None:
                 try:
                     index.close()

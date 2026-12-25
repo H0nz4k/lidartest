@@ -1,4 +1,4 @@
-# HanzScan 2.6.1 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.6.2 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -9,6 +9,8 @@ Počet je vždy konečný. Žádné automatické spuštění po zapnutí nebo ob
 V2.3 ukládá dávky bodů v samostatném vlákně. Pomalý zápis na SD kartu tak neblokuje pravidelnou kontrolu motoru. Při zaplnění fronty 16 dávek se pohyb zastaví. Časový limit hlídání motoru zůstává jedna sekunda. Metadata uvádějí nejdelší dobu zápisu dávky na pozadí v milisekundách (`max_write_ms`) a největší počet rozpracovaných dávek (`write_queue_peak`). [Přehled ve Studiu](STUDIO.md#přehled) zobrazí i nedokončené skeny s uloženým PLY.
 
 Od verze 2.5.3 se při pohybu nekontrolují soubory exportů při každém dotazu na stav. Při zpracování větší dávky dat z LiDARu server průběžně kontroluje motor. Hodnota `max_beat_gap_ms` v metadatech udává nejdelší interval mezi potvrzeními běhu, který řídicí proces zaznamenal při aktivním motoru. Při překročení limitu 1 000 ms hlásí watchdog DMA přímo dobu od posledního potvrzení. Volba **Pokračovat bez prohlížeče** řeší spojení telefonu se serverem. Na tento místní časový limit nemá vliv.
+
+Ve verzi 2.6.2 převádí rámce na body samostatné vlákno. Řídicí smyčka kontroluje stav LiDARu, motoru, spojení, fronty a převodu dat. Potvrzení motoru dál vyprší po 1 000 ms. Zaseknutý převod zastaví sken také při prodlevě přes dvě sekundy nebo při nahromadění tří čtvrtin historie STEP. Při STOP se motor vypíná před čekáním na zpracování zbytku dat. Metadata uvádějí nejdelší dobu zpracování dávky (`max_conversion_ms`) a největší pozorovanou frontu rámců před převodem (`frame_queue_peak`).
 
 ## Mechanika a napájení
 
@@ -24,7 +26,7 @@ Od verze 2.5.3 se při pohybu nekontrolují soubory exportů při každém dotaz
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.6.1 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.6.2 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -99,11 +101,11 @@ V režimu **Točna 360°** vyber jeden ze sedmi profilů. Výběr nastaví poče
 | Rychlý | 3 | 100 → 350, rampa 800 | 0:31 |
 | Dílna | 6 | HD 100, střídá 94–106 | 3:17 |
 | Detail | 12 | HD 50, střídá 47–53 | 12:57 |
-| Zlatý střed | 50 | HD 200, střídá 188–212 | 13:18 |
+| Zlatý střed | 20 | HD 100, střídá 94–106 | 10:42 |
 | Maximum Indoor | 50 | HD 50, střídá 47–53 | 53:13 |
 | Maximum Outdoor | 50 | HD 50, střídá 47–53 | 53:13 |
 
-**Zlatý střed** zachová vybraný filtr. Za podobnou dobu jako Detail provede více otáček při vyšší rychlosti. Počet naměřených bodů závisí na době měření a platných odrazech. Rovnoměrnost pokrytí lze ověřit srovnáním obou profilů ze stejného místa.
+**Zlatý střed** nastaví 20 otáček, základ HD 100 STEP/s a rampu 800 mikrokroků. Zachová vybraný filtr. Počet naměřených bodů závisí na době měření a platných odrazech. Rovnoměrnost pokrytí lze ověřit srovnáním obou profilů ze stejného místa.
 
 **Maximum Indoor** zvolí filtr 3 mm. Ten průměruje body v buňkách s alespoň dvěma měřeními. **Maximum Outdoor** porovná liché a sudé otáčky a shody průměruje v buňkách 10 mm. Obě varianty ukládají původní `scan.ply`. Při změně filtru nebo počtu otáček se zvýraznění profilu upraví podle aktuálních hodnot. Pro téměř hodinový sken předem zkontroluj napájení a prostor na kartě. Pokud budeš zamykat telefon, zapni před potvrzením **Pokračovat i bez prohlížeče**.
 

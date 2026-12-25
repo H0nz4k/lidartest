@@ -46,7 +46,7 @@ def check(browser, base):
     assert page.input_value("#passes")=="1" and not page.is_checked("#hd")
     assert [page.input_value("#"+k) for k in ("minpps","maxpps","ramp")]==["100","350","800"]
     assert page.get_attribute("#test360","aria-pressed")=="true"
-    for name,n,base in (("quick",3,0),("shop",6,100),("fine",12,50),("balanced",50,200),("test",1,0)):
+    for name,n,base in (("quick",3,0),("shop",6,100),("fine",12,50),("balanced",20,100),("test",1,0)):
         page.click("#"+name+"360")
         assert page.input_value("#passes")==str(n)
         assert page.is_checked("#hd")==bool(base)
@@ -114,6 +114,7 @@ def check(browser, base):
     assert page.locator('#turnProfiles [aria-pressed="true"]').count()==0
     page.select_option("#voxel","outdoor")
     page.click("#balanced360")
+    assert page.input_value("#passes")=="20" and page.input_value("#hdspeed")=="100"
     assert page.input_value("#voxel")=="outdoor" and page.input_value("#ramp")=="800"
     assert page.input_value("#sweepdir")=="left" and page.is_checked("#flipZ")
     page.uncheck("#flipZ")

@@ -85,7 +85,7 @@ const latest=()=>calls.at(-1);
  s={...s,state:"idle",sweep:{},turntable_available:true,steps_per_rev:3200,hd_pattern:[50,53,47,51,49,52]};
  await ev("poll()");
  for(const [id,n,base,eta] of [["test360",1,0,"0:13"],["quick360",3,0,"0:31"],["shop360",6,100,"3:17"],["fine360",12,50,"12:57"],
-     ["balanced360",50,200,"13:18"],["indoor360",50,50,"53:13"],["outdoor360",50,50,"53:13"]]){
+     ["balanced360",20,100,"10:42"],["indoor360",50,50,"53:13"],["outdoor360",50,50,"53:13"]]){
    const before=calls.length;
    el(id).onclick();assert.equal(calls.length,before);
    assert.equal(el(id+"Time").textContent,eta);
