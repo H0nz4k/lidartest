@@ -88,6 +88,31 @@ static int until(struct shared *s,int64_t deadline,uint32_t lease) {
         if (r && r!=EINTR) return -r;
     }
 }
+// Match turntable.hd_rate for both directions, including odd widths.
+static double hd_rate(int i, int spr, const double *rates, unsigned nr, int ramp) {
+    int width = ramp < 2 ? 2 : ramp;
+    if (width > spr/2) width = spr/2;
+    int turn = i/spr, offset = i%spr, left = offset < spr/2;
+    int distance = left ? offset : spr-1-offset;
+    double target = rates[turn];
+    if (distance >= width) return target;
+    int other = turn + (left ? -1 : 1);
+    if (other < 0 || (unsigned)other >= nr) {
+        double start = target/2;
+        if (start < 1) start = 1;
+        if (start > 100) start = 100;
+        double t = (double)distance/width;
+        return start + (target-start)*(t*t*(3-2*t));
+    }
+    double t = .5 - (distance+.5)/width;
+    if (t <= 0) return target;
+    return target + (rates[other]-target)*(t*t*(3-2*t));
+}
+#ifdef HS_TEST
+double test_hd_rate(int i, int spr, const double *rates, unsigned nr, int ramp) {
+    return hd_rate(i,spr,rates,nr,ramp);
+}
+#endif
 static int run_profile(int fd, struct shared *s,uint32_t size,uint32_t lease,
              int delta,double lo,double hi,int ramp, int spr, const double *rates, unsigned nr) {
     // All turns share this clock. No DIR, IPC, or ramp reset at a seam.
@@ -104,7 +129,7 @@ static int run_profile(int fd, struct shared *s,uint32_t size,uint32_t lease,
     int64_t deadline=now_ns(),prev=0,prev_period=0;
     for (int i=0;i<n;i++) {
         int k=i<n-1-i?i:n-1-i;
-        double rate=nr?rates[i/spr]:lo+(hi-lo)*(k<ramp?(double)k/ramp:1.);
+        double rate=nr?hd_rate(i,spr,rates,nr,ramp):lo+(hi-lo)*(k<ramp?(double)k/ramp:1.);
         int64_t period=(int64_t)(1000000000./rate+.5);
         if ((rc=until(s,deadline,lease))) break;
         if ((rc=set_step(fd,1))) break;

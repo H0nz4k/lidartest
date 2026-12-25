@@ -16,7 +16,7 @@ from test_rpi_scan_server import Controller, FakeLiveSensors, FakeOutput, MotorP
 from rpi_scan_server import Motor, sweep_plan
 from native_step import NativeStep
 from motor_test import pulse_rate
-from turntable import HallIndex, durations, require_space
+from turntable import HallIndex, durations, require_space, hd_rate, hd_width, hd_durations
 
 
 class Output(FakeOutput):
@@ -129,8 +129,28 @@ class Turntable(unittest.TestCase):
                 self.assertAlmostEqual(t,sum(1/pulse_rate(k,800,ramp,50,500) for k in range(i*200,(i+1)*200)))
         cfg=SimpleNamespace(one_way=True)
         sweep_plan(cfg,dict(high_density=True),100,3200)
-        self.assertEqual(cfg.pass_seconds[0],64)
+        self.assertAlmostEqual(cfg.pass_seconds[0],70.510737679)
         self.assertEqual(len(cfg.pass_speeds),100)
+
+    def test_hd_native_matches_dma_and_plan(self):
+        real=ctypes.CDLL(os.environ["HS_FAKE_SO"]).test_hd_rate
+        real.argtypes=[ctypes.c_int,ctypes.c_int,ctypes.POINTER(ctypes.c_double),ctypes.c_uint,ctypes.c_int]
+        real.restype=ctypes.c_double
+        for steps,ramp,targets in [(3200,800,(50,53,47,51,49,52,50)),
+                                    (201,100000,(2,1.88)),(200,1,(3018,3199.08)),
+                                    (3200,799,(100,106,94)),(200,90,(50,))]:
+            rates=(ctypes.c_double*len(targets))(*targets)
+            width=hd_width(steps,ramp)
+            times=hd_durations(steps,targets,width)
+            for turn,target in enumerate(targets):
+                values=[]
+                for i in range(turn*steps,(turn+1)*steps):
+                    speed=real(i,steps,rates,len(targets),ramp)
+                    self.assertAlmostEqual(speed,hd_rate(i,steps,targets,width),places=9)
+                    self.assertTrue(1<=speed<=3200)
+                    values.append(speed)
+                self.assertAlmostEqual(sum(1/v for v in values),times[turn])
+                self.assertAlmostEqual(values[steps//2],target)
 
     def test_index(self):
         motor=SimpleNamespace(pulses=0)

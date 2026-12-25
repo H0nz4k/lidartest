@@ -27,13 +27,13 @@ from pathlib import Path
 from compare_lidars import decode_frame
 from motor_test import pulse_rate
 from outdoor import supported_rows
-from turntable import durations, require_space, HallIndex
+from turntable import durations, hd_durations, hd_rate, hd_start, hd_width, require_space, HallIndex
 
 HEADER = b"\x55\xaa\x03\x08"
 DEFAULT_SERIAL = "/dev/serial0"
 LEASE = 5
 MAX_PASSES = 100
-DEFAULT_PROFILE = (100,200,200)
+DEFAULT_PROFILE = (100,350,800)
 HD_PATTERN = (50,53,47,51,49,52)
 RGB_PINS = (20, 16, 21)  # R, G, B; physical 38, 36, 40 (bench verified)
 WEB = Path(__file__).resolve().parents[1] / "web" / "rpi.html"
@@ -330,8 +330,19 @@ def sweep_plan(cfg,data,passes,steps):
         if not 2<=base<=3018 or not all(1<=n<=3200 for n in speeds):
             raise ValueError("Rychlost High Density musí být v rozsahu 2 až 3018 STEP/s")
         cfg.pass_speeds=tuple(speeds[i%len(speeds)] for i in range(passes))
-        cfg.motor_min_speed=cfg.motor_max_speed=cfg.pass_speeds[0]
-        cfg.pass_seconds=tuple(steps/speed for speed in cfg.pass_speeds)
+        ramp=motor_profile(cfg)[2]
+        cfg.requested_ramp=ramp
+        cfg.motor_min_speed=hd_start(base)
+        cfg.motor_max_speed=base
+        if getattr(cfg,"one_way",False):
+            cfg.motor_ramp=hd_width(steps,ramp)
+            cfg.pass_seconds=hd_durations(steps,cfg.pass_speeds,cfg.motor_ramp)
+        else:
+            # Reverse only after slowing down. Leave room to reach each target.
+            cfg.motor_ramp=min(ramp,max(1,(steps-1)//2))
+            times={v:durations(steps,1,hd_start(v),v,cfg.motor_ramp)[0]
+                   for v in set(cfg.pass_speeds)}
+            cfg.pass_seconds=tuple(times[v] for v in cfg.pass_speeds)
     else:
         lo,hi,ramp=motor_profile(cfg)
         if getattr(cfg,"one_way",False):
@@ -350,18 +361,27 @@ def sweep_status(cfg,pulses):
     remaining=sum(durations[leg:])
     if leg<len(durations):
         remaining-=durations[leg]*offset/cfg.pass_steps
+    speed=None
+    if cfg.pass_speeds and leg<len(cfg.pass_speeds):
+        target=cfg.pass_speeds[leg]
+        speed=(hd_rate(pulses,cfg.pass_steps,cfg.pass_speeds,cfg.motor_ramp)
+               if getattr(cfg,"one_way",False) else
+               pulse_rate(offset,cfg.pass_steps,cfg.motor_ramp,hd_start(target),target))
+        speed=round(speed,2)
     return dict(high_density=bool(cfg.pass_speeds),background=cfg.background,
                 filter_mode=getattr(cfg,"filter_mode","voxel"),flip_z=getattr(cfg,"flip_z",True),
                 voxel_mm=getattr(cfg,"voxel_mm",10),
                 base_speed=cfg.pass_speeds[0] if cfg.pass_speeds else None,
                 arc=getattr(cfg,"arc",None),one_way=getattr(cfg,"one_way",False),
                 direction=getattr(cfg,"direction",None),passes=len(durations),
-                speed=cfg.pass_speeds[leg] if leg<len(cfg.pass_speeds) else None,
+                speed=speed,ramp=getattr(cfg,"requested_ramp",None),
                 remaining_s=math.ceil(max(0,remaining)),total_s=round(sum(durations)))
 
 
 def motion_timeout(delta,args):
     speeds=getattr(args,"pass_speeds",())
+    if speeds and getattr(args,"pass_seconds",()):
+        return 1.25*sum(args.pass_seconds)+5
     return 1.25*abs(delta)/(min(speeds) if speeds else motor_profile(args)[0])+5
 
 
@@ -679,7 +699,8 @@ def motor_worker(args,pipe,flags,history,motor_class=Motor):
                     guard()
                     if speeds:
                         # Only this spawned worker mutates its own private copy.
-                        args.motor_min_speed=args.motor_max_speed=speeds[index]
+                        args.motor_min_speed=hd_start(speeds[index])
+                        args.motor_max_speed=speeds[index]
                     motor.move(delta,guard)
                     passes.value+=1
             else:
@@ -1318,6 +1339,7 @@ class Controller:
                 voxel_mm=args.voxel_mm,color_mode=args.color_mode,align_requested=args.align,
                 filter_mode=args.filter_mode,flip_z=args.flip_z,pass_counts=[0]*len(positions),
                 pass_speeds=args.pass_speeds,planned_motion_s=sum(args.pass_seconds),
+                hd_curve=("smoothstep" if args.one_way else "linear") if args.pass_speeds else None,
                 requested_arc=abs(positions[0])*360/args.steps_per_rev,
                 direction="right" if positions[0]<0 else "left",
                 reverse_dir=bool(getattr(args,"reverse",False)),right_dir_high=dir_high(-1,args),

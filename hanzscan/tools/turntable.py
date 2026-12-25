@@ -19,6 +19,53 @@ def durations(steps, turns, lo, hi, ramp):
     return tuple(result)
 
 
+def hd_start(target):
+    return max(1., min(100., target / 2))
+
+
+def hd_width(steps, ramp):
+    # Keep the start, centred transitions and finish disjoint even on small rigs.
+    return min(max(2, ramp), steps // 2)
+
+
+def hd_rate(i, steps, rates, width):
+    """Cubic ease at either end and across seams. Match step_native.c."""
+    turn, offset = divmod(i, steps)
+    left = offset < steps // 2
+    distance = offset if left else steps - 1 - offset
+    target = rates[turn]
+    if distance >= width:
+        return target
+    other = turn - 1 if left else turn + 1
+    if not 0 <= other < len(rates):
+        start = hd_start(target)
+        t = distance / width
+        return start + (target - start) * (t * t * (3 - 2 * t))
+    # Sample at pulse centres, symmetrically around the boundary.
+    t = .5 - (distance + .5) / width
+    if t <= 0:
+        return target
+    return target + (rates[other] - target) * (t * t * (3 - 2 * t))
+
+
+def hd_durations(steps, rates, width):
+    """Sum only the two changing regions. Repeated turns share the result."""
+    cache = {}
+    result = []
+    for j, rate in enumerate(rates):
+        key = (rates[j-1] if j else None, rate, rates[j+1] if j+1 < len(rates) else None)
+        if key not in cache:
+            left = width if j == 0 else width // 2
+            right = width if j == len(rates)-1 else width // 2
+            a, b = j * steps, (j+1) * steps
+            seconds = (steps-left-right) / rate
+            for region in (range(a, a+left), range(b-right, b)):
+                seconds += sum(1 / hd_rate(i, steps, rates, width) for i in region)
+            cache[key] = seconds
+        result.append(cache[key])
+    return tuple(result)
+
+
 def require_space(folder, seconds):
     # Budget for CSV, raw/colour PLY, temporary SQLite bins and filtered PLY.
     needed = int(seconds * 1_000_000) + 128 * 1024**2

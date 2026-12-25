@@ -210,8 +210,8 @@ python3 hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 --serial /dev/ttyUSB0 -
   `--reverse`, který obrátí pouze úroveň DIR. Nastavenou polaritu ukazuje
   web v části Rychlost a rampa a ukládá ji do metadat jako `right_dir_high`.
 - Při přímém převodu 1:1 a DIP 1/16 odpovídá 3200 impulsů jedné otáčce.
-  Výchozí profil je 100 až 200 STEP/s a rampa 200 impulsů. Při shodných
-  rychlostech se rampa neprojeví. 90° znamená 800 impulsů (s výchozí rampou asi 4,78 s).
+  Výchozí profil je 100 až 350 STEP/s a rampa 800 impulsů. Při shodných
+  rychlostech se rampa neprojeví. 90° znamená 800 impulsů (s výchozí rampou asi 5,20 s).
   Webová sekce **Rychlost a rampa** platí pro následující test i sken.
   Obnovení stránky načte hodnoty serveru `--motor-min-speed`,
   `--motor-max-speed` a `--motor-ramp`. Při různé minimální a maximální
@@ -350,12 +350,14 @@ Body se průběžně ukládají do CSV, PLY vzniká po dokončení/STOP.
 
 Zapni **High Density**, zvol základ 50 STEP/s, 20 průjezdů, rozsah 180°
 a korekci podle konkrétní montáže. Při 3200 STEP/otáčku vychází odhad pohybu
-10 min 35 s plus zpracování. LiDAR běží nepřetržitě. Pi opakuje pořadí
+14 min 41 s plus zpracování. LiDAR běží nepřetržitě. Pi opakuje pořadí
 50, 53, 47, 51, 49 a 52 STEP/s, aby následující průjezdy nevzorkovaly
 stejné dráhy. Přesné proložení paprsků není zaručené. Změna základu škáluje
-všechny rychlosti ve stejném poměru. Uvnitř průjezdu je rychlost konstantní.
-Nastavení rampy a min/max patří jen běžnému režimu a testům. V metadatech HD
-použij seznam `pass_speeds` pro skutečný plán, `motor_profile` popisuje
+všechny rychlosti ve stejném poměru. Při pohybu tam a zpět se na obou koncích každého průjezdu
+použije lineární rampa podle počtu mikrokroků, nejvýše do půlky průjezdu.
+Každý průjezd HD začíná a končí na polovině cílové rychlosti (1 až 100 STEP/s).
+Pro točnu platí [plynulé přechody 360°](RPI_V2.md).
+V metadatech HD použij seznam `pass_speeds` pro cílové rychlosti, `motor_profile` popisuje
 první průjezd. Zbývající čas vychází z vydaných STEP a plánu, při rampě
 je odhad v rámci aktuálního průjezdu lineární. Nezahrnuje dobu exportu.
 

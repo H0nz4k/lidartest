@@ -44,7 +44,7 @@ def check(browser, base):
     page.set_viewport_size({"width":360,"height":800})
     assert page.is_disabled("#arc") and page.input_value("#arc")=="360"
     assert page.input_value("#passes")=="1" and not page.is_checked("#hd")
-    assert [page.input_value("#"+k) for k in ("minpps","maxpps","ramp")]==["100","200","200"]
+    assert [page.input_value("#"+k) for k in ("minpps","maxpps","ramp")]==["100","350","800"]
     assert page.get_attribute("#test360","aria-pressed")=="true"
     for name,n,base in (("quick",3,0),("shop",6,100),("fine",12,50),("test",1,0)):
         page.click("#"+name+"360")
@@ -67,17 +67,17 @@ def check(browser, base):
     assert page.input_value("#minpps")=="110"
     page.click("#minpps-less")
     page.press("#maxpps","Shift+ArrowUp")
-    assert page.input_value("#maxpps")=="300"
+    assert page.input_value("#maxpps")=="450"
     page.hover("#maxpps")
     page.mouse.wheel(0,120)
     page.wait_for_timeout(100)
-    assert page.input_value("#maxpps")=="300"
+    assert page.input_value("#maxpps")=="450"
     page.fill("#ramp","100000")
     assert page.is_disabled("#ramp-more")
     page.check("#hd")
     page.click("#smooth")
     assert not page.is_checked("#hd")
-    assert [page.input_value("#"+k) for k in ("minpps","maxpps","ramp")]==["100","200","200"]
+    assert [page.input_value("#"+k) for k in ("minpps","maxpps","ramp")]==["100","350","800"]
     assert page.is_disabled("#hdspeed-more") and page.is_disabled("#arc-less")
     page.click("#theta-more")
     assert page.input_value("#theta")=="103.1"
@@ -120,12 +120,15 @@ def check(browser, base):
     page.fill("#passes","10")
     assert page.get_attribute("#shop360","aria-pressed")=="false"
     page.fill("#hdspeed","200")
+    page.click(".tuning summary")
+    page.fill("#ramp","70")
     page.check("#background")
     page.click("#start")
     page.wait_for_function("state?.state==='running' && state.pulses>15")
     page.reload()
     page.wait_for_function("state?.state==='running' && state.pulses>200")
     assert page.input_value("#passes")=="10"
+    assert page.input_value("#ramp")=="70"
     assert page.input_value("#voxel")=="outdoor" and not page.is_checked("#flipZ")
     assert page.input_value("#sweepdir")=="left"
     assert page.is_disabled("#drive") and page.is_checked("#background")

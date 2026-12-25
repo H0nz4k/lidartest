@@ -3,6 +3,7 @@ import queue
 import time
 
 from motor_test import pulse_rate
+from turntable import hd_width, hd_rate
 
 PIN = 23
 MASK = 1 << PIN
@@ -96,8 +97,9 @@ class DmaStep:
         if speeds and (turn_steps <= 0 or count != turn_steps * len(speeds)):
             raise ValueError("Chybný počet otáček DMA")
 
+        width = hd_width(turn_steps, ramp)
         def period(i):
-            rate = speeds[i // turn_steps] if speeds else pulse_rate(i, count, ramp, lo, hi)
+            rate = hd_rate(i, turn_steps, speeds, width) if speeds else pulse_rate(i, count, ramp, lo, hi)
             if not 1 <= rate <= 3200:
                 raise ValueError("DMA vyžaduje 1–3200 STEP/s")
             return round(1_000_000 / rate)

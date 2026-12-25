@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 from test_rpi_scan_server import Controller, FakeLiveSensors, FakeOutput, MotorProcess
 from rpi_scan_server import Motor, StepHistory, handler, monotonic_ms, ThreadingHTTPServer, sweep_plan, motor_profile
 from motor_test import pulse_rate
+from turntable import hd_rate
 import dma_step
 
 
@@ -141,7 +142,7 @@ class DMA(unittest.TestCase):
         self.assertFalse(self.pi.slots)
 
     def test_turntable_presets(self):
-        for turns,base,seconds in [(1,0,17),(3,0,49),(6,100,191),(12,50,764),(50,50,3181)]:
+        for turns,base,seconds in [(1,0,13),(3,0,31),(6,100,197),(12,50,777),(50,50,3193)]:
             with self.subTest(turns=turns):
                 cfg=NS(one_way=True)
                 sweep_plan(cfg,dict(high_density=bool(base),hd_speed=base),turns,3200)
@@ -170,9 +171,19 @@ class DMA(unittest.TestCase):
 
     def test_hd_no_seam(self):
         speeds = (100,106,94,102,98,104,100,106,94,102)
-        self.motion(32000, turn_steps=3200, speeds=speeds)
+        self.motion(32000, (100,350,800), turn_steps=3200, speeds=speeds)
         self.assertEqual(self.h.current.value, 32000)
-        self.assertEqual(self.pi.periods, [round(1e6 / n) for n in speeds for _ in range(3200)])
+        self.assertEqual(self.pi.periods, [round(1e6 / hd_rate(i,3200,speeds,800)) for i in range(32000)])
+        self.assertEqual(self.pi.periods[0],20000)
+        self.assertEqual(self.pi.periods[-1],round(1e6/51))
+        for j in range(1,len(speeds)):
+            seam=j*3200
+            periods=self.pi.periods[seam-401:seam+401]
+            self.assertEqual(periods[0],round(1e6/speeds[j-1]))
+            self.assertEqual(periods[-1],round(1e6/speeds[j]))
+            self.assertEqual(periods,sorted(periods,reverse=speeds[j]>speeds[j-1]))
+            self.assertLessEqual(max(abs(a-b) for a,b in zip(periods,periods[1:])),3)
+        self.assertEqual(self.h.timing()["max_error_ms"],0)
         self.assertEqual(self.pi.log.count("start"), 1)
 
     def test_stop_with_queued_wave(self):
@@ -286,6 +297,8 @@ class Worker(unittest.TestCase):
         meta = self.c.scan.meta
         self.assertEqual((meta["step_engine"], meta["steps_emitted"], meta["passes"]), ("DMA",400,2))
         self.assertGreater(meta["points"], 0)
+        self.assertEqual(meta["hd_curve"],"smoothstep")
+        self.assertEqual(meta["motor_profile"][2],100)
         self.assertFalse(self.motor.enabled.value)
 
     def test_status_does_not_block_supervision_on_slow_storage(self):

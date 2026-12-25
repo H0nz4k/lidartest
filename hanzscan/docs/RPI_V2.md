@@ -1,4 +1,4 @@
-# HanzScan 2.5.3 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.6.0 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -24,7 +24,7 @@ Od verze 2.5.3 se při pohybu nekontrolují soubory exportů při každém dotaz
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.5.3 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.6.0 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -82,7 +82,7 @@ bash hanzscan/scripts/start-rpi.sh --verified-360 --dma
 
 Skript ověří SHA-256 zdrojového archivu [pigpio v79](https://github.com/joan2937/pigpio/tree/v79), sestaví pouze démona a uloží ho do `/usr/local/libexec/hanzscan/pigpiod`. Python klient pochází z `python3-pigpio`. HanzScan nejprve zkouší místní adresu `::1` a poté `127.0.0.1` na portu 8888. Démon přijímá místní spojení, má vypnuté FIFO a zápis omezený na GPIO23. Skript nezavádí automatické spouštění po startu systému. Cizí instanci démona nevypne. Při chybě připojení ověř `uname -r` a `pgrep -a pigpiod`. Sestavení bez instalace a přístupu k pinům lze ověřit příkazem `bash hanzscan/scripts/setup-dma.sh --build-only`.
 
-Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné volné dráze. Pro první zkoušku spusť 90° při 100 STEP/s a během pohybu stiskni STOP. Zkontroluj skutečné zastavení, uvolnění motoru a stav GPIO. Při pochybnostech odpoj VMOT. Po zastavení nastav novou výchozí polohu. Pro srovnání s C zkus jednu otáčku vpravo, HD vypnuto, minimum 100 a maximum 200 STEP/s, rampa 200. Při 3200 STEP na otáčku trvá přibližně 16,78 s.
+Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné volné dráze. Pro první zkoušku spusť 90° při 100 STEP/s a během pohybu stiskni STOP. Zkontroluj skutečné zastavení, uvolnění motoru a stav GPIO. Při pochybnostech odpoj VMOT. Po zastavení nastav novou výchozí polohu. Pro srovnání s C zkus jednu otáčku vpravo, HD vypnuto, minimum 100 a maximum 350 STEP/s, rampa 800. Při 3200 STEP na otáčku trvá přibližně 12,60 s.
 
 - DMA vysílá dva navazující konečné bloky, každý typicky kolem 120 ms. Při nízké rychlosti může trvat až jednu periodu navíc. Vysoká úroveň trvá 50 µs. Žádné nekonečné opakování. Během přípravy dalšího bloku LiDAR dál měří.
 - Zpětný odečet hran GPIO23 určuje čas a počet STEP. Zpracování rámců čeká na potvrzenou časovou osu, motor na LiDAR nečeká. U přerušeného pohybu může několik posledních hlášení chybět. Mechanická poloha zůstává odhadem.
@@ -95,18 +95,20 @@ V režimu **Točna 360°** vyber jeden ze šesti profilů. Výběr nastaví poč
 
 | Profil | Otáčky | Rychlost v STEP/s | Čas pohybu |
 |---|---:|---|---:|
-| Test (výchozí) | 1 | 100 → 200, rampa 200 | 0:17 |
-| Rychlý | 3 | 100 → 200, rampa 200 | 0:49 |
-| Dílna | 6 | HD 100, střídá 94–106 | 3:11 |
-| Detail | 12 | HD 50, střídá 47–53 | 12:44 |
-| Maximum Indoor | 50 | HD 50, střídá 47–53 | 53:01 |
-| Maximum Outdoor | 50 | HD 50, střídá 47–53 | 53:01 |
+| Test (výchozí) | 1 | 100 → 350, rampa 800 | 0:13 |
+| Rychlý | 3 | 100 → 350, rampa 800 | 0:31 |
+| Dílna | 6 | HD 100, střídá 94–106 | 3:17 |
+| Detail | 12 | HD 50, střídá 47–53 | 12:57 |
+| Maximum Indoor | 50 | HD 50, střídá 47–53 | 53:13 |
+| Maximum Outdoor | 50 | HD 50, střídá 47–53 | 53:13 |
 
 **Maximum Indoor** zvolí filtr 3 mm. Ten průměruje body v buňkách s alespoň dvěma měřeními. **Maximum Outdoor** porovná liché a sudé otáčky a shody průměruje v buňkách 10 mm. Obě varianty ukládají původní `scan.ply`. Při změně filtru nebo počtu otáček se zvýraznění profilu upraví podle aktuálních hodnot. Pro téměř hodinový sken předem zkontroluj napájení a prostor na kartě. Pokud budeš zamykat telefon, zapni před potvrzením **Pokračovat i bez prohlížeče**.
 
-Test je při filtru Outdoor nedostupný, protože vyžaduje alespoň dvě otáčky. V běžném režimu proběhne rozjezd na prvních 200 impulsech a brzdění na posledních 200 impulsech celé série. V režimu **High Density (HD)** se rychlost mění mezi otáčkami bez zastavení. HD má vlastní základ a nepoužívá rampu. Změny rychlosti mohou pomoci vyplnit mezery mezi stopami LiDARu. Záleží na scéně a stabilitě mechaniky.
+Test je při filtru Outdoor nedostupný, protože vyžaduje alespoň dvě otáčky. V běžném režimu proběhne rozjezd na prvních 800 impulsech a brzdění na posledních 800 impulsech celé série. V režimu **High Density (HD)** se rychlost mění mezi otáčkami bez zastavení. HD má vlastní základ a přebírá pole **Rampa**. Předvolby nastaví 800 mikrokroků. Při 3200 STEP na otáčku se rychlost plynule mění od 400 mikrokroků před hranicí otáčky do 400 po ní. Rozjezd a dojezd probíhají jen na krajích celé série. Na začátku a konci je rychlost poloviční oproti cíli příslušné otáčky, nejvýše 100 a nejméně 1 STEP/s. Při základu HD 50 se tedy rozjíždíš z 25 STEP/s. Délka přechodu je omezena na 2 až polovinu počtu mikrokroků na otáčku, aby se rampy nepřekrývaly. STOP přeruší pohyb bez čekání na dojezd.
 
-Hodnoty můžeš upravit i po výběru profilu. Tlačítko **100 → 200 · rampa 200 · vypnout HD** obnoví běžný profil bez změny počtu otáček. Při pohybu je nastavení uzamčené.
+DMA i C používají stejnou křivku s plynulým začátkem i koncem (smoothstep). V metadatech je tvar v `hd_curve`, cíle v `pass_speeds` a použitá délka rampy ve třetí položce `motor_profile`. Změny rychlosti mohou pomoci vyplnit mezery mezi stopami LiDARu. Záleží na scéně a stabilitě mechaniky.
+
+Hodnoty můžeš upravit i po výběru profilu. Tlačítko **100 → 350 · rampa 800 · vypnout HD** obnoví běžný profil bez změny počtu otáček. Při pohybu je nastavení uzamčené.
 
 Klepni na − nebo +, napiš číslo přímo nebo v poli použij ↑ a ↓. Shift s kliknutím nebo šipkou zvětší krok desetkrát. Rychlost měníš po 10 STEP/s, základ HD po 5 STEP/s, rampu po 50 krocích, počet otáček po jedné a korekci LiDARu po 0,1°.
 

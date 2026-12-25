@@ -60,7 +60,7 @@ class WorkerFakeMotor:
     def move(self,delta,guard):
         if getattr(self.args,"pass_speeds",()):
             speed=self.args.pass_speeds[self.leg]
-            assert motor_profile(self.args)[:2]==(speed,speed)
+            assert motor_profile(self.args)==(speed/2,speed,(abs(delta)-1)//2)
             self.leg+=1
         for _ in range(abs(delta)):
             guard()
@@ -210,8 +210,10 @@ class Tests(unittest.TestCase):
                 sweep_plan(cfg,dict(high_density=True,hd_speed=invalid),10,1600)
         sweep_plan(cfg,dict(high_density=True,background=True),20,1600)
         self.assertEqual(cfg.pass_speeds[:7],(50,53,47,51,49,52,50))
-        self.assertEqual(sweep_status(cfg,0)["total_s"],635)
-        self.assertEqual(sweep_status(cfg,1600)["speed"],53)
+        self.assertEqual(sweep_status(cfg,0)["total_s"],881)
+        self.assertEqual(cfg.motor_ramp,799)
+        self.assertEqual(sweep_status(cfg,0)["ramp"],800)
+        self.assertEqual(sweep_status(cfg,1600)["speed"],26.5)
         self.assertEqual(sweep_status(cfg,32000)["remaining_s"],0)
         self.assertGreater(motion_timeout(32000,cfg),sum(cfg.pass_seconds))
         with tempfile.TemporaryDirectory() as root:
@@ -314,7 +316,7 @@ class Tests(unittest.TestCase):
                 self.assertTrue(c.status()["right_dir_high"])
                 self.assertEqual(c.scan.meta["theta_zero"],103)
                 self.assertTrue(c.scan.meta["flip_z"])
-                self.assertEqual(tuple(c.scan.meta["motor_profile"]),(80,200,50))
+                self.assertEqual(tuple(c.scan.meta["motor_profile"]),(80,350,50))
                 self.assertEqual(args.theta_zero,0)
                 self.assertEqual(c.scan.meta["mode"],"continuous")
                 self.assertGreater(c.scan.meta["points"],0)
@@ -374,9 +376,9 @@ class Tests(unittest.TestCase):
             stats=motor.history.timing()
             self.assertEqual(stats["n"],1598)
             self.assertLess(stats["max_error_ms"],.01)
-            self.assertEqual(motor_profile(motor.args),(100,200,200))
+            self.assertEqual(motor_profile(motor.args),(100,350,800))
             for i in [0,100,200,400,699,798]:
-                self.assertAlmostEqual((edges[i+1]-edges[i])/1e9,1/pulse_rate(i,800,200,100,200),places=5)
+                self.assertAlmostEqual((edges[i+1]-edges[i])/1e9,1/pulse_rate(i,800,800,100,350),places=5)
             self.assertEqual(motion_timeout(800,motor.args),15)
             edges.clear()
             motor.args=SimpleNamespace(reverse=True,motor_min_speed=300,motor_max_speed=3200,motor_ramp=800)
