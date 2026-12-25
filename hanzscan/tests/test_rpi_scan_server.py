@@ -313,6 +313,7 @@ class Tests(unittest.TestCase):
                 self.assertTrue(c.scan.meta["right_dir_high"])
                 self.assertTrue(c.status()["right_dir_high"])
                 self.assertEqual(c.scan.meta["theta_zero"],103)
+                self.assertTrue(c.scan.meta["flip_z"])
                 self.assertEqual(tuple(c.scan.meta["motor_profile"]),(80,200,50))
                 self.assertEqual(args.theta_zero,0)
                 self.assertEqual(c.scan.meta["mode"],"continuous")

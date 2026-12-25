@@ -351,7 +351,7 @@ def sweep_status(cfg,pulses):
     if leg<len(durations):
         remaining-=durations[leg]*offset/cfg.pass_steps
     return dict(high_density=bool(cfg.pass_speeds),background=cfg.background,
-                filter_mode=getattr(cfg,"filter_mode","voxel"),flip_z=getattr(cfg,"flip_z",False),
+                filter_mode=getattr(cfg,"filter_mode","voxel"),flip_z=getattr(cfg,"flip_z",True),
                 voxel_mm=getattr(cfg,"voxel_mm",10),
                 base_speed=cfg.pass_speeds[0] if cfg.pass_speeds else None,
                 arc=getattr(cfg,"arc",None),one_way=getattr(cfg,"one_way",False),
@@ -1104,7 +1104,7 @@ class Controller:
                 if settings.one_way:
                     require_space(settings.data,sum(settings.pass_seconds))
                 settings.filter_mode=data.get("filter_mode","voxel")
-                settings.flip_z=data.get("flip_z",False)
+                settings.flip_z=data.get("flip_z",True)
                 if type(settings.flip_z) is not bool or settings.filter_mode not in ("voxel","outdoor"):
                     raise ValueError("Neplatný filtr nebo orientace Z")
                 if settings.filter_mode=="outdoor" and passes<2:

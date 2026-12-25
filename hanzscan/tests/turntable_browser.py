@@ -36,6 +36,7 @@ def check(browser, base):
     page.goto(base)
     page.wait_for_selector("#drive")
     assert page.input_value("#drive")=="turn"
+    assert page.is_checked("#flipZ")
     page.set_viewport_size({"width":1366,"height":800})
     check_filter_help(page)
     page.set_viewport_size({"width":320,"height":700})
@@ -92,7 +93,7 @@ def check(browser, base):
     page.select_option("#drive","turn")
     page.select_option("#sweepdir","left")
     page.select_option("#voxel","outdoor")
-    page.check("#flipZ")
+    assert page.is_checked("#flipZ")
     page.click("#start")
     assert "alespoň 2" in page.inner_text("#error")
     assert page.is_disabled("#test360")
@@ -112,9 +113,10 @@ def check(browser, base):
     page.select_option("#voxel","5")
     assert page.locator('#turnProfiles [aria-pressed="true"]').count()==0
     page.select_option("#voxel","outdoor")
+    page.uncheck("#flipZ")
     page.click("#shop360")
     assert page.input_value("#sweepdir")=="left"
-    assert page.input_value("#voxel")=="outdoor" and page.is_checked("#flipZ")
+    assert page.input_value("#voxel")=="outdoor" and not page.is_checked("#flipZ")
     page.fill("#passes","10")
     assert page.get_attribute("#shop360","aria-pressed")=="false"
     page.fill("#hdspeed","200")
@@ -124,7 +126,7 @@ def check(browser, base):
     page.reload()
     page.wait_for_function("state?.state==='running' && state.pulses>200")
     assert page.input_value("#passes")=="10"
-    assert page.input_value("#voxel")=="outdoor" and page.is_checked("#flipZ")
+    assert page.input_value("#voxel")=="outdoor" and not page.is_checked("#flipZ")
     assert page.input_value("#sweepdir")=="left"
     assert page.is_disabled("#drive") and page.is_checked("#background")
     assert page.is_enabled("#stop")
