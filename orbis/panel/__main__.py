@@ -3,7 +3,7 @@ import argparse, queue, json, secrets, shutil, subprocess, signal, urllib.reques
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from math import sin,cos,radians,hypot,atan2,degrees
-VERSION='1.2.5'
+VERSION='1.2.6'
 PANEL='Panel v'+VERSION
 now=time.monotonic
 BG='#05121e';FG='#effaff';M='#60f5cb';B='#63caff';Y='#ffc66a';R='#ff8875';P='#122c40';G='#94b3c9'
@@ -589,7 +589,59 @@ class Demo:
             if f>=1:s.update(state='complete',scan_status='complete',export=True,hold=getattr(self,'hold_pref',True))
         return s.copy()
 
+def try_lock(f):
+    import fcntl
+    try:
+        fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+def panel_waiting(f):
+    import fcntl
+    if not try_lock(f):return True
+    fcntl.flock(f,fcntl.LOCK_UN)
+    return False
+
+def lcd_files():
+    root=Path.home()/'.local/lib/orbis'
+    root.mkdir(parents=True,exist_ok=True)
+    return root/'.lcd.lock',root/'.panel.lock'
+
+def splash():
+    # The panel takes priority, even if systemd schedules it first.
+    device,request=lcd_files()
+    start=now()
+    with device.open('a') as owner,request.open('a') as panel:
+        if not try_lock(owner):return
+        while not panel_waiting(panel):
+            if now()-start>=15:raise TimeoutError('SPI/GPIO nedostupné')
+            if all(os.access(p,os.R_OK|os.W_OK) for p in ('/dev/spidev0.0','/dev/gpiochip0')):break
+            time.sleep(.08)
+        else:return
+        lcd=LCD()
+        try:
+            print('ORBIS splash',VERSION,flush=True)
+            while not panel_waiting(panel) and now()-start<45:
+                lcd.show(draw('logo',{},now()-start))
+                time.sleep(.045)
+        finally:lcd.close()
+
+def startup_frame(status,elapsed):
+    if elapsed<1.6:return draw('logo',{},elapsed)
+    if elapsed<3.6 or (not status.get('state') and elapsed<6):
+        if not status.get('state'):return draw('logo',{},elapsed)
+        return draw('hw',status,elapsed)
+
 def main(demo=False):
+    import fcntl
+    device,request=lcd_files()
+    with request.open('a') as panel,device.open('a') as owner:
+        fcntl.flock(panel,fcntl.LOCK_EX)
+        fcntl.flock(owner,fcntl.LOCK_EX)
+        return run_panel(demo)
+
+def run_panel(demo):
     from gpiozero import RotaryEncoder,Button
     from gpiozero.pins.lgpio import LGPIOFactory
     for cmd in Path('/proc').glob('[0-9]*/cmdline'):
@@ -617,7 +669,8 @@ def main(demo=False):
             while not events.empty():ui.event(*events.get())
             t=now()
             if ui.page!='home' or ui.down or ui.pos['home']:start=-10
-            im=draw('logo',{},t-start) if t-start<4 else ui.frame(netinfo,t)
+            im=startup_frame(dict(ui.s,**netinfo),t-start) if t-start<6 else None
+            if im is None:im=ui.frame(netinfo,t)
             lcd.show(im);time.sleep(.03)
     finally:
         if ui.own:ui.stop(now())
@@ -898,6 +951,7 @@ if __name__=='__main__':
     a=argparse.ArgumentParser(description='ORBIS • LCD pro HanzScan V2.13')
     a.add_argument('--version',action='version',version='ORBIS '+PANEL)
     g=a.add_mutually_exclusive_group()
+    g.add_argument('--splash',action='store_true')
     g.add_argument('--install-panel',action='store_true')
     g.add_argument('--demo',action='store_true',help='LCD a enkodér bez příkazů na server')
     g.add_argument('--prepare',metavar='REPO')
@@ -914,6 +968,7 @@ if __name__=='__main__':
     if opts.prepare:
         prepare(opts.prepare,opts.defer,opts.serial,opts.hold)
         if opts.boot is not None:boot(opts.prepare,opts.defer,opts.boot,opts.serial,opts.hold)
+    elif opts.splash:splash()
     elif opts.install_panel:install_panel()
     elif opts.preview:preview(*opts.preview)
     else:

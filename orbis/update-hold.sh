@@ -75,4 +75,4 @@ for f in "${files[@]}"; do
 done
 mv -f "$src" "$dest"
 mv -f "$tmp/panel.pyz" "$lib/panel.pyz"
-echo 'ORBIS 1.2.5 připraven pro příští start.'
+echo 'ORBIS 1.2.6 připraven pro příští start.'
