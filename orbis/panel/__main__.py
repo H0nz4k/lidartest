@@ -3,7 +3,7 @@ import argparse, queue, json, secrets, shutil, subprocess, signal, urllib.reques
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from math import sin,cos,radians,hypot,atan2,degrees
-VERSION='1.2.2'
+VERSION='1.2.3'
 PANEL='Panel v'+VERSION
 now=time.monotonic
 BG='#05121e';FG='#effaff';M='#60f5cb';B='#63caff';Y='#ffc66a';R='#ff8875';P='#122c40';G='#94b3c9'
@@ -574,19 +574,102 @@ def main(demo=False):
         btn.close();enc.close();factory.close();lcd.close()
     return True
 
-HOLD_METHODS='    # Called with the controller lock. Only the idle driver owns these two lines.\n    def hold_on(self):\n        if self.hold_chip is not None:return\n        m=self.motor\n        if self.closing or not m or m.process is not None or not m.pin_state["ok"] or m.dma_fault:\n            raise RuntimeError("HOLD není připraven")\n        import lgpio\n        h=lgpio.gpiochip_open(0)\n        if h<0:raise RuntimeError("gpiochip0")\n        self.hold_chip=h\n        try:\n            if lgpio.gpio_claim_output(h,25,1)<0 or lgpio.gpio_claim_output(h,23,0)<0:\n                raise RuntimeError("GPIO obsazeno")\n            if lgpio.gpio_read(h,23)!=0 or lgpio.gpio_read(h,25)!=1:\n                raise RuntimeError("Neověřený STEP nebo EN")\n            if lgpio.gpio_write(h,25,0)<0 or lgpio.gpio_read(h,25)!=0:\n                raise RuntimeError("EN není LOW")\n            m.pin_state=dict(ok=True,summary="HOLD • EN LOW / STEP LOW")\n        except BaseException:\n            self.hold_wanted=False\n            self.hold_off()\n            raise\n\n    def hold_off(self):\n        if self.hold_chip is None:return\n        import lgpio\n        h=self.hold_chip\n        try:\n            if lgpio.gpio_write(h,25,1)<0 or lgpio.gpio_read(h,25)!=1:\n                raise RuntimeError("Nelze vypnout HOLD")\n        finally:\n            lgpio.gpiochip_close(h)\n            self.hold_chip=None\n            self.motor.pin_state=self.motor.park()\n            if not self.motor.pin_state["ok"]:\n                raise RuntimeError("Odpoj VMOT a ověř GPIO")\n\n    def change_hold(self,enabled):\n        with self.lock:\n            if self.job or self.closing or type(enabled) is not bool:\n                raise ValueError("HOLD lze změnit pouze v klidu")\n            self.hold_wanted=False\n            if enabled:\n                self.hold_on()\n                self.hold_wanted=True\n            else:self.hold_off()\n\n    def after_motion(self,status):\n        with self.lock:\n            if status!="complete" or self.cancel.is_set() or self.closing:\n                self.hold_wanted=False\n                self.hold_off()\n            elif self.hold_wanted:self.hold_on()\n\n'
+HOLD_METHODS="""    # One worker owns ENABLE, STEP and DIR from idle HOLD through motion.
+    def keep_idle(self):
+        m=self.motor
+        if not m.safe() or not m.enabled.value or m.stop_flag.value:
+            raise RuntimeError("Motor není připraven pro HOLD")
+        token=self.hold_token=object()
+        m.pin_state=dict(ok=True,summary="HOLD • EN LOW / STEP LOW")
+        def heartbeat():
+            while True:
+                time.sleep(.15)
+                with self.lock:
+                    if token is not self.hold_token:return
+                    if not m.safe() or not m.enabled.value or m.stop_flag.value:
+                        self.hold_token=None
+                        self.hold_wanted=False
+                        self.error="HOLD přerušen"
+                        try:m.off()
+                        except Exception as exc:self.error=str(exc)
+                        self.state="error"
+                        return
+        threading.Thread(target=heartbeat,daemon=True,name="idle-hold").start()
+
+    def change_hold(self,enabled):
+        with self.lock:
+            if self.job or self.closing or type(enabled) is not bool or not self.motor:
+                raise ValueError("HOLD lze změnit pouze v klidu")
+            if not enabled:
+                self.hold_token=None
+                self.hold_wanted=False
+                self.motor.off()
+                return
+            if self.hold_token is not None:return
+            try:
+                self.motor.on()
+                self.keep_idle()
+                self.hold_wanted=True
+            except BaseException:
+                self.end_hold()
+                raise
+
+    def begin_motion(self):
+        # Caller holds the same lock as STOP. Never restart a failed worker.
+        m=self.motor
+        if self.hold_token is None:
+            if self.hold_wanted:raise RuntimeError("HOLD není připraven")
+            m.on()
+            return
+        self.hold_token=None
+        if not m.safe() or not m.enabled.value or m.stop_flag.value:
+            raise RuntimeError("Ztráta HOLD")
+        m.pipe.send(("prepare",m.args))
+        if not m.pipe.poll(.5):raise RuntimeError("Motor neodpovídá")
+        status,msg=m.pipe.recv()
+        if status!="ok" or not m.safe():raise RuntimeError(msg or "Motor není připraven")
+        m.max_beat_gap_ms=0
+        m.control_peaks={}
+        m.pin_state=dict(ok=False,summary="EN aktivní • proces motoru")
+
+    def end_hold(self):
+        self.hold_token=None
+        self.hold_wanted=False
+        if self.motor:self.motor.off()
+
+    def after_motion(self,status):
+        with self.lock:
+            if status=="complete" and not self.cancel.is_set() and not self.closing and self.hold_wanted:
+                try:self.keep_idle()
+                except BaseException:
+                    self.end_hold()
+                    raise
+            else:self.end_hold()
+
+"""
 def add_hold(s):
     def edit(old,new,n=1):
         nonlocal s
         if s.count(old)!=n:raise SystemExit('Odlišný server – HOLD nebyl vytvořen: '+old[:38])
         s=s.replace(old,new)
+    edit('            if command=="move":','''            if command=="prepare":
+                guard()
+                if step_engine(args)!=step_engine(value) or args.limits!=value.limits:
+                    raise RuntimeError("Změna pohonu za běhu")
+                args=motor.args=value
+                pulses.value=passes.value=motor.pulses=0
+                history.reset()
+                history.record(0)
+            elif command=="move":''')
+    edit('    """One process per motion job. Own GPIO only while the job is active."""','    """Own motor lines throughout HOLD and motion."""')
+    edit('    """Job-scoped GPIO worker. Idle/STOP always run pinctrl in the parent."""','    """STOP releases the motor worker and parks GPIO."""')
     edit('class Controller:\n','class Controller:\n'+HOLD_METHODS)
-    edit('        self.closing = False','        self.closing = False\n        self.hold_chip=None\n        self.hold_wanted=False')
-    edit('info=dict(**self.sensors.status(),','info=dict(**self.sensors.status(),hold=self.hold_chip is not None,')
-    edit('                self.motor.en.on()', '                self.hold_off()\n                self.motor.en.on()',2)
+    edit('        self.closing = False','        self.closing = False\n        self.hold_token=None\n        self.hold_wanted=False')
+    edit('info=dict(**self.sensors.status(),','info=dict(**self.sensors.status(),hold=self.hold_token is not None,continuous_hold=True,')
+    edit('                self.motor.en.on()', '                self.begin_motion()',2)
     edit('            self.zero_owner = None\n            self.cancel.set()', '            self.zero_owner = None\n            self.cancel.set()\n            self.hold_wanted=False')
-    edit('                    self.motor.off()\n                except Exception as exc:\n                    failure', '                    self.hold_off()\n                    self.motor.off()\n                except Exception as exc:\n                    failure')
-    edit('            try:\n                self.motor.off()\n            except Exception as exc:', '            try:\n                with self.lock:\n                    self.hold_off()\n                self.motor.off()\n                self.after_motion(status)\n            except Exception as exc:',2)
+    edit('                    self.motor.off()\n                except Exception as exc:\n                    failure', '                    self.end_hold()\n                except Exception as exc:\n                    failure')
+    edit('            try:\n                self.motor.off()\n            except Exception as exc:', '            try:\n                self.after_motion(status)\n            except Exception as exc:',2)
     for line in ['self.state,self.error,self.angle = status,error,None','self.state,self.error,self.angle=status,error,None']:
         edit('                '+line,'''                if status!="complete" or self.cancel.is_set():
                     try:self.after_motion("error")
