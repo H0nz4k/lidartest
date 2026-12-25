@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V2.5.0</title>
+<title>HanzScan V2.5.1</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -63,6 +63,21 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 #turnProfiles button span small{color:inherit}
 #smooth{background:#143533;border-color:#337664;color:var(--green);font-size:13px}
 .scan select{min-height:46px}
+#voxelHint{display:block;margin:6px 0;line-height:1.45}
+@supports (appearance:base-select) and selector(::picker(select)){
+ #voxel,#voxel::picker(select){appearance:base-select}
+ #voxel{width:100%;align-items:center}
+ #voxel::picker(select){width:min(380px,calc(100vw - 32px));max-height:70dvh;overflow-y:auto;
+  padding:4px;border:1px solid #435765;border-radius:10px;background:#101d27;color:var(--text);box-shadow:0 10px 24px #0006}
+ #voxel option{display:grid;grid-template-columns:16px 61px 1fr;gap:7px;align-items:center;
+  min-height:46px;padding:7px 8px;border-radius:6px;white-space:normal;font:600 14px/1.35 system-ui}
+ #voxel option::checkmark{content:"✓";color:var(--green)}
+ #voxel option::after{content:attr(data-help);font:400 13px/1.35 system-ui;color:var(--muted)}
+ #voxel option:checked{color:var(--green);background:#143533}
+ #voxel option:is(:hover,:focus-visible){background:#29465a;color:#fff}
+ #voxel option:is(:hover,:focus-visible)::after{color:#fff}
+ @media (hover:hover) and (pointer:fine){#voxelHint{display:none}}
+}
 @media(max-width:600px){
  .speeds{grid-template-columns:1fr}
  .speeds .numeric{grid-template-columns:minmax(0,1fr) minmax(166px,55%);align-items:center}
@@ -76,7 +91,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V2.5.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.5.1</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -130,9 +145,16 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
   <div class="grid" style="margin-top:8px"><div class="numeric"><label for="theta">Korekce LiDARu (°)</label>
        <div class="adjust"><button type="button" id="theta-less" aria-label="Snížit korekci LiDARu o 0,1" title="Snížit korekci LiDARu o 0,1" disabled>−</button><input id="theta" type="number" step="any" inputmode="decimal"><button type="button" id="theta-more" aria-label="Zvýšit korekci LiDARu o 0,1" title="Zvýšit korekci LiDARu o 0,1" disabled>+</button></div></div><label>Směr otáčení<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div>
   <div class="grid" style="margin-top:8px">
-   <label>Filtr mračna<select id="voxel"><option value="outdoor">Outdoor</option><option value="3">3 mm</option><option value="5" selected>5 mm</option><option value="10">10 mm</option><option value="20">20 mm</option></select></label>
+   <label>Filtr mračna<select id="voxel" aria-describedby="voxelHint outdoorNote">
+    <option value="outdoor" data-help="Venkovní skeny. Omezuje náhodné odrazy porovnáním otáček.">Outdoor</option>
+    <option value="3" data-help="Drobné detaily a nářadí. Pro husté skeny.">3 mm</option>
+    <option value="5" data-help="Doporučeno pro běžné interiéry, dílnu a nábytek." selected>5 mm</option>
+    <option value="10" data-help="Celé místnosti, stěny a půdorysy.">10 mm</option>
+    <option value="20" data-help="Hrubá prostorová mapa bez drobných detailů.">20 mm</option>
+   </select></label>
    <label>Barevné PLY<select id="exportmode"><option value="height">Výška</option><option value="distance">Vzdálenost</option></select></label>
   </div>
+  <small id="voxelHint"></small>
   <small id="outdoorNote" hidden>Outdoor porovná liché a sudé průjezdy a zprůměruje shody v buňkách 10 mm. Vyžaduje alespoň dva průjezdy nebo otáčky.</small>
   <label class="switch"><input id="flipZ" type="checkbox">Obrátit Z pro náhled, RGB a filtr</label>
   <label class="switch"><input id="align" type="checkbox" checked>Zarovnat průjezdy po skenu</label>
@@ -261,6 +283,14 @@ function travelInfo(){
    if(seconds)note+=" · asi "+duration(Math.round(seconds));
   }
  }
+ const selectedFilter=$("voxel").selectedOptions?.[0];
+ if(selectedFilter){
+  const help=selectedFilter.dataset.help;
+  if($("voxel").title!==help){
+   $("voxel").title=help;
+   $("voxelHint").textContent=help;
+  }
+ }
  const outdoor=$("voxel").value==="outdoor";
  $("outdoorNote").hidden=!outdoor;
  $("passes").min=outdoor?2:1;
@@ -273,6 +303,12 @@ function driveDefaults(){
  if(turning()){
   $("hd").checked=false;$("hdspeed").value="50";$("background").checked=false;
  }
+}
+// Older browsers use an OS picker. Keep its native tooltips and a visible hint.
+const inlineHelp=window.CSS?.supports("selector(::picker(select)) and (appearance:base-select)");
+for(const option of $("voxel").options||[]){
+ // Avoid inheriting the closed field's tooltip on a different row.
+ option.title=inlineHelp?"":option.dataset.help;
 }
 $("voxel").onchange=()=>{travelInfo();syncAdjust("passes");};
 $("drive").onchange=()=>{driveDefaults();controls();};

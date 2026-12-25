@@ -1,4 +1,4 @@
-# HanzScan 2.5.0 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.5.1 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -22,7 +22,7 @@ V2.3 ukládá dávky bodů v samostatném vlákně. Pomalý zápis na SD kartu t
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.5.0 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.5.1 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -107,6 +107,10 @@ Test je při filtru Outdoor nedostupný, protože vyžaduje alespoň dvě otáč
 Hodnoty můžeš upravit i po výběru profilu. Tlačítko **100 → 200 · rampa 200 · vypnout HD** obnoví běžný profil bez změny počtu otáček. Při pohybu je nastavení uzamčené.
 
 Klepni na − nebo +, napiš číslo přímo nebo v poli použij ↑ a ↓. Shift s kliknutím nebo šipkou zvětší krok desetkrát. Rychlost měníš po 10 STEP/s, základ HD po 5 STEP/s, rampu po 50 krocích, počet otáček po jedné a korekci LiDARu po 0,1°.
+
+### Nápověda k filtrům
+
+V nabídce **Filtr mračna** najeď myší na hodnotu. Na telefonu se doporučení zobrazí také pod vybraným filtrem. V prohlížečích se systémovou nabídkou se nápověda může zobrazit až po výběru. Při změně profilu se popis přizpůsobí novému filtru.
 
 ## První otáčka
 

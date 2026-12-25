@@ -8,6 +8,25 @@ from test_turntable import simulator
 from test_dma import dma_simulator
 
 
+def check_filter_help(page):
+    field=page.locator("#voxel")
+    assert "interiéry" in field.get_attribute("title")
+    if page.evaluate('CSS.supports("selector(::picker(select)) and (appearance:base-select)")'):
+        field.evaluate("e=>e.scrollIntoView({block:'center'})")
+        field.click()
+        for value,keyword in [("outdoor","odrazy"),("3","nářadí"),("5","interiéry"),
+                              ("10","půdorysy"),("20","mapa")]:
+            option=field.locator(f'option[value="{value}"]')
+            option.hover()
+            assert option.evaluate("""(e,word)=>e.matches(':hover') &&
+                getComputedStyle(e,'::after').content.includes(word) &&
+                e.getBoundingClientRect().right<=innerWidth""",keyword)
+            assert field.input_value()=="5"
+        page.keyboard.press("Escape")
+    assert field.input_value()=="5"
+    assert page.evaluate("state.pulses===0 && state.state==='idle'")
+
+
 def check(browser, base):
     errors=[]
     page=browser.new_page(viewport={"width":360,"height":800})
@@ -17,6 +36,11 @@ def check(browser, base):
     page.goto(base)
     page.wait_for_selector("#drive")
     assert page.input_value("#drive")=="turn"
+    page.set_viewport_size({"width":1366,"height":800})
+    check_filter_help(page)
+    page.set_viewport_size({"width":320,"height":700})
+    check_filter_help(page)
+    page.set_viewport_size({"width":360,"height":800})
     assert page.is_disabled("#arc") and page.input_value("#arc")=="360"
     assert page.input_value("#passes")=="1" and not page.is_checked("#hd")
     assert [page.input_value("#"+k) for k in ("minpps","maxpps","ramp")]==["100","200","200"]
@@ -77,6 +101,9 @@ def check(browser, base):
         assert page.input_value("#passes")=="50" and page.is_checked("#hd")
         assert page.input_value("#hdspeed")=="50" and page.input_value("#voxel")==voxel
         assert page.is_visible("#outdoorNote")==(voxel=="outdoor")
+        hint=page.get_attribute("#voxel","title")
+        assert ("odrazy" if voxel=="outdoor" else "nářadí") in hint
+        assert page.text_content("#voxelHint")==hint
         assert page.get_attribute("#"+profile,"aria-pressed")=="true"
         assert page.locator('#turnProfiles [aria-pressed="true"]').count()==1
         assert page.is_checked("#flipZ") and not page.is_checked("#background")
