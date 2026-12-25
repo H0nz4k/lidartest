@@ -131,6 +131,8 @@ def check(browser, base):
     page.wait_for_function("state?.state==='running' && state.pulses>15")
     page.reload()
     page.wait_for_function("state?.state==='running' && state.pulses>200")
+    assert page.evaluate("""state.turn_level.turn>=1 && state.turn_level.current.length===72 &&
+        document.getElementById('dialPointer').getAttribute('opacity')==='1'""")
     assert page.input_value("#passes")=="10"
     assert page.input_value("#ramp")=="70"
     assert page.input_value("#voxel")=="outdoor" and not page.is_checked("#flipZ")

@@ -2,6 +2,7 @@
 import csv
 import ctypes
 import json
+import multiprocessing as mp
 import os
 import subprocess
 import tempfile
@@ -13,7 +14,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from test_rpi_scan_server import Controller, FakeLiveSensors, FakeOutput, MotorProcess
-from rpi_scan_server import Motor, sweep_plan
+from rpi_scan_server import Motor, sweep_plan, LiveFrames, StepHistory, TiltProfile, ScanFile
 from native_step import NativeStep
 from motor_test import pulse_rate
 from turntable import HallIndex, durations, require_space, hd_rate, hd_width, hd_durations
@@ -51,6 +52,63 @@ class Turntable(unittest.TestCase):
         req = dict(arc=360, one_way=True, confirmed=True, passes=3, background=True,
                    high_density=True, hd_speed=1500, align=False)
         self.c.start("turntable-session","sweep",req | kw)
+
+    def test_mpu_time_matching_and_seam(self):
+        for sign,sector in [(-1,18),(1,54)]:
+            h=StepHistory(mp.get_context("spawn"))
+            stream=LiveFrames()
+            t=TiltProfile(200,2)
+            base=4294.94  # cross the microsecond timer wrap
+            def record(k):
+                h.record(sign*k,base*1000+k)
+            for k in range(51):
+                record(k)
+            for dt,r in [(.0502,-1),(.0504,3),(.0506,99)]:
+                stream.add_tilt(base+dt,dict(roll=r,pitch=-.2,stable=r!=99))
+            t.consume(stream,h)
+            self.assertEqual(t.samples,0)  # delayed DMA edge
+            for k in range(51,251):
+                record(k)
+            stream.add_tilt(base+.2501,dict(roll=2,pitch=.5,stable=True))
+            t.consume(stream,h)
+            v=t.view()
+            self.assertEqual((v["turn"],v["clockwise_deg"]),(2,sector*5))
+            self.assertEqual(v["previous"][sector],(1,-.2))
+            self.assertIsNone(v["current"][sector])
+            for k in range(251,401):
+                record(k)
+            stream.add_tilt(base+.45,dict(roll=4,pitch=2,stable=True))
+            t.consume(stream,h,base+.401)
+            self.assertEqual(t.view()["current"][sector],(2,.5))
+            self.assertEqual(t.samples,3)
+            self.assertEqual(t.view()["clockwise_deg"],0)
+            self.assertEqual(len(t.export()["turns"]),2)
+
+    def test_turn_level_saved_and_cleared(self):
+        original=LiveFrames.add
+        def add(stream,stamp,frame):
+            stream.add_tilt(stamp,dict(roll=2,pitch=-.4,stable=True))
+            original(stream,stamp,frame)
+        with patch.object(LiveFrames,"add",add):
+            self.start(passes=2,hd_speed=500)
+            self.c.job.join(6)
+        self.assertEqual(self.c.state,"complete",self.c.error)
+        v=self.c.status()["turn_level"]
+        self.assertEqual(v["turn"],2)
+        for key in ("current","previous"):
+            self.assertIn((2,-.4),v[key])
+        meta=json.loads((self.c.scan.path/"metadata.json").read_text())
+        self.assertEqual(meta["tilt_profile"]["bin_deg"],5)
+        self.assertEqual(len(meta["tilt_profile"]["turns"]),2)
+        self.c.clear_cloud()
+        self.assertIsNone(self.c.status()["turn_level"])
+
+    def test_tilt_archive_size(self):
+        t=TiltProfile(3200,100)
+        t.steps=320000
+        t.rows=[[(-89.99,-89.99)]*72 for _ in range(100)]
+        scan=ScanFile(self.c.args.data,dict(tilt_profile=t.export()))
+        self.assertLess((scan.path/"metadata.json").stat().st_size,256*1024)
 
     def test_interlocks(self):
         for invalid in [dict(arc=180),dict(one_way=False),dict(one_way=1),dict(confirmed=False),

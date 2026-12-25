@@ -211,9 +211,14 @@ const ICP=(()=>{
     const medium=index(thin(a,scale*.025,11000)),moving=thin(b,scale*.03,3300);
     choices=distinct(choices.map(r=>refine(moving,medium,r.m,scale*.061,18)),4,scale);
     progress("Ověřuji společné plochy");
-    const fine=index(thin(a,.015,38000)),detail=thin(b,.019,11000);
+    const reference=thin(a,.015,120000),detail=thin(b,.019,11000);
+    const fine=index(sample(reference,38000));
     const gate=Math.max(.06,scale*.029);
-    const ranked=choices.map(r=>refine(detail,fine,r.m,gate,16)).map(r=>evaluate(detail,fine,r.m,.05,true)).sort((a,b)=>b.score-a.score);
+    const poses=choices.map(r=>refine(detail,fine,r.m,gate,16).m);
+    // Keep refinement cheap, but score every pose against the same denser
+    // reference. Thinning large gardens twice leaves artificial gaps >5 cm.
+    const verify=reference.length===fine.p.length?fine:index(reference);
+    const ranked=poses.map(m=>evaluate(detail,verify,m,.05,true)).sort((a,b)=>b.score-a.score);
     const best=ranked[0];
     const matched=new Float32Array(best.pairs.length*3);
     best.pairs.forEach(({i},k)=>matched.set(detail.subarray(i,i+3),k*3));

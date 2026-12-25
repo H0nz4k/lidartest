@@ -1,4 +1,6 @@
-# HanzScan 2.8.0 · 3D skener S9
+# HanzScan 2.9.0 · 3D skener S9
+
+**[Točna a vodováha](docs/RPI_V2.md#točna-a-vodováha)** ukazuje při skenu 360° směr od startu podle STEP a porovnává náklon MPU-6050 během dvou posledních otáček.
 
 **[Studio → 3D pohled](docs/STUDIO.md#3d-pohled-a-výřez)** přepíná mezi náhledem, plnými body, povrchem a body se sítí. V půdorysu můžeš vyříznout strom, prohlédnout si ho z různých stran a uložit výběr do PLY.
 

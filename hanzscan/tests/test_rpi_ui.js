@@ -20,6 +20,14 @@ vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/)[1],context);
 const ev=x=>vm.runInContext(x,context);
 const latest=()=>calls.at(-1);
 (async()=>{
+ ev('turnLevel({clockwise_deg:270,turn:2,current:[[-2,1],null,[2,-1]],previous:[[1,0],[2,1]]},3,true)');
+ assert.equal(el("dialAngle").textContent,"270,0°");
+ assert.equal(el("dialPointer").transform,"rotate(270 80 80)");
+ assert.equal(el("rollSpan").textContent,"Příčný 4,0°");
+ assert.equal(el("newRoll").d.split("M").length,3);
+ assert.ok(el("oldPitch").d.includes("L"));
+ ev("turnLevel(null)");
+ assert.equal(el("dialAngle").textContent,"—");assert.equal(el("oldRoll").d,"");
  el("arc").value="10";el("passes").value="2";el("sweepdir").value="right";
  await ev("poll()");
  assert.match(el("dir-map").textContent,/vpravo HIGH, vlevo LOW/);

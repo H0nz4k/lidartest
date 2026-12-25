@@ -1,4 +1,4 @@
-# HanzScan 2.8.0 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.9.0 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -11,6 +11,14 @@ V2.3 ukládá dávky bodů v samostatném vlákně. Pomalý zápis na SD kartu t
 Od verze 2.5.3 se při pohybu nekontrolují soubory exportů při každém dotazu na stav. Při zpracování větší dávky dat z LiDARu server průběžně kontroluje motor. Hodnota `max_beat_gap_ms` v metadatech udává nejdelší interval mezi potvrzeními běhu, který řídicí proces zaznamenal při aktivním motoru. Při překročení limitu 1 000 ms hlásí watchdog DMA přímo dobu od posledního potvrzení. Volba **Pokračovat bez prohlížeče** řeší spojení telefonu se serverem. Na tento místní časový limit nemá vliv.
 
 Ve verzi 2.6.2 převádí rámce na body samostatné vlákno. Řídicí smyčka kontroluje stav LiDARu, motoru, spojení, fronty a převodu dat. Potvrzení motoru dál vyprší po 1 000 ms. Zaseknutý převod zastaví sken také při prodlevě přes dvě sekundy nebo při nahromadění tří čtvrtin historie STEP. Při STOP se motor vypíná před čekáním na zpracování zbytku dat. Metadata uvádějí nejdelší dobu zpracování dávky (`max_conversion_ms`) a největší pozorovanou frontu rámců před převodem (`frame_queue_peak`).
+
+## Točna a vodováha
+
+Při skenu **Točna 360°** je nahoře startovní směr 0°. Značka jede doprava přes 90°, doleva přes 270°. Poloha vychází z impulzů STEP. Nejde o azimut, polohu vnitřního rotoru S9 ani kontrolu vynechaných kroků. Po zastavení zůstane poslední odhad. Další sken začíná od nuly.
+
+Bublina ukazuje vyhlazený aktuální náklon. Graf používá čas každého platného vzorku akcelerometru a poslední předchozí STEP. Zobrazuje průměry po 5° pro příčný (tyrkysová) a podélný (žlutá) náklon. Plná čára patří zobrazené otáčce, čárkovaná předchozí. **Rozkmit** je rozdíl nejvyššího a nejnižšího průměru v dosud obsazených sektorech dané otáčky. Mezery označují chybějící údaje. Porovnávej otáčky při podobné rychlosti. Náklon osy, upevnění senzoru i zrychlení při pohybu mohou ovlivnit výsledek.
+
+Pi zaznamenává profil i při povoleném běhu bez prohlížeče. Pokud má platná data, uloží v `metadata.json` položku `tilt_profile`. Pole `turns` obsahuje pro každou zahájenou otáčku 72 dvojic v pořadí příčný a podélný náklon ve stupních, od 0° po směru hodinových ručiček. Prázdný sektor má hodnotu `null`. Bez MPU funguje ukazatel polohy samostatně. Záznam neprovádí korekci souřadnic mračna.
 
 ## Mechanika a napájení
 
@@ -26,7 +34,7 @@ Ve verzi 2.6.2 převádí rámce na body samostatné vlákno. Řídicí smyčka 
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.8.0 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.9.0 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |

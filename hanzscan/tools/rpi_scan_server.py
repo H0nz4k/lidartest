@@ -172,10 +172,14 @@ class Sensors:
                 while not self.stop.is_set():
                     b = bus.read_i2c_block_data(addr, 0x3B, 6)
                     v = [int.from_bytes(bytes(b[i:i+2]), "big", signed=True)/16384 for i in (0, 2, 4)]
+                    stamp = time.monotonic()
                     smoothed = v if smoothed is None else [a*.8+b*.2 for a,b in zip(smoothed,v)]
                     with self.lock:
                         self.gravity.append(v)
-                        self.level,self.level_time=self.read_level(smoothed),time.monotonic()
+                        self.level,self.level_time=self.read_level(smoothed),stamp
+                        if self.stream is not None:
+                            # Preserve phase. Only the live bubble uses the slow EMA.
+                            self.stream.add_tilt(stamp,self.read_level(v))
                     self.stop.wait(.05)
             except Exception:
                 with self.lock:
@@ -253,6 +257,11 @@ class LiveFrames:
     def __init__(self):
         self.queue=queue.Queue(maxsize=2048)
         self.dropped=0
+        self.tilts=deque(maxlen=128)
+
+    def add_tilt(self,stamp,level):
+        if level["stable"]:
+            self.tilts.append((stamp,level["roll"],level["pitch"]))
 
     def add(self,received,frame):
         try:
@@ -383,6 +392,64 @@ def motion_timeout(delta,args):
     if speeds and getattr(args,"pass_seconds",()):
         return 1.25*sum(args.pass_seconds)+5
     return 1.25*abs(delta)/(min(speeds) if speeds else motor_profile(args)[0])+5
+
+
+class TiltProfile:
+    """One writer, bounded sector averages. Readers copy immutable pairs."""
+    BINS=72
+
+    def __init__(self,spr,turns):
+        self.spr=spr
+        self.rows=[[None]*self.BINS for _ in range(turns)]
+        self.key=None
+        self.samples=0
+        self.steps=0
+
+    def consume(self,stream,history,end_time=None):
+        # Wait for the next observed STEP before assigning an MPU timestamp.
+        # This also handles delayed pigpiod callbacks without waiting on I/O.
+        if not history.count.value:
+            return
+        last=history.time[(history.count.value-1)%history.SIZE]
+        while stream.tilts:
+            stamp,roll,pitch=stream.tilts[0]
+            ahead=(round(stamp*1e6)-last)&history.MASK
+            if end_time is None and 0<ahead<0x80000000:
+                break
+            stream.tilts.popleft()
+            if end_time is not None and stamp>end_time:
+                continue
+            item=history.sample(stamp)
+            if item is None or item[1]==0:
+                continue
+            pos,seq=item
+            # A left turn ends at sector 0. A right turn starts there.
+            turn=(seq-int(pos>0))//self.spr
+            if turn>=len(self.rows) or seq>=len(self.rows)*self.spr:
+                continue
+            # Motor convention is positive left. The dial is clockwise.
+            sector=(-pos%self.spr)*self.BINS//self.spr
+            if self.key!=(turn,sector):
+                self.key=(turn,sector)
+                self.total_r=self.total_p=self.n=0
+            self.n+=1
+            self.total_r+=roll
+            self.total_p+=pitch
+            self.rows[turn][sector]=(round(self.total_r/self.n,2),round(self.total_p/self.n,2))
+            self.samples+=1
+        self.steps=history.current.value
+
+    def view(self):
+        pos=self.steps
+        i=min(max(0,abs(pos)-int(pos>0))//self.spr,len(self.rows)-1)
+        return dict(clockwise_deg=round((-pos%self.spr)*360/self.spr,2)%360,turn=i+1,
+                    current=self.rows[i].copy(),previous=self.rows[i-1].copy() if i else None)
+
+    def export(self):
+        view=self.view()
+        return dict(bin_deg=360//self.BINS,origin="scan start",positive="clockwise",
+                    axes=["roll_deg","pitch_deg"],samples=self.samples,
+                    position="STEP estimate",turns=self.rows[:view["turn"]])
 
 
 class StepHistory:
@@ -896,7 +963,8 @@ class ScanFile:
 
     def save(self):
         tmp = self.path/"metadata.tmp"
-        tmp.write_text(json.dumps(self.meta.copy(),ensure_ascii=False,indent=2,allow_nan=False))
+        tmp.write_text(json.dumps(self.meta.copy(),ensure_ascii=False,indent=None if "tilt_profile" in self.meta else 2,
+                                  allow_nan=False))
         tmp.replace(self.path/"metadata.json")
 
     def append_rows(self,rows,add_slice=False):
@@ -1023,6 +1091,7 @@ class Controller:
         self.zero_until = self.last_phone = self.owner_time = 0
         self.state,self.error,self.angle = "idle",None,None
         self.cloud,self.scan = [],None
+        self.tilt_profile=None
         self.operation = None
         self.requested_pulses = 0
         self.last_command = {}
@@ -1038,6 +1107,7 @@ class Controller:
     def status(self,session=None):
         with self.lock:
             scan = self.scan
+            profile=self.tilt_profile
             if self.state == "ready" and time.monotonic() > self.zero_until:
                 self.state,self.zero_owner,self.angle = "idle",None,None
             info=dict(**self.sensors.status(),state=self.state,error=self.error,angle=self.angle,
@@ -1073,6 +1143,7 @@ class Controller:
 
         # Status is polled by the web UI and RGB LED. The same lock gates
         # motor supervision and STOP, so never hold it across filesystem I/O.
+        info["turn_level"]=profile.view() if profile is not None else None
         published=scan is not None and info["state"] not in ("running","stopping")
         for key,name in (("export","scan.ply"),("color_export","color.ply"),("filtered","filtered.ply")):
             info[key]=published and (scan.path/name).exists()
@@ -1174,6 +1245,7 @@ class Controller:
             self.state,self.error,self.angle = "running",None,0
             self.settings=settings
             self.motor.args=settings
+            self.tilt_profile=None
             self.operation = kind
             self.motor.pulses = 0
             self.requested_pulses = sum(abs(y-x) for x,y in zip([0]+positions,positions))
@@ -1253,7 +1325,7 @@ class Controller:
 
     def run_sweep(self,kind,positions,gps):
         # One continuous motion per pass, no stop-and-settle at each LiDAR frame.
-        scan=stream=index=writer=None
+        scan=stream=index=writer=profile=None
         end_time=None
         pending=[]
         status,error,position="complete",None,0
@@ -1325,6 +1397,8 @@ class Controller:
             # Process up to the latest confirmed edge. A later callback may
             # otherwise change the yaw of rows already written to disk.
             history=self.motor.history
+            if profile is not None:
+                profile.consume(stream,history,end_time)
             if dma:
                 stamp=history.time[(history.count.value-1)%history.SIZE]
             while frames:
@@ -1378,6 +1452,8 @@ class Controller:
                 if scan.meta["hall_enabled"]:
                     index=HallIndex(self.motor,args.steps_per_rev)
                 self.motor.en.on()
+                if args.one_way:
+                    profile=self.tilt_profile=TiltProfile(args.steps_per_rev,len(positions))
             writer=SweepWriter(scan)
             stream=self.sensors.open_stream()
             deltas=[target-prev for prev,target in zip([0]+positions,positions)]
@@ -1434,6 +1510,8 @@ class Controller:
                         drain(check=False)
                         flush()
                     scan.meta["step_timing"]=self.motor.history.timing()
+                    if profile is not None and profile.samples:
+                        scan.meta["tilt_profile"]=profile.export()
                     scan.meta["steps_emitted"]=self.motor.pulses
                     scan.meta["max_beat_gap_ms"]=getattr(self.motor,"max_beat_gap_ms",None)
                     if status=="complete" and self.motor.pulses!=self.requested_pulses:
@@ -1517,6 +1595,7 @@ class Controller:
                 raise ValueError("Nejprve zastav sken")
             # Clear the active preview only, never delete saved scans on disk.
             self.cloud,self.scan = [],None
+            self.tilt_profile=None
 
     def shutdown(self):
         with self.lock:

@@ -1,4 +1,4 @@
-# HanzScan Studio 2.8.0
+# HanzScan Studio 2.9.0
 
 Studio je součástí webu na Raspberry Pi. Z ovládání otevři **Studio** nebo přidej k adrese serveru cestu `/studio`. Na RPi s V1.2 stačí [aktualizace a start](RPI_V1.md). Studio nevyžaduje internet, instalaci Node.js ani přístup ke cloudu.
 
@@ -69,6 +69,8 @@ V záložce 3D pohled se nový sken otevře v plném rozlišení. Ostatní zálo
 5. **Sloučené PLY** stáhne první sken a zaškrtnuté vrstvy. Náhled dalších skenů používá až 180 tisíc bodů na vrstvu. Export obsahuje všechny body vybraných zdrojů po použité filtraci, včetně bodů mimo výřez. Ukládá XYZ bez barev, duplicitní měření ponechá a původní záznamy nezmění.
 
 **Ve svahu** vyrovnej základnu na každém místě. Výškový rozdíl stanovišť není potřeba měřit. ICP dopočítává posun XYZ i natočení kolem všech tří os. Hrubé hledání předpokládá přibližně svislou osu skeneru. U sousedních míst se snaž zachovat přes polovinu společného výhledu na pevné objekty. Samotný trávník, pohyblivé větve nebo pravidelný plot mohou vést k chybnému posunu.
+
+Od verze 2.9 Studio pro závěrečné porovnání kandidátů používá až 120 000 bodů referenční mapy. Při hledání polohy zůstává pracovní vzorek menší.
 
 **Shoda** vyjadřuje podíl vzorkovaných bodů nové vrstvy, které mají v dosavadní mapě souseda do 5 cm. RMS je kvadratický průměr vzdáleností těchto dvojic. Ani vysoká shoda nezaručuje správnou polohu. Pod 32 % shody, při méně než 50 odpovídajících bodech, chybějících prostorových detailech nebo blízkém skóre různých kandidátů Studio vrstvu vynechá. Zkus bližší mezistanoviště nebo ruční spojení. U delších tras se mohou chyby sčítat. Výsledek je relativní vůči prvnímu skenu, bez GPS.
 
