@@ -80,6 +80,61 @@ def publish(root,work,state,x):
     save(old,summary)
     print('Mapa',summary['mapped'],key,flush=True)
 
+def merge(work,k,a,res,x):
+    atomic(work/(k+'.npy'),lambda f:np.save(f,a,allow_pickle=False))
+    mat=np.asarray(res['matrix'])
+    placed=(a@mat[:,:3].T+mat[:,3]).astype('f')
+    def keys(v):return np.floor(v/.055).astype('i8')@np.array([10000000000,100000,1])
+    ids,idx=np.unique(keys(placed),return_index=True)
+    novel=placed[idx[~np.isin(ids,keys(x))]]
+    res['delta']=k+'-fresh'
+    save(work/(res['delta']+'.json'),np.round(sample(novel,2400).astype(float),3).tolist())
+    x=voxel(np.vstack((x,placed)))
+    return x
+
+def guided(root,work,state):
+    request=work/'fit-request.json'
+    if not request.exists():return
+    reply=work/'fit-result.json'
+    result={}
+    try:
+        job=json.loads(request.read_text())
+        k=job['scan']
+        result=dict(token=job['token'],scan=k,key=job['key'])
+        live=json.loads((work/'live.json').read_text())
+        if not ID.fullmatch(k) or state.get(k,{}).get('status')!='review' or job['key']!=live['key']:
+            raise ValueError('Mapa se změnila. Otevři dopasování znovu.')
+        if 'matrix' not in state[k]:raise ValueError('Tento sken nemá vhodný profil 360°.')
+        folder=root/k
+        if folder.is_symlink() or not record(folder):raise ValueError('Chybí původní sken.')
+        a=cloud(folder)
+        x=rebuild(root,work,state)
+        if job['action']=='preview':
+            hint=np.array(job['hint'],dtype=float)
+            if hint.shape!=(3,) or not np.isfinite(hint).all() or hint[2] not in (1,2,4):raise ValueError('Neplatné okolí')
+            fit=register(a,x,hint)
+            fit['hint']=hint.tolist()
+            mat=np.array(fit['matrix'])
+            preview=sample(a,8000)@mat[:,:3].T+mat[:,3]
+            result.update(stage='preview',fit=fit,points=preview[:,:2].round(3).tolist())
+        elif job['action']=='apply':
+            prior=json.loads(reply.read_text())
+            if (prior.get('stage')!='preview' or prior['token']!=job['preview'] or
+                prior['key']!=job['key'] or prior['scan']!=k or prior['fit']['reason']):
+                raise ValueError('Návrh už neplatí nebo shoda nestačí.')
+            fit=prior['fit']
+            fit.update(status='mapped',guided=True)
+            x=merge(work,k,a,fit,x)
+            state.pop(k)
+            state[k]=fit
+            publish(root,work,state,x)
+            result.update(stage='applied')
+        else:raise ValueError('Neznámý požadavek')
+    except Exception as exc:
+        result.update(stage='error',message=str(exc)[:160])
+    save(reply,result)
+    request.unlink(missing_ok=True)
+
 def once(root,opts):
     work=root/'.orbis';work.mkdir(exist_ok=True)
     db=work/'map.json'
@@ -98,6 +153,9 @@ def once(root,opts):
     if opts.retry:
         if state.get(opts.retry,{}).get('status') not in ('review','excluded','error'):raise ValueError('Neplatné ID k opakování')
         del state[opts.retry];dirty=True
+    if not dirty and (work/"fit-request.json").is_file():
+        guided(root,work,state)
+        return
     pending=[p for p in paths if p.name[:16]>'20261225T072652Z' and p.name not in state]
     if not pending and not dirty:return
     x=rebuild(root,work,state)
@@ -114,15 +172,7 @@ def once(root,opts):
             else:res=register(a,x)
             res['status']='review' if res['reason'] else 'mapped'
             if res['status']=='mapped':
-                atomic(work/(k+'.npy'),lambda f:np.save(f,a,allow_pickle=False))
-                mat=np.asarray(res['matrix'])
-                placed=(a@mat[:,:3].T+mat[:,3]).astype('f')
-                def keys(v):return np.floor(v/.055).astype('i8')@np.array([10000000000,100000,1])
-                ids,idx=np.unique(keys(placed),return_index=True)
-                novel=placed[idx[~np.isin(ids,keys(x))]]
-                res['delta']=k+'-fresh'
-                save(work/(res['delta']+'.json'),np.round(sample(novel,2400).astype(float),3).tolist())
-                x=voxel(np.vstack((x,placed)))
+                x=merge(work,k,a,res,x)
         except Exception as e:res=dict(status='error',reason=str(e)[:200])
         state[k]=res
         publish(root,work,state,x)
@@ -142,4 +192,6 @@ if __name__=='__main__':
         while True:
             once(ROOT,opt)
             if not opt.watch:break
-            time.sleep(8)
+            for _ in range(8):
+                if (ROOT/".orbis/fit-request.json").is_file():break
+                time.sleep(1)

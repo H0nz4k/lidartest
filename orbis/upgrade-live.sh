@@ -25,7 +25,7 @@ if [[ -f $tmp/stations.json ]];then
 fi
 sudo -v
 backup=$(mktemp -d "$HOME/orbis-backup.XXXXXXXX")
-cp "$lib/map.py" "$lib/archive.py" "$backup/"
+cp "$lib/align.py" "$lib/map.py" "$lib/archive.py" "$backup/"
 web=0
 for f in dashboard_lidar.py dashboard-lidar.js;do
  if [[ -f $tmp/$f ]];then cp "$runtime/$f" "$backup/";web=1;fi
@@ -34,7 +34,7 @@ echo "Záloha $backup"
 rollback(){
  trap - ERR
  set +e
- for f in map.py archive.py;do cp "$backup/$f" "$lib/$f";done
+ for f in map.py archive.py align.py;do cp "$backup/$f" "$lib/$f";done
  for f in dashboard_lidar.py dashboard-lidar.js;do
   if [[ -f $backup/$f ]];then sudo install -m644 "$backup/$f" "$runtime/$f";fi
  done
@@ -44,7 +44,7 @@ rollback(){
  exit 1
 }
 trap rollback ERR
-for f in map.py archive.py;do
+for f in map.py archive.py align.py;do
  install -m600 "live/$f" "$lib/$f.new"
  mv "$lib/$f.new" "$lib/$f"
 done
@@ -68,4 +68,4 @@ if [[ -s $lib/garden.npy ]];then
 else
  echo 'Chybí podklad. Ulož HanzScan-01-09-ICP.ply do /home/hanz a spusť upgrade-live.sh znovu.'
 fi
-echo 'HanzHub → LiDAR → Živá mapa. Obnov stránku Ctrl+F5.'
+echo 'HanzHub → LiDAR → Složená mapa nebo Dopasovat sken. Obnov stránku Ctrl+F5.'

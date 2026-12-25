@@ -26,7 +26,7 @@ def fit(x,y):
         v[-1]*=-1;r=v.T@u.T
     return r,b-a@r.T
 
-def coarse(x,y):
+def coarse(x,y,hint=None):
     res=.20
     radius=np.linalg.norm(x[:,:2],axis=1).max()+1
     low=y[:,:2].min(0)-radius
@@ -38,11 +38,15 @@ def coarse(x,y):
         g=np.log1p(g.astype("f"));return rfft2(g-gaussian_filter(g,3))
     target=grid(y[:,:2]-low)
     guesses=[]
+    if hint is not None:
+        axes=[np.arange(n)*res+radius+low[i]-hint[i] for i,n in enumerate(shape)]
+        outside=axes[0][:,None]**2+axes[1][None,:]**2>hint[2]**2
     for deg in range(0,360,4):
         xy=x[:,:2]@rot(deg)[:2,:2].T
         g=grid(xy+radius)
         score=irfft2(target*g.conj(),s=shape)
-        peaks=np.nonzero(score==maximum_filter(score,7))
+        if hint is not None:score[outside]=-np.inf
+        peaks=np.nonzero(np.isfinite(score)&(score==maximum_filter(score,7)))
         v=score[peaks]
         for j in v.argsort()[-3:]:
             p=np.array([i[j] for i in peaks])*res+radius+low
@@ -54,7 +58,7 @@ def coarse(x,y):
         if len(chosen)==16:break
     return chosen
 
-def register(source,target):
+def register(source,target,hint=None):
     x=voxel(source,.10);y=voxel(target,.10)
     if min(len(x),len(y))<450:raise ValueError('Málo prostorových bodů')
     if np.linalg.eigvalsh(np.cov(x.T))[0]<.012:raise ValueError('Příliš plochá scéna')
@@ -73,7 +77,7 @@ def register(source,target):
         return r,t
     choices=[]
     xy_index=cKDTree(y[:,:2])
-    for val,deg,p in coarse(x,y):
+    for val,deg,p in coarse(x,y,hint):
         r=rot(deg)
         a=xs@r.T
         # Vote for height from nearby XY pairs, capped per query point.
@@ -83,8 +87,10 @@ def register(source,target):
         hist,edges=np.histogram(dz,np.arange(-4.05,4.1,.10))
         t=np.r_[p,edges[hist.argmax()]+.05]
         r,t=refine(xs,tree,r,t,[.34]*7+[.20]*6)
+        if hint is not None and np.linalg.norm(t[:2]-hint[:2])>hint[2]:continue
         dist=tree.query(xs@r.T+t,distance_upper_bound=.18)[0]
         choices.append((float(np.mean(np.maximum(0,1-(dist/.18)**2))),r,t))
+    if not choices:raise ValueError("V okolí bodu není dost společných objektů.")
     choices.sort(key=lambda q:-q[0])
     best,r,t=choices[0]
     alt=max([v for v,a,b in choices if np.linalg.norm(t-b)>.55 or np.linalg.norm(r-a)>.20]+[0])
@@ -97,6 +103,7 @@ def register(source,target):
     support=len(voxel(z[hit],.45))
     tilt=float(np.rad2deg(np.arccos(np.clip(r[2,2],-1,1))))
     reasons=[]
+    if hint is not None and np.linalg.norm(t[:2]-hint[:2])>hint[2]:reasons.append("mimo zadané okolí")
     if overlap<.32 or med>.057 or support<55:reasons.append('slabý překryv')
     if best<.22 or best-alt<max(.065,best*.16):reasons.append('nejednoznačná poloha')
     if tilt>6:reasons.append('velký náklon')
