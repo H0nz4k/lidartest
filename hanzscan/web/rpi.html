@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V2.12.2</title>
+<title>HanzScan V2.13.0</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -107,7 +107,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V2.12.2</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.13.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -188,6 +188,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
   </div>
   <small id="voxelHint"></small>
   <small id="outdoorNote" hidden>Outdoor porovná liché a sudé průjezdy a zprůměruje shody v buňkách <span id="outdoorSize">10</span> mm. Vyžaduje alespoň dva průjezdy nebo otáčky.</small>
+  <label class="switch"><input id="mirrorY" type="checkbox" checked>Zrcadlit Y pro náhled, RGB a filtr</label>
   <label class="switch"><input id="flipZ" type="checkbox" checked>Obrátit Z pro náhled, RGB a filtr</label>
   <label class="switch"><input id="align" type="checkbox" checked>Zarovnat průjezdy po skenu</label>
   <label class="switch"><input id="background" type="checkbox" checked>Pokračovat i bez prohlížeče</label>
@@ -450,7 +451,7 @@ function controls(){
  const connected=!!state,available=connected&&state.motion&&!active()&&!pending;
  for(const id of ["left","right","roundtrip"])$(id).disabled=!(available&&state.bench);
  $("start").disabled=!available;
- for(const id of [...tuneIds,"theta","arc","passes","sweepdir","hd","background","align","voxel","flipZ","exportmode"])$(id).disabled=!available;
+ for(const id of [...tuneIds,"theta","arc","passes","sweepdir","hd","background","align","voxel","mirrorY","flipZ","exportmode"])$(id).disabled=!available;
  $("drive").disabled=!available||!state?.turntable_available;
  if(turning())$("arc").disabled=true;
  travelInfo();
@@ -531,11 +532,12 @@ function show(s){
  $("eta").textContent=running?"Zbývá asi "+duration(plan.remaining_s)+" pohybu"+(plan.background?" · běží na Pi i bez spojení":" · vyžaduje spojení"):"";
  if(running&&plan.filter_mode){
   $("voxel").value=plan.filter_mode==="outdoor"?(plan.voxel_mm===5?"outdoor5":"outdoor"):String(plan.voxel_mm);
+  $("mirrorY").checked=!!plan.mirror_y;
   $("flipZ").checked=plan.flip_z;
  }
  const filter=(s.filter_mode==="outdoor"?"Outdoor ":"")+s.voxel_mm+" mm";
  $("filtered").textContent=s.filter_mode==="outdoor"?"PLY · Outdoor "+s.voxel_mm+" mm":"PLY · filtr";
- $("filter-note").textContent=(s.filtered?filter+" · "+(s.filtered_points||0).toLocaleString("cs-CZ")+" bodů · zarovnáno "+(s.aligned_count||0)+" průjezdů. ":"")+(s.flip_z?"Z obráceno v náhledu, RGB a filtru. Originál beze změny. ":"")+(s.filter_note||"");
+ $("filter-note").textContent=(s.filtered?filter+" · "+(s.filtered_points||0).toLocaleString("cs-CZ")+" bodů · zarovnáno "+(s.aligned_count||0)+" průjezdů. ":"")+(s.mirror_y?"Y zrcadleno. ":"")+(s.flip_z?"Z obráceno. ":"")+(s.mirror_y||s.flip_z?"Úpravy platí pro náhled, RGB a filtr. Originál beze změny. ":"")+(s.filter_note||"");
  const t=s.step_timing;
  $("timing").textContent=t?.n?"Rozestupy STEP "+t.min_ms.toFixed(2)+"–"+t.max_ms.toFixed(2)+" ms · největší odchylka "+t.max_error_ms.toFixed(2)+" ms":"";
  $("gpio").textContent=s.gpio?.summary||"GPIO —";$("gpio").title=(s.gpio?.readings||[]).join(" | ");$("gpio").classList.toggle("ok",!!s.gpio?.ok);
@@ -610,6 +612,7 @@ async function act(name,body){
     const raw=$("theta").value;
     if(raw===""||!Number.isFinite(Number(raw)))throw Error("Zadej korekci úhlu LiDARu ve stupních.");
     body.filter_mode=outdoorFilter()?"outdoor":"voxel";
+    body.mirror_y=$("mirrorY").checked===true;
     body.flip_z=$("flipZ").checked===true;
     body.voxel_mm=body.filter_mode==="outdoor"?outdoorSize():Number($("voxel").value||5);
     body.color_mode=$("exportmode").value||"height";

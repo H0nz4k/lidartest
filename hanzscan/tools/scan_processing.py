@@ -112,6 +112,8 @@ def write_color(scan,cancel):
         with tmp.open("w") as out,preview.open("wb") as samples:
             out.write(f"ply\nformat ascii 1.0\ncomment HanzScan {mode} false color, metres\nelement vertex {scan.meta['points']}\nproperty float x\nproperty float y\nproperty float z\nproperty uchar quality\nproperty uchar red\nproperty uchar green\nproperty uchar blue\nend_header\n")
             for i,(x,y,z,q) in enumerate(rotated_rows(scan,cancel)):
+                if scan.meta.get("mirror_y"):
+                    y=-y
                 if scan.meta.get("flip_z"):
                     z=-z
                 if i%stride==0:

@@ -227,8 +227,9 @@ const Cloud = (()=>{
     }
     return voxel(selected,mm,1);
   }
-  function flipZ(p){
-    for(let i=2;i<p.length;i+=3)p[i]=-p[i];
+  function flipZ(p){return flipAxis(p,2);}
+  function flipAxis(p,axis){
+    for(let i=axis;i<p.length;i+=3)p[i]=-p[i];
     return p;
   }
   // Project the original XYZ buffer. Only the four elevations clip at the
@@ -237,8 +238,9 @@ const Cloud = (()=>{
     top:[0,1,1,0],front:[0,2,1,-1],right:[1,2,1,1],
     back:[0,2,-1,1],left:[1,2,-1,-1],density:[0,1,1,0]
   };
-  function projectionBounds(p,key,frame=false){
-    const [u,v,sign,side]=projections[key],normal=1-u;
+  function projectionBounds(p,key,frame=false,mirrorY=false){
+    const [u,v,sign,face]=projections[key],normal=1-u;
+    const side=mirrorY&&normal===1?-face:face;
     let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity,count=0;
     for(let i=0;i<p.length;i+=3){
       if(side*p[i+normal]<0)continue;
@@ -268,16 +270,18 @@ const Cloud = (()=>{
     return count?{cx:(left+right)/2,cy:(bottom+top)/2,width:right-left,height:top-bottom,count}
                 :{cx:0,cy:0,width:1,height:1,count};
   }
-  function project(p,box,{key,w,h,flip,zoom=1,dx=0,dy=0}){
-    const [u,v,sign,side]=projections[key],normal=1-u;
+  function project(p,box,{key,w,h,flip,mirrorY=false,zoom=1,dx=0,dy=0}){
+    const [u,v,sign,face]=projections[key],normal=1-u;
+    const side=mirrorY&&normal===1?-face:face;
     const k=.92*zoom*Math.min(w/Math.max(.05,box.width),h/Math.max(.05,box.height));
-    const ky=flip&&v===2?-k:k;
-    const ox=w*(.5+dx)-k*box.cx,oy=h*(.5+dy)+ky*box.cy;
+    const kx=mirrorY&&u===1?-k:k;
+    const ky=(flip&&v===2)||(mirrorY&&v===1)?-k:k;
+    const ox=w*(.5+dx)-kx*box.cx,oy=h*(.5+dy)+ky*box.cy;
     const bins=new Uint32Array(w*h),pixels=new Uint8ClampedArray(w*h*4);
     let peak=0,visible=0;
     for(let i=0;i<p.length;i+=3){
       if(side*p[i+normal]<0)continue;
-      const x=Math.floor(ox+k*sign*p[i+u]),y=Math.floor(oy-ky*p[i+v]);
+      const x=Math.floor(ox+kx*sign*p[i+u]),y=Math.floor(oy-ky*p[i+v]);
       if(x<0||y<0||x>=w||y>=h)continue;
       peak=Math.max(peak,++bins[y*w+x]);visible++;
     }
@@ -292,6 +296,6 @@ const Cloud = (()=>{
     }
     return {pixels,visible,k,total:p.length/3,eligible:box.count};
   }
-  return {views,basis,transform,fit,voxel,parse,register,wallAngle,outdoor,flipZ,passGroups,projectionBounds,project};
+  return {views,basis,transform,fit,voxel,parse,register,wallAngle,outdoor,flipAxis,flipZ,passGroups,projectionBounds,project};
 })();
 if(typeof module!=="undefined")module.exports=Cloud;

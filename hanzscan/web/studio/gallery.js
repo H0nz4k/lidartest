@@ -99,7 +99,7 @@ window.createOverview=function($,save){
                          Math.max(1,window.devicePixelRatio||1));
     const w=Math.max(1,Math.round(target.clientWidth*scale)),h=Math.max(1,Math.round(target.clientHeight*scale));
     sending={target,w,h,i,scale,revision};
-    worker.postMessage({overview:revision,key:keys[i],w,h,zoom,dx,dy,frame:!$("fullExtent").checked,flip:$("atlasZ").checked});
+    worker.postMessage({overview:revision,key:keys[i],w,h,zoom,dx,dy,frame:!$("fullExtent").checked,mirrorY:$("atlasY").checked,flip:$("atlasZ").checked});
   }
   function receive(data){
     const job=sending;

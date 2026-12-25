@@ -59,6 +59,9 @@ def exercise(browser,base,fallback):
             page.click("#closer")
             page.wait_for_function("!$('png').disabled && !$('atlasMessage').textContent.startsWith(fmt(2652))")
             page.click("#fitProjection")
+            page.check("#atlasY")
+            page.wait_for_function("!$('png').disabled && $('mirrorY').checked")
+            page.uncheck("#atlasY")
             page.check("#atlasZ")
             page.wait_for_function("!$('png').disabled && $('flipZ').checked")
             page.uncheck("#atlasZ")
@@ -124,6 +127,16 @@ def exercise(browser,base,fallback):
         assert page.evaluate("[yaw,pitch,zoom,panX,panY]")==pose
         assert page.is_enabled("#measure")
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    assert not page.is_checked("#mirrorY")
+    assert page.evaluate("""needsY({mirror_y:true},"scan.ply",true)
+        && !needsY({mirror_y:true},"color.ply",true)
+        && !needsY({mirror_y:true},"filtered.ply",true)
+        && needsY({mirror_y:true},"filtered.ply",false)
+        && !needsY(null,"file",false)""")
+    y=page.evaluate("activePoints[1]")
+    assert y!=0
+    page.check("#mirrorY")
+    assert page.evaluate("activePoints[1]")==-y
     z=page.evaluate("activePoints[2]")
     page.check("#flipZ")
     assert page.evaluate("activePoints[2]")==-z
@@ -131,6 +144,9 @@ def exercise(browser,base,fallback):
         page.click("#saveView")
     row=exported.value.path().read_text().split("end_header\n")[1].splitlines()[0]
     assert abs(float(row.split()[2])+z)<1e-6
+    assert abs(float(row.split()[1])+y)<1e-6
+    page.uncheck("#mirrorY")
+    assert page.evaluate("activePoints[1]")==y
     page.uncheck("#flipZ")
     assert page.evaluate("activePoints[2]")==z
     page.click("[data-tab=compare]")
@@ -187,6 +203,35 @@ def exercise(browser,base,fallback):
     page.close()
 
 
+def check_mirrored_archive(browser,base,root):
+    from threading import Event
+    from scan_processing import write_color
+    page=browser.new_page()
+    for derived in (False,True):
+        scan=ScanFile(root,dict(passes=1,mirror_y=True,flip_z=False,color_mode="height"))
+        scan.append_rows([(1,2,3,7,0,0,0)]*2)
+        scan.finish("complete",None)
+        if derived:
+            write_color(scan,Event())
+            scan.filter_cloud(Event())
+            scan.save()
+        page.goto(base+"/studio#"+scan.path.name)
+        page.reload()
+        page.wait_for_function("activePoints?.length && $('mirrorY').checked")
+        assert page.evaluate("activePoints[1]")==-2
+        if derived:
+            page.select_option("#filter","stored")
+            page.wait_for_function("activePoints?.length===3")
+            assert page.evaluate("activePoints[1]")==-2
+        page.uncheck("#mirrorY")
+        assert page.evaluate("activePoints[1]")==2
+        if derived:
+            page.select_option("#filter","0")
+            page.wait_for_function("activePoints?.length===6")
+            assert page.evaluate("activePoints[1]")==2
+    page.close()
+
+
 def main():
     with tempfile.TemporaryDirectory() as root:
         ctrl=fixture(Path(root))
@@ -199,6 +244,7 @@ def main():
                     for fallback in (False,True):
                         ctrl.state="complete"
                         exercise(browser,"http://127.0.0.1:"+str(srv.server_port),fallback)
+                    check_mirrored_archive(browser,"http://127.0.0.1:"+str(srv.server_port),Path(root))
                     browser.close()
             finally:
                 srv.shutdown()

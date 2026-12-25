@@ -76,6 +76,11 @@ for(const key of ["top","front","right","back","left","density"]){
   }).filter(Boolean).length;
   const options={key,w:180,h:140};
   const im=Cloud.project(points,box,options);
+  const mirrored=Cloud.flipAxis(points.slice(),1);
+  const projected=Cloud.project(points,Cloud.projectionBounds(points,key,true,true),{...options,mirrorY:true,flip:true});
+  const referenceImage=Cloud.project(mirrored,Cloud.projectionBounds(mirrored,key,true),{...options,flip:true});
+  assert.equal(projected.visible,referenceImage.visible);
+  assert.deepEqual(projected.pixels,referenceImage.pixels);
   assert.equal(im.total,10000);
   assert.equal(im.visible,n);
   assert.equal(im.eligible,n);

@@ -382,7 +382,7 @@ def sweep_status(cfg,pulses):
         speed=round(speed,2)
     return dict(high_density=bool(cfg.pass_speeds),background=cfg.background,
                 registration_only=getattr(cfg,"registration_only",False),
-                filter_mode=getattr(cfg,"filter_mode","voxel"),flip_z=getattr(cfg,"flip_z",True),
+                filter_mode=getattr(cfg,"filter_mode","voxel"),mirror_y=getattr(cfg,"mirror_y",False),flip_z=getattr(cfg,"flip_z",True),
                 voxel_mm=getattr(cfg,"voxel_mm",10),
                 base_speed=cfg.pass_speeds[0] if cfg.pass_speeds else None,
                 arc=getattr(cfg,"arc",None),one_way=getattr(cfg,"one_way",False),
@@ -1026,6 +1026,7 @@ class ScanFile:
         minimum=1 if outdoor else 2
         scale=1000/mm
         sign=-1 if self.meta.get("flip_z") else 1
+        ysign=-1 if self.meta.get("mirror_y") else 1
         def samples():
             rows=supported_rows(self,cancel) if outdoor else rotated_rows(self,cancel)
             for i,(x,y,z,q) in enumerate(rows):
@@ -1053,7 +1054,7 @@ class ScanFile:
                 for i,(x,y,z,q,n) in enumerate(db.execute("SELECT x,y,z,q,n FROM bins WHERE n>=?",(minimum,))):
                     if i%1024==0 and cancel.is_set():
                         raise InterruptedError("STOP")
-                    out.write(f"{x/n:.7f} {y/n:.7f} {sign*z/n:.7f} {round(q/n)}\n")
+                    out.write(f"{x/n:.7f} {ysign*y/n:.7f} {sign*z/n:.7f} {round(q/n)}\n")
             result.replace(self.path/"filtered.ply")
 
 
@@ -1152,6 +1153,7 @@ class Controller:
                         step_engine=step_engine(self.args),
                         voxel_mm=scan.meta.get("voxel_mm",10) if scan else 10,
                         filter_mode=scan.meta.get("filter_mode","voxel") if scan else "voxel",
+                        mirror_y=bool(scan and scan.meta.get("mirror_y")),
                         flip_z=bool(scan and scan.meta.get("flip_z")),
                         filtered_points=scan.meta.get("filtered_points",0) if scan else 0,
                         processing=scan.meta.get("processing","") if scan else "",
@@ -1226,6 +1228,10 @@ class Controller:
                 if settings.one_way:
                     require_space(settings.data,sum(settings.pass_seconds))
                 settings.filter_mode=data.get("filter_mode","voxel")
+                # Old clients submitted no Y preference. Preserve their coordinates.
+                settings.mirror_y=data.get("mirror_y",False)
+                if type(settings.mirror_y) is not bool:
+                    raise ValueError("Neplatná volba zrcadlení Y")
                 settings.flip_z=data.get("flip_z",True)
                 if type(settings.flip_z) is not bool or settings.filter_mode not in ("voxel","outdoor"):
                     raise ValueError("Neplatný filtr nebo orientace Z")
@@ -1457,7 +1463,7 @@ class Controller:
                 registration_only=args.registration_only,
                 step_engine=step_engine(args),
                 voxel_mm=args.voxel_mm,color_mode=args.color_mode,align_requested=args.align,
-                filter_mode=args.filter_mode,flip_z=args.flip_z,pass_counts=[0]*len(positions),
+                filter_mode=args.filter_mode,mirror_y=args.mirror_y,flip_z=args.flip_z,pass_counts=[0]*len(positions),
                 pass_speeds=args.pass_speeds,planned_motion_s=sum(args.pass_seconds),
                 hd_curve=("smoothstep" if args.one_way else "linear") if args.pass_speeds else None,
                 requested_arc=abs(positions[0])*360/args.steps_per_rev,
@@ -1723,8 +1729,9 @@ def handler(ctrl):
                 with ctrl.lock:
                     sample=ctrl.cloud[::max(1,math.ceil(len(ctrl.cloud)/6000))]
                     flip=ctrl.scan and ctrl.scan.meta.get("flip_z")
-                if flip:
-                    sample=[(x,y,-z,q) for x,y,z,q in sample]
+                    mirror=ctrl.scan and ctrl.scan.meta.get("mirror_y")
+                if flip or mirror:
+                    sample=[(x,-y if mirror else y,-z if flip else z,q) for x,y,z,q in sample]
                 self.send(sample)
             elif self.path in ("/api/ply","/api/filtered","/api/color","/api/metadata","/api/preview"):
                 with ctrl.lock:

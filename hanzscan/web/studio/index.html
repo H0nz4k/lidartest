@@ -45,6 +45,7 @@
     </div>
     <div class="atlasOptions">
       <label class="inline" title="Přizpůsobit měřítko i vzdáleným bodům"><input id="fullExtent" type="checkbox">Celý rozsah</label>
+      <label class="inline"><input id="atlasY" type="checkbox">Zrcadlit Y</label>
       <label class="inline"><input id="atlasZ" type="checkbox">Obrátit Z</label>
     </div>
   </div>
@@ -106,6 +107,7 @@
     <label>Druhý sken<select id="secondary"></select></label>
     <div class="row"><button id="openB">PLY z disku</button><input id="fileB" type="file" accept=".ply" hidden><button id="match">Spojit podle bodů</button></div>
     <p id="guide"></p>
+    <label class="inline"><input id="mirrorYB" type="checkbox">Zrcadlit Y druhého skenu</label>
     <label class="inline"><input id="flipB" type="checkbox">Obrátit Z druhého skenu</label>
     <label class="inline"><input id="mirror" type="checkbox">Zrcadlit druhý sken v ose X</label>
     <div class="fields">
@@ -126,6 +128,7 @@
       <option value="10">10 mm</option><option value="20">20 mm</option>
     </select></label>
     <p id="outdoorNote" hidden>Outdoor hledá shodu lichých a sudých průjezdů. Pro starší PLY odhaduje průjezdy z pořadí bodů.</p>
+    <label class="inline"><input id="mirrorY" type="checkbox">Zrcadlit Y</label>
     <label class="inline"><input id="flipZ" type="checkbox">Obrátit Z</label>
     <button id="saveView" disabled>Uložit výběr PLY</button>
     <button id="saveRay" disabled>Uložit rentgen HTML</button>

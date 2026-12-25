@@ -45,6 +45,22 @@ class OutdoorTest(unittest.TestCase):
         self.assertEqual(entry["filter_mode"],"outdoor")
         self.assertTrue(entry["flip_z"])
 
+    def test_y_is_applied_once_after_alignment_and_raw_is_unchanged(self):
+        s=ScanFile(self.root,dict(mode="continuous",color_mode="height",filter_mode="outdoor",
+            passes=2,mirror_y=True,flip_z=False,alignment=[dict(deg=90),dict(deg=90)]))
+        s.append_rows([(1,2,3,7,0,0,0,i) for i in [1,2]])
+        s.finish("complete",None)
+        before=[p.read_bytes() for p in (s.path/"scan.ply",s.csv)]
+        s.filter_cloud(self.stop)
+        write_color(s,self.stop)
+        s.save()
+        self.assertEqual(before,[p.read_bytes() for p in (s.path/"scan.ply",s.csv)])
+        for file in ("filtered.ply","color.ply"):
+            first=(s.path/file).read_text().split("end_header\n")[1].splitlines()[0]
+            self.assertEqual(list(map(float,first.split()[:3])),[-2,-1,3])
+        self.assertEqual(struct.unpack_from("<fff",(s.path/"preview.bin").read_bytes()),(-2,-1,3))
+        self.assertTrue(next(e for e in history(self.root) if e["id"]==s.path.name)["mirror_y"])
+
     def test_merge_and_cancel(self):
         s=self.scan
         s.meta["one_way"]=False
@@ -78,7 +94,7 @@ class OutdoorTest(unittest.TestCase):
         cfg=SimpleNamespace(data=self.root,steps_per_rev=3200,max_angle=180,theta_zero=103)
         controller=Controller(cfg,FakeSensors(),FakeMotor())
         for options in [dict(filter_mode="outdoor",passes=1),dict(filter_mode="novel"),dict(filter_mode="outdoor",passes=2,voxel_mm=3),
-                        dict(flip_z=1),dict(flip_z="false")]:
+                        dict(mirror_y="false"),dict(mirror_y=1),dict(flip_z=1),dict(flip_z="false")]:
             with self.assertRaises(ValueError):
                 controller.start("test-outdoor-session","sweep",dict(arc=180,confirmed=True,**options))
             self.assertIsNone(controller.job)

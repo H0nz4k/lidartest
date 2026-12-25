@@ -59,6 +59,7 @@ class ArchiveTest(unittest.TestCase):
         records=json.loads(self.get("/api/scans"))
         self.assertEqual(len(records),1)
         self.assertNotIn("gps",records[0])
+        self.assertFalse(records[0]["mirror_y"])
         self.assertFalse(records[0]["flip_z"])  # legacy metadata without an orientation
         self.assertEqual(records[0]["points"],1)
         path="/api/scans/"+self.scan.path.name+"/scan.ply"

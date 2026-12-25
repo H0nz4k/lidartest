@@ -20,6 +20,7 @@ onmessage=async({data})=>{
             stream=r.body;
           }
           const points=await Cloud.parse(stream);
+          if(item.mirrorY)Cloud.flipAxis(points,1);
           if(item.flip)Cloud.flipZ(points);
           const result=ICP.align(map,points,report);
           const aligned=ICP.transform(points,result.m);
@@ -38,8 +39,8 @@ onmessage=async({data})=>{
       if(layers.length<2||layers.some(p=>!p?.length))throw Error("Chybí vrstva pro export.");
       postMessage({xray:data.xray,blob:data.xray?await rentgen(layers):mergePLY(...layers)});
     }else if(data.overview){
-      const id=data.key+":"+data.frame;
-      if(!bounds.has(id))bounds.set(id,Cloud.projectionBounds(source,data.key,data.frame));
+      const id=data.key+":"+data.frame+":"+!!data.mirrorY;
+      if(!bounds.has(id))bounds.set(id,Cloud.projectionBounds(source,data.key,data.frame,data.mirrorY));
       const image=Cloud.project(source,bounds.get(id),data);
       postMessage({overview:data.overview,key:data.key,...image},[image.pixels.buffer]);
     }else if(data.merge){

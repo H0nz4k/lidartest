@@ -97,10 +97,10 @@ function createDetail(){
     releaseMesh();stopCrop();
     source=region=center=preview=null;
   }
-  function flip(){
+  function flip(axis){
     releaseMesh();stopCrop();preview=null;
     if(region){
-      Cloud.flipZ(region);center[2]*=-1;
+      Cloud.flipAxis(region,axis);center[axis]*=-1;
       const attr=gl?.geometries.get(region)?.attributes.position;
       if(attr)attr.needsUpdate=true;
     }

@@ -1,4 +1,4 @@
-# HanzScan Studio 2.12.2
+# HanzScan Studio 2.13.0
 
 Studio je součástí webu na Raspberry Pi. Z ovládání otevři **Studio** nebo přidej k adrese serveru cestu `/studio`. Na RPi s V1.2 stačí [aktualizace a start](RPI_V1.md). Studio nevyžaduje internet, instalaci Node.js ani přístup ke cloudu.
 
@@ -50,6 +50,14 @@ Na panelu skeneru klikni na **Přehled v plném rozlišení** nebo ve Studiu vyb
 4. Tažením otáčej, kolečkem či dvěma prsty přibližuj. Na počítači posouvej se Shiftem, na telefonu dvěma prsty nebo tlačítkem **Posun**. **Přizpůsobit** centruje pohled podle aktuálního řezu a potlačuje vliv odlehlých bodů na měřítko. Oddálením uvidíš i vzdálenější body.
 5. **Měřit** a dva krátké dotyky vyberou skutečné body. Výsledek je přímá vzdálenost v XYZ. Při překryvu se upřednostní bližší viditelný bod. Měř na detailu, zkontroluj výběr otočením pohledu. Rozlišení výpisu v mm neudává přesnost LiDARu. Řez může schovat vybraný bod, při změně řezu se měření vynuluje.
 6. **Uložit PNG** stáhne pohled bez ovládacích prvků. Tlačítko **Otevřít PLY** zpracuje vlastní HanzScan ASCII PLY v metrech lokálně, bez odesílání na Pi.
+
+## Zrcadlit Y
+
+Pro nové skeny má webový panel zapnuté **Zrcadlit Y**. V historii používá Studio volbu uloženou u skenu v `mirror_y`. Zrcadlení mění (X, Y, Z) na (X, −Y, Z). **Obrátit Z** ovládá výšku samostatně. Ani jedna volba neotáčí motorem.
+
+1. V **Přehledu** nebo **3D pohledu** zvol půdorys. Natoč ho tak, aby byl dřevník nahoře a stanoviště dole. Podle dalšího pevného bodu mimo tuto přímku, třeba stromu vedle dřevníku, zkontroluj strany. Přepnutím **Zrcadlit Y** porovnej obě možnosti.
+2. U starších skenů bez údaje o Y i u samostatného souboru z disku se při otevření zachovají souřadnice ze souboru. Podle potřeby zapni zrcadlení ručně. V historii už Studio ví, zda je barevné nebo filtrované PLY zrcadlené. Při přechodu na původní data zachová stejnou orientaci.
+3. Před skládáním nastav stejnou orientaci pro všechna stanoviště. U přidaných skenů ji lze změnit zvlášť. Po změně spusť ICP znovu. **Uložit výběr PLY** i **Uložit rentgen HTML** používají zvolenou orientaci. Původní soubory v historii zůstávají beze změny.
 
 ## Outdoor a obrácení osy Z
 

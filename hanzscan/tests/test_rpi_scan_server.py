@@ -565,6 +565,10 @@ class Tests(unittest.TestCase):
                     with urlopen(base+"/api/"+route) as response:
                         self.assertEqual(response.read(),(saved/filename).read_bytes())
                         self.assertEqual(int(response.headers["Content-Length"]),(saved/filename).stat().st_size)
+                c.scan.meta.update(mirror_y=True,flip_z=True)
+                c.cloud=[(1,2,3,7)]
+                self.assertEqual(json.loads(urlopen(base+"/api/cloud").read()),[[1,-2,-3,7]])
+                self.assertEqual(c.cloud,[(1,2,3,7)])
                 cleared=post("clear")
                 self.assertEqual(cleared["points"],0)
                 self.assertIsNone(cleared["scan"])

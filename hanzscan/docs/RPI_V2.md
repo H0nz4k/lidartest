@@ -1,4 +1,4 @@
-# HanzScan 2.12.2 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.13.0 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -34,7 +34,7 @@ Pi zaznamenává profil i při povoleném běhu bez prohlížeče. Pokud má pla
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.12.2 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.13.0 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -100,6 +100,8 @@ Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné v
 - Skript před výměnou serveru ověřuje připojení k démonu. K původnímu řízení v C se po dokončení práce vrať příkazem `bash hanzscan/scripts/start-rpi.sh --verified-360`. Parametry jako `--reverse` zadej znovu.
 
 ## Nastavení na notebooku a telefonu
+
+**Zrcadlit Y** mění znaménko souřadnice Y v náhledu, v barevném a filtrovaném PLY. Volba je při otevření panelu pro nový sken zapnutá. Směr motoru i data v `scan.ply` a `points.csv` zůstávají stejné. Pro ověření stran porovnej ve [Studiu](STUDIO.md#zrcadlit-y) půdorys se skutečnou polohou tří různých objektů.
 
 V režimu **Točna 360°** vyber jeden z dvanácti profilů. Výběr nastaví počet otáček a rychlost. Profily Outdoor podle vzdálenosti a Maximum nastaví i filtr. Všechny profily zachovají směr, korekce, zarovnání, obarvení a volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
 

@@ -36,6 +36,7 @@ def check(browser, base):
     page.goto(base)
     page.wait_for_selector("#drive")
     assert page.input_value("#drive")=="turn"
+    assert page.is_checked("#mirrorY")
     assert page.is_checked("#background")
     assert page.is_checked("#flipZ")
     page.set_viewport_size({"width":1366,"height":800})
@@ -137,6 +138,7 @@ def check(browser, base):
     assert page.input_value("#passes")=="20" and page.input_value("#hdspeed")=="100"
     assert page.input_value("#voxel")=="outdoor" and page.input_value("#ramp")=="800"
     assert page.input_value("#sweepdir")=="left" and page.is_checked("#flipZ")
+    assert page.is_checked("#mirrorY")
     page.uncheck("#flipZ")
     page.click("#shop360")
     assert page.input_value("#sweepdir")=="left"
@@ -157,6 +159,8 @@ def check(browser, base):
     assert page.input_value("#ramp")=="70"
     assert page.input_value("#voxel")=="outdoor" and not page.is_checked("#flipZ")
     assert page.input_value("#sweepdir")=="left"
+    assert page.is_disabled("#mirrorY") and page.is_checked("#mirrorY")
+    assert page.evaluate("state.sweep.mirror_y && state.mirror_y")
     assert page.is_disabled("#drive") and page.is_checked("#background")
     assert page.is_enabled("#stop")
     assert page.is_disabled("#indoor360") and page.is_disabled("#outdoor360")

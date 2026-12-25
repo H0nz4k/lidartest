@@ -252,6 +252,12 @@ function scanTitle(scan){
   const dt=new Date(s.slice(0,4)+"-"+s.slice(4,6)+"-"+s.slice(6,8)+"T"+s.slice(9,11)+":"+s.slice(11,13)+":"+s.slice(13,15)+"Z");
   return (scan.incomplete?"Nedokončený · ":"")+(scan.registration_only?"Spojovací · ":"")+dt.toLocaleString("cs-CZ")+" · "+fmt(scan.points||0)+" bodů · "+s.slice(-8);
 }
+// Derived PLYs already carry the chosen reflection. Raw scans and local
+// files are always read as supplied, with no inference from the filename.
+function needsY(scan,name,wanted){
+  const mirrored=!!scan?.mirror_y&&(name==="color.ply"||name==="filtered.ply");
+  return mirrored!==!!wanted;
+}
 function sourceName(slot,full){
   if(slot.file)return "file";
   const f=slot.scan.files;
@@ -311,6 +317,7 @@ function load(slot,full,raw=false){
       return;
     }
     slot.pending.delete(data.mm);
+    if(needsY(slot.scan,name,$(slot===A?"mirrorY":"mirrorYB").checked))Cloud.flipAxis(data.points,1);
     const preflipped=!!slot.scan?.flip_z&&(name==="color.ply"||name==="filtered.ply");
     if(preflipped!==$(slot===A?"flipZ":"flipB").checked)Cloud.flipZ(data.points);
     if(slot===A&&name==="filtered.ply")A.stored=data.points;
@@ -374,6 +381,7 @@ function update(){
 }
 function selectA(scan,file){
   detailView.reset();assembly.reset(true);terminate(A);clearB();clearMarks();
+  $("atlasY").checked=$("mirrorY").checked=!!scan?.mirror_y;
   $("atlasZ").checked=$("flipZ").checked=!!scan?.flip_z;
   overview.reset();
   A.scan=scan;A.file=file;A.stored=null;A.fitted=false;activePoints=null;orientationOffset=0;
@@ -398,6 +406,7 @@ function tabs(next){
   $("png").disabled=grid;
   if(A.scan)history.replaceState(null,"","#"+A.scan.id+(grid?"/overview":""));
   if(grid){
+    $("atlasY").checked=$("mirrorY").checked;
     $("atlasZ").checked=$("flipZ").checked;
     $("atlasMessage").textContent=$("notice").textContent;
     overview.reset();
@@ -416,6 +425,7 @@ function tabs(next){
 }
 function selectB(scan,file){
   clearB();clearMarks();B.scan=scan;B.file=file;
+  $("mirrorYB").checked=!!scan?.mirror_y;
   $("flipB").checked=!!scan?.flip_z;
   if(file)$("secondary").value="";
   if(scan||file)load(B,false);
@@ -512,7 +522,7 @@ function params(){
   return {angle:val("angle"),x:val("tx")/100,y:val("ty")/100,z:val("tz")/100,mirror:$("mirror").checked};
 }
 function pairKey(){
-  const suffix=($("flipZ").checked?":za":"")+($("flipB").checked?":zb":"");
+  const suffix=($("mirrorY").checked?":ya":"")+($("mirrorYB").checked?":yb":"")+($("flipZ").checked?":za":"")+($("flipB").checked?":zb":"");
   return A.scan&&B.scan?"hs13:"+A.scan.id+":"+B.scan.id+suffix:null;
 }
 function readTransform(){
@@ -531,7 +541,7 @@ function apply(){
   $("save").disabled=exporting;$("match").disabled=false;
 }
 function clearB(){
-  terminate(B);B.scan=B.file=registered=null;$("flipB").checked=false;
+  terminate(B);B.scan=B.file=registered=null;$("mirrorYB").checked=$("flipB").checked=false;
   $("secondary").value="";$("save").disabled=$("match").disabled=true;
   cancelMatch();setTransform(null);render();
 }
@@ -566,7 +576,7 @@ function saveMerged(single=false,xray=false){
   if(!activePoints?.length||exporting||(!single&&(!registered||match)))return;
   const button=$(xray?"saveRay":single?"saveView":"save");
   const label=button.textContent;
-  const name=single?"HanzScan-"+(detailView.cropped?"vyrez-":"")+(A.scan?.id||"lokalni")+"-"+$("filter").value+($("flipZ").checked?"-Z":"")+".ply":"HanzScan-spojene.ply";
+  const name=single?"HanzScan-"+(detailView.cropped?"vyrez-":"")+(A.scan?.id||"lokalni")+"-"+$("filter").value+($("mirrorY").checked?"-Y":"")+($("flipZ").checked?"-Z":"")+".ply":"HanzScan-spojene.ply";
   const worker=new Worker("/studio/worker.js");
   exporting=true;$("save").disabled=$("saveRay").disabled=$("saveView").disabled=true;button.textContent="Ukládám…";
   function finish(blob){
@@ -658,12 +668,12 @@ $("match").onclick=()=>{
 $("save").onclick=()=>saveMerged();
 $("saveView").onclick=()=>saveMerged(true);
 $("saveRay").onclick=()=>saveMerged(true,true);
-function toggleZ(slot){
+function toggleAxis(slot,axis){
   rangeSource=null;
-  if(slot===A){detailView.flip();assembly.reset();}
+  if(slot===A){detailView.flip(axis);assembly.reset();}
   const clouds=slot===A?new Set([A.stored,...A.cache.values()]):new Set([B.points]);
   for(const p of clouds)if(p){
-    Cloud.flipZ(p);
+    Cloud.flipAxis(p,axis);
     const attr=gl?.geometries.get(p)?.attributes.position;
     if(attr)attr.needsUpdate=true;
   }
@@ -671,12 +681,14 @@ function toggleZ(slot){
   if(B.points)setTransform(readTransform());
   detailView.sync();fitView();render();
 }
-$("flipZ").onchange=()=>toggleZ(A);
-$("atlasZ").onchange=()=>{
-  $("flipZ").checked=$("atlasZ").checked;
-  toggleZ(A);overview.invalidate();
-};
-$("flipB").onchange=()=>toggleZ(B);
+for(const [axis,first,second,atlas] of [[1,"mirrorY","mirrorYB","atlasY"],[2,"flipZ","flipB","atlasZ"]]){
+  $(first).onchange=()=>toggleAxis(A,axis);
+  $(atlas).onchange=()=>{
+    $(first).checked=$(atlas).checked;
+    toggleAxis(A,axis);overview.invalidate();
+  };
+  $(second).onchange=()=>toggleAxis(B,axis);
+}
 $("png").onclick=()=>{
   if(mode==="overview")return overview.exportPNG(A.scan?.id||"PLY");
   if(animation){cancelAnimationFrame(animation);paint();}

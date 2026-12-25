@@ -10,7 +10,7 @@ function createAssembly(){
   const inputName=item=>item.scan.registration_only?"scan.ply":sourceName(item,false);
   function reset(clear=false){
     worker?.terminate();worker=reference=null;busy=saving=false;
-    items=clear?[]:items.map(({scan,file,flip,helper})=>({scan,file,flip,helper}));
+    items=clear?[]:items.map(({scan,file,flip,mirrorY,helper})=>({scan,file,flip,mirrorY,helper}));
     message("");sync();render();
   }
   function checkReference(){
@@ -47,6 +47,10 @@ function createAssembly(){
     remove.textContent="×";remove.disabled=busy||saving;
     remove.setAttribute("aria-label","Odebrat stanoviště "+(i+1));
     remove.onclick=()=>{items.splice(i-1,1);reset();fitView();};head.append(remove);
+    const yLabel=document.createElement("label"),yInput=document.createElement("input");
+    yInput.type="checkbox";yInput.checked=!!item.mirrorY;yInput.disabled=busy||saving;
+    yInput.onchange=()=>{item.mirrorY=yInput.checked;reset();};
+    yLabel.className="inline";yLabel.append(yInput,"Zrcadlit Y");card.append(yLabel);
     const label=document.createElement("label"),flip=document.createElement("input");
     flip.type="checkbox";flip.checked=item.flip;flip.disabled=busy||saving;
     flip.onchange=()=>{item.flip=flip.checked;reset();};
@@ -99,7 +103,7 @@ function createAssembly(){
   $("autoMode").onclick=()=>choose(true);
   $("addStation").onchange=()=>{
     const scan=scans.find(s=>s.id===$("addStation").value);
-    if(scan){items.push({scan,flip:scan.flip_z,helper:scan.registration_only===true});reset();}
+    if(scan){items.push({scan,mirrorY:!!scan.mirror_y,flip:scan.flip_z,helper:scan.registration_only===true});reset();}
   };
   $("addFiles").onclick=()=>$("stationFiles").click();
   $("stationFiles").onchange=()=>{
@@ -108,7 +112,7 @@ function createAssembly(){
       if(items.length>=colors.length-1||[A,...items].some(({file:f})=>f&&f.name===file.name&&f.size===file.size&&f.lastModified===file.lastModified)){
         skipped++;continue;
       }
-      items.push({file,flip:$("flipZ").checked});
+      items.push({file,mirrorY:false,flip:$("flipZ").checked});
     }
     $("stationFiles").value="";reset();
     if(skipped)message("Duplicitní soubor nebo limit šesti stanovišť. Vynecháno "+skipped+".");
@@ -142,10 +146,10 @@ function createAssembly(){
       sync();if(automatic()){fitView();render();}
     };
     const icp=items.map(item=>{
-      const {file,scan,flip}=item;
-      if(file)return {file,flip};
+      const {file,scan,flip,mirrorY}=item;
+      if(file)return {file,flip,mirrorY};
       const name=inputName(item);
-      return {url:"/api/scans/"+scan.id+"/"+name,flip:flip!==(name!=="scan.ply"&&scan.flip_z)};
+      return {url:"/api/scans/"+scan.id+"/"+name,mirrorY:needsY(scan,name,mirrorY),flip:flip!==(name!=="scan.ply"&&scan.flip_z)};
     });
     job.postMessage({icp,reference});
   };
