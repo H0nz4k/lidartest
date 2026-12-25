@@ -3,7 +3,7 @@ import argparse, queue, json, secrets, shutil, subprocess, signal, urllib.reques
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from math import sin,cos,radians,hypot,atan2,degrees
-VERSION='1.2.1'
+VERSION='1.2.2'
 PANEL='Panel v'+VERSION
 now=time.monotonic
 BG='#05121e';FG='#effaff';M='#60f5cb';B='#63caff';Y='#ffc66a';R='#ff8875';P='#122c40';G='#94b3c9'
@@ -269,7 +269,9 @@ def result(s):
     ok=s.get('state')=='complete' and s.get('scan_status')=='complete' and s.get('export')
     return dict(title='Uloženo na Pi' if ok else {'error':'Chyba','stopped':'Zastaveno'}.get(s.get('state'),'Bez výsledku'),
                 detail=s.get('error') or s.get('scan') or 'Žádný sken v relaci',note=f"{s.get('points',0):,} bodů".replace(',',' '),color=M if ok else Y)
-from datetime import datetime
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+PRAGUE=ZoneInfo("Europe/Prague")
 import tempfile
 MENU=['Skenovat','Vodováha','Profily','Skeny','Připojení','Diagnostika','Nastavení','Systém']
 DEFAULT=dict(profile='',delay=5,reverse=False,tolerance=.5,field=False)
@@ -281,7 +283,7 @@ def archive(root):
             a=json.loads(f.read_text())
             if a['status']!='complete' or a['id']!=f.parent.name:continue
             mb=(f.parent/'scan.ply').stat().st_size/1048576
-            stamp=datetime.strptime(a['id'][:16],'%Y%m%dT%H%M%SZ')
+            stamp=datetime.strptime(a['id'][:16],'%Y%m%dT%H%M%SZ').replace(tzinfo=timezone.utc).astimezone(PRAGUE)
             data.append((stamp.strftime('%d.%m.%y   %H:%M:%S'),a,mb))
         except (ValueError,TypeError,KeyError,OSError):continue
     return data
@@ -387,7 +389,7 @@ class Panel:
             return 'PROFILY TOČNY',[n for n,_ in self.items]+['Zpět'],desc(self.items[i][1]) if i<len(self.items) else 'Zpět'
         if p=='settings':
             return 'NASTAVENÍ',['Terén   '+('zapnutý' if c['field'] else 'vypnutý'),'Odklad   '+str(c['delay'])+' s','Tolerance   '+str(c['tolerance'])+'°','Směr   '+('opačný' if c['reverse'] else 'běžný'),'Kalibrace IMU',('Uvolnit hlavu' if self.s.get('hold') else 'Zapnout HOLD') if 'hold' in self.s else 'HOLD nedostupný','Zpět'],'Stiskem změnit'
-        if p=='archive':return 'SKENY  /  UTC',[r[0] for r in self.records]+['Zpět'],f'{len(self.records)} uložených na Pi'
+        if p=='archive':return 'SKENY  /  PRAHA',[r[0] for r in self.records]+['Zpět'],f'{len(self.records)} uložených na Pi'
         if p=='system':return 'SYSTÉM',['Informace','Restart panelu','Zpět'],PANEL
     def ask(self,action):
         self.action=action;self.yes=False;self.page='question'

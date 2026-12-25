@@ -36,8 +36,16 @@
  ],
  "dashboard-lidar.js": [
   "2ea52640486a0f14d81c9d93b99affe776a0bcabb7b833ad69de448054007398",
-  "19ad2868c4d8671f36b34fd6771ba69adbb919df8b49eb6da658d62fadb98184",
+  "890834b43090f0f441a1df6def51e5087219e6b7e6d2f7aefc3c1a119cdb518a",
   [
+   [
+    7,
+    7,
+    [
+     "const clock24={timeZone:'Europe/Prague',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'};",
+     "const date24={...clock24,day:'2-digit',month:'2-digit',year:'numeric'};"
+    ]
+   ],
    [
     113,
     113,
@@ -96,7 +104,7 @@
      " follow.disabled=false;",
      " const tr=a.transfer||{},recent=Date.now()/1000-tr.at<150;",
      " const sync=recent&&tr.wait?'Přenos · '+tr.wait+' ve frontě · '+tr.percent+' %':",
-     "   a.last?'Synchronizace '+new Date(a.last*1000).toLocaleTimeString('cs-CZ'):'Čekám na synchronizaci';",
+     "   a.last?'Synchronizace '+new Date(a.last*1000).toLocaleTimeString('cs-CZ',clock24):'Čekám na synchronizaci';",
      " summary.textContent=[sync,m.mapped+' stanovišť',m.queued?'Skládání · zbývá '+m.queued:'Zpracováno',",
      "   m.review.length+' ke kontrole',m.errors.length?'Chyby '+m.errors.length:'',",
      "   following&&m.fresh?.length?'🟢 Nové body posledního skenu':''].filter(Boolean).join('   ·   ');",
@@ -161,7 +169,14 @@
     205,
     206,
     [
-     "  displayed=null;show({points:new Float32Array(rows.flat()),lo,hi,total:rows.length},'Náhled z Pi · '+new Date().toLocaleTimeString('cs-CZ'));"
+     "  displayed=null;show({points:new Float32Array(rows.flat()),lo,hi,total:rows.length},'Náhled z Pi · '+new Date().toLocaleTimeString('cs-CZ',clock24));"
+    ]
+   ],
+   [
+    226,
+    227,
+    [
+     "const date=id=>new Date(id.replace(/^(....)(..)(..)T(..)(..)(..)Z-.+$/,'$1-$2-$3T$4:$5:$6Z')).toLocaleString('cs-CZ',date24);"
     ]
    ],
    [
@@ -169,6 +184,13 @@
     292,
     [
      "  const a=await read('archive',signal);scans=a.scans;maps(a.maps||[]);liveStatus(a);"
+    ]
+   ],
+   [
+    293,
+    294,
+    [
+     "    (a.last?' · poslední kontrola '+new Date(a.last*1000).toLocaleString('cs-CZ',date24):' · čekám na synchronizaci');"
     ]
    ],
    [
@@ -183,6 +205,47 @@
     302,
     [
      " if(active())archiveTimer=setTimeout(archive,following?8000:60000);"
+    ]
+   ]
+  ],
+  [
+   "19ad2868c4d8671f36b34fd6771ba69adbb919df8b49eb6da658d62fadb98184",
+   [
+    [
+     7,
+     7,
+     [
+      "const clock24={timeZone:'Europe/Prague',hourCycle:'h23',hour:'2-digit',minute:'2-digit',second:'2-digit'};",
+      "const date24={...clock24,day:'2-digit',month:'2-digit',year:'numeric'};"
+     ]
+    ],
+    [
+     218,
+     219,
+     [
+      "   a.last?'Synchronizace '+new Date(a.last*1000).toLocaleTimeString('cs-CZ',clock24):'Čekám na synchronizaci';"
+     ]
+    ],
+    [
+     288,
+     289,
+     [
+      "  displayed=null;show({points:new Float32Array(rows.flat()),lo,hi,total:rows.length},'Náhled z Pi · '+new Date().toLocaleTimeString('cs-CZ',clock24));"
+     ]
+    ],
+    [
+     309,
+     310,
+     [
+      "const date=id=>new Date(id.replace(/^(....)(..)(..)T(..)(..)(..)Z-.+$/,'$1-$2-$3T$4:$5:$6Z')).toLocaleString('cs-CZ',date24);"
+     ]
+    ],
+    [
+     376,
+     377,
+     [
+      "    (a.last?' · poslední kontrola '+new Date(a.last*1000).toLocaleString('cs-CZ',date24):' · čekám na synchronizaci');"
+     ]
     ]
    ]
   ]

@@ -3,12 +3,14 @@ from pathlib import Path
 import json,sys,hashlib,re
 root,dest=map(Path,sys.argv[1:3])
 def sha(text):return hashlib.sha256(text.encode()).hexdigest()
-for name,(before,after,changes) in json.loads(Path(__file__).with_name('changes.json').read_text()).items():
+for name,(before,after,changes,*other) in json.loads(Path(__file__).with_name('changes.json').read_text()).items():
     assert name in ('dashboard_lidar.py','dashboard-lidar.js')
     src=root/name
     if src.is_symlink():sys.exit('Symlink '+str(src))
     text=src.read_text().strip()
     if sha(text)==after:continue
+    for previous,patch in other:
+        if sha(text)==previous:before,changes=previous,patch
     if sha(text)!=before:sys.exit('Odlišná verze HanzHubu, soubory ponechány: '+str(src))
     lines=text.splitlines()
     for i,j,body in reversed(changes):lines[i:j]=body
