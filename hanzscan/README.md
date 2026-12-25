@@ -1,4 +1,4 @@
-# HanzScan 2.2.2 · 3D skener S9
+# HanzScan 2.2.3 · 3D skener S9
 
 [Outdoor a obrácení osy Z](docs/STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 

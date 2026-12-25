@@ -62,5 +62,11 @@ else
         sleep .2
     done
 fi
-timeout 5 python3 hanzscan/tools/dma_step.py || fail "pigpiod není připraven. Zkontroluj uname -r a pgrep -a pigpiod."
+if ! timeout 5 python3 hanzscan/tools/dma_step.py; then
+    echo "Diagnostika DMA" >&2
+    uname -r >&2
+    pgrep -a -x pigpiod >&2 || echo "Proces pigpiod neběží." >&2
+    if command -v ss >/dev/null; then ss -ltn 'sport = :8888' >&2; fi
+    fail "pigpiod není připraven. Server zůstává beze změn."
+fi
 echo "DMA připraveno. Lokální pigpiod odpovídá, motor se nespustil."

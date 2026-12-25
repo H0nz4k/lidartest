@@ -48,7 +48,10 @@ python3 -c 'import scipy.spatial, numpy, gpiozero, serial, smbus, sqlite3'
 [[ -r /dev/ttyUSB0 && -w /dev/ttyUSB0 && -r /dev/gpiochip0 ]] || {
     echo "Zkontroluj /dev/ttyUSB0 a přístup ke GPIO."; exit 1; }
 if [[ $engine == DMA ]]; then
-    python3 hanzscan/tools/dma_step.py
+    timeout 5 python3 hanzscan/tools/dma_step.py || {
+        echo "Po dokončení skenu vypni VMOT a spusť bash hanzscan/scripts/setup-dma.sh" >&2
+        exit 1
+    }
     backend=(--dma)
 else
     tmp=$(mktemp "$cache/step.XXXXXXXX")
@@ -102,7 +105,7 @@ for ((i=0;i<40;i++)); do
     kill -0 "$pid" 2>/dev/null || break
     if current=$(status 2>/dev/null); then
         if [[ $current == "idle $engine True" ]]; then
-            echo "HanzScan V2.2.2 · $label · STEP $engine · GPIO v klidu"
+            echo "HanzScan V2.2.3 · $label · STEP $engine · GPIO v klidu"
             hostname -I 2>/dev/null | awk '{print "http://" $1 ":8768/"}' || true
             exit 0
         fi

@@ -16,9 +16,14 @@ def connect():
         import pigpio
     except ImportError as exc:
         raise RuntimeError("DMA vyžaduje python3-pigpio") from exc
-    pi = pigpio.pi("127.0.0.1", 8888)
-    if not pi.connected:
-        raise RuntimeError("Lokální pigpiod neodpovídá na portu 8888")
+    # pigpiod v79 -l binds only ::1 when an IPv6 socket is available.
+    # Stay on loopback even if the caller has set PIGPIO_ADDR.
+    for host in ("::1", "127.0.0.1"):
+        pi = pigpio.pi(host, 8888, show_errors=False)
+        if pi.connected:
+            break
+    else:
+        raise RuntimeError("Lokální pigpiod neodpovídá na [::1]:8888 ani 127.0.0.1:8888")
     try:
         if not hasattr(pi, "wave_create_and_pad"):
             raise RuntimeError("Aktualizuj python3-pigpio (chybí wave_create_and_pad)")
@@ -203,4 +208,4 @@ if __name__ == "__main__":
     try:
         check_daemon()
     except (RuntimeError, OSError) as exc:
-        raise SystemExit(f"{exc}\nPo dokončení skenu vypni VMOT a spusť bash hanzscan/scripts/setup-dma.sh") from None
+        raise SystemExit(f"Kontrola DMA selhala. {exc}") from None

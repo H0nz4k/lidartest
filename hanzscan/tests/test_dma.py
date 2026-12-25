@@ -187,10 +187,28 @@ class DMA(unittest.TestCase):
         self.assertEqual(self.pi.log[-1], "disabled")
         self.assertEqual(self.pulses.value, 0)
 
+    def test_loopback_only(self):
+        for addr in ("::1", "127.0.0.1", None):
+            with self.subTest(addr=addr):
+                calls = []
+                def client(host, port, show_errors):
+                    self.assertEqual(port, 8888)
+                    self.assertFalse(show_errors)
+                    calls.append(host)
+                    return Waves() if host == addr else NS(connected=False)
+
+                with patch.dict(sys.modules, pigpio=NS(pi=client)):
+                    if addr:
+                        dma_step.check_daemon()
+                    else:
+                        with self.assertRaisesRegex(RuntimeError, "neodpovídá"):
+                            dma_step.check_daemon()
+                self.assertEqual(calls, ["::1"] if addr == "::1" else ["::1", "127.0.0.1"])
+
     def test_busy_daemon_is_left_alone(self):
         other = Waves()
         other.current = 1
-        other.pi = lambda host, port: other
+        other.pi = lambda host, port, show_errors: other
         with patch.dict(sys.modules, pigpio=other), self.assertRaisesRegex(RuntimeError, "již vysílá"):
             dma_step.check_daemon()
         self.assertEqual(other.log, ["disconnect"])

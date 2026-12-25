@@ -1,4 +1,4 @@
-# HanzScan 2.2.2 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.2.3 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -20,7 +20,7 @@ Počet je vždy konečný. Žádné automatické spuštění po zapnutí nebo ob
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.2.2 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.2.3 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -76,7 +76,7 @@ bash hanzscan/scripts/setup-dma.sh &&
 bash hanzscan/scripts/start-rpi.sh --verified-360 --dma
 ```
 
-Skript ověří SHA-256 zdrojového archivu [pigpio v79](https://github.com/joan2937/pigpio/tree/v79), sestaví pouze démona a uloží ho do `/usr/local/libexec/hanzscan/pigpiod`. Python klient pochází z `python3-pigpio`. Démon přijímá místní spojení, má vypnuté FIFO a zápis omezený na GPIO23. Skript nezavádí automatické spouštění po startu systému. Cizí instanci démona nevypne. Při chybě připojení ověř `uname -r` a `pgrep -a pigpiod`. Sestavení bez instalace a přístupu k pinům lze ověřit příkazem `bash hanzscan/scripts/setup-dma.sh --build-only`.
+Skript ověří SHA-256 zdrojového archivu [pigpio v79](https://github.com/joan2937/pigpio/tree/v79), sestaví pouze démona a uloží ho do `/usr/local/libexec/hanzscan/pigpiod`. Python klient pochází z `python3-pigpio`. HanzScan nejprve zkouší místní adresu `::1` a poté `127.0.0.1` na portu 8888. Démon přijímá místní spojení, má vypnuté FIFO a zápis omezený na GPIO23. Skript nezavádí automatické spouštění po startu systému. Cizí instanci démona nevypne. Při chybě připojení ověř `uname -r` a `pgrep -a pigpiod`. Sestavení bez instalace a přístupu k pinům lze ověřit příkazem `bash hanzscan/scripts/setup-dma.sh --build-only`.
 
 Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné volné dráze. Pro první zkoušku spusť 90° při 100 STEP/s a během pohybu stiskni STOP. Zkontroluj skutečné zastavení, uvolnění motoru a stav GPIO. Při pochybnostech odpoj VMOT. Po zastavení nastav novou výchozí polohu. Pro srovnání s C zkus jednu otáčku vpravo, HD vypnuto, minimum 100 a maximum 200 STEP/s, rampa 200. Při 3200 STEP na otáčku trvá přibližně 16,78 s.
 

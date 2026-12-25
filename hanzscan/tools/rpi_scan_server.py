@@ -779,6 +779,8 @@ class MotorProcess:
         with self.ipc_lock:
             process,pipe=self.process,self.pipe
             if process is None or pipe is None or not process.is_alive():
+                if self.stop_flag.value:
+                    raise InterruptedError("STOP")
                 raise RuntimeError("Motorový proces neběží")
             try:
                 guard()
@@ -788,7 +790,12 @@ class MotorProcess:
                 while not pipe.poll(.01):
                     guard()
                     if time.monotonic()>end or not process.is_alive():
+                        # STOP can join the worker while guard drains LiDAR frames.
+                        if self.stop_flag.value:
+                            raise InterruptedError("STOP")
                         raise RuntimeError("Motorový proces neodpovídá")
+                if self.stop_flag.value:
+                    raise InterruptedError("STOP")
                 status,msg=pipe.recv()
                 if status!="ok":
                     if self.stop_flag.value:
@@ -1094,6 +1101,8 @@ class Controller:
             if not detached and time.monotonic()-self.owner_time > LEASE:
                 raise InterruptedError("Ztráta spojení s telefonem")
         if not self.motor.safe():
+            if self.cancel.is_set():
+                raise InterruptedError("STOP")
             raise RuntimeError("Motorový proces nebo koncový spínač není připraven")
 
     def run(self,kind,positions,gps):

@@ -114,6 +114,24 @@ class Tests(unittest.TestCase):
         self.assertIn("FileExistsError",accepted.stderr)  # range accepted, no HW initialized
         self.assertNotIn("Rozsah >10",accepted.stderr)
 
+    def test_stop_during_poll_guard(self):
+        for stop in (True, False):
+            with self.subTest(stop=stop):
+                m=MotorProcess(SimpleNamespace(),park=lambda:dict(ok=True))
+                m.stop_flag.value=0
+                alive=True
+                m.process=SimpleNamespace(is_alive=lambda:alive)
+                m.pipe=SimpleNamespace(send=lambda _:None,poll=lambda _:False)
+                def guard():
+                    nonlocal alive
+                    if getattr(guard,"started",False):
+                        m.stop_flag.value=int(stop)
+                        alive=False
+                    guard.started=True
+                expected=InterruptedError if stop else RuntimeError
+                with self.assertRaisesRegex(expected,"STOP" if stop else "neodpovídá"):
+                    m.move(10,guard)
+
     def test_isolated_worker(self):
         park_calls=[]
         def park():
