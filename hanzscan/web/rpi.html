@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V2.2</title>
+<title>HanzScan V2.2.1</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -38,11 +38,38 @@ select{font-family:Arial,sans-serif}
 #driveMode{margin-bottom:10px}#driveMode select{width:100%;font-weight:650}
 #travelHint,#hall{display:block;margin:7px 0;line-height:1.45}
 #hall:empty{display:none}
+input[type=number]{appearance:textfield;-moz-appearance:textfield}
+input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{appearance:none;margin:0}
+.numeric{display:grid;min-width:0;gap:5px;align-content:start}
+.adjust{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;align-items:stretch}
+.adjust input,.adjust button{height:46px;padding:0 3px;text-align:center;line-height:1;font-variant-numeric:tabular-nums}
+.adjust input{font-size:16px;font-weight:600;background:#101d27;border-radius:0;border-inline:0;color:var(--text)}
+.adjust button{font-size:23px;font-weight:500;touch-action:manipulation;color:var(--green);user-select:none}
+.adjust button:first-child{border-radius:8px 0 0 8px}
+.adjust button:last-child{border-radius:0 8px 8px 0}
+.adjust button:enabled:hover,#smooth:enabled:hover{background:#1f5148;border-color:var(--green)}
+.adjust button:enabled:active{background:var(--green);color:var(--bg)}
+.adjust :focus-visible{z-index:1;outline-offset:-2px}
+.adjust input:disabled{color:var(--muted);opacity:.85}
+.adjust button:disabled{color:var(--muted)}
+.tunefoot{margin-top:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.tunefoot small{flex:1;min-width:180px;line-height:1.55}
+#smooth{background:#143533;border-color:#337664;color:var(--green);font-size:13px}
+.scan select{min-height:46px}
+@media(max-width:600px){
+ .speeds{grid-template-columns:1fr}
+ .speeds .numeric{grid-template-columns:minmax(0,1fr) minmax(166px,55%);align-items:center}
+ .tunefoot{gap:6px}
+}
+@media(max-width:389px),(min-width:740px) and (max-width:814px){
+ .scan .grid:has(.numeric){grid-template-columns:1fr}
+ .scan .numeric{grid-template-columns:minmax(0,1fr) minmax(162px,54%);align-items:center}
+}
 </style>
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V2.2</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.2.1</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -56,11 +83,17 @@ select{font-family:Arial,sans-serif}
   <details class="tuning"><summary>Rychlost a rampa</summary>
     <p id="dir-map" class="muted"></p>
     <div class="speeds">
-      <label>Min. STEP/s<input type="number" id="minpps" min="1" max="3200" step="any"></label>
-      <label>Max. STEP/s<input type="number" id="maxpps" min="1" max="3200" step="any"></label>
-      <label>Rampa (kroky)<input type="number" id="ramp" min="1" max="100000"></label>
+      <div class="numeric"><label for="minpps">Min. STEP/s</label>
+       <div class="adjust"><button type="button" id="minpps-less" aria-label="Snížit minimální rychlost o 10" title="Snížit minimální rychlost o 10" disabled>−</button><input type="number" id="minpps" min="1" max="3200" step="any" inputmode="decimal"><button type="button" id="minpps-more" aria-label="Zvýšit minimální rychlost o 10" title="Zvýšit minimální rychlost o 10" disabled>+</button></div></div>
+      <div class="numeric"><label for="maxpps">Max. STEP/s</label>
+       <div class="adjust"><button type="button" id="maxpps-less" aria-label="Snížit maximální rychlost o 10" title="Snížit maximální rychlost o 10" disabled>−</button><input type="number" id="maxpps" min="1" max="3200" step="any" inputmode="decimal"><button type="button" id="maxpps-more" aria-label="Zvýšit maximální rychlost o 10" title="Zvýšit maximální rychlost o 10" disabled>+</button></div></div>
+      <div class="numeric"><label for="ramp">Rampa (kroky)</label>
+       <div class="adjust"><button type="button" id="ramp-less" aria-label="Snížit rampu o 50" title="Snížit rampu o 50" disabled>−</button><input type="number" id="ramp" min="1" max="100000" inputmode="numeric"><button type="button" id="ramp-more" aria-label="Zvýšit rampu o 50" title="Zvýšit rampu o 50" disabled>+</button></div></div>
     </div>
-    <small>Pro test a běžný sken. High Density má vlastní rychlost. Shodné rychlosti vypnou rampu.</small>
+    <div class="tunefoot">
+      <button id="smooth" type="button" disabled>Nastavit 100 → 200 · rampa 200 · bez HD</button>
+      <small>Šipky ↑ ↓ mění hodnotu. Se Shiftem je krok 10× větší. High Density používá vlastní rychlost.</small>
+    </div>
   </details>
 </section>
 <section class="scan">
@@ -71,12 +104,16 @@ select{font-family:Arial,sans-serif}
   </select></label>
   <div class="grid" style="align-items:center;margin-bottom:8px">
     <label class="switch"><input id="hd" type="checkbox">High Density</label>
-    <label>Základ HD (STEP/s)<input id="hdspeed" type="number" value="50" min="2" max="3018" step="any" disabled></label>
+    <div class="numeric"><label for="hdspeed">Základ HD (STEP/s)</label>
+       <div class="adjust"><button type="button" id="hdspeed-less" aria-label="Snížit rychlost HD o 5" title="Snížit rychlost HD o 5" disabled>−</button><input id="hdspeed" type="number" value="50" min="2" max="3018" step="any" disabled inputmode="decimal"><button type="button" id="hdspeed-more" aria-label="Zvýšit rychlost HD o 5" title="Zvýšit rychlost HD o 5" disabled>+</button></div></div>
   </div>
   <p id="hdinfo" class="muted" hidden>Střídá rychlost mezi průjezdy. Barvení a filtr proběhnou po vypnutí motoru.</p>
-  <div class="grid"><label>Rozsah osy (°)<input id="arc" type="number" min="1" max="180" value="180"></label><label><span id="unit">Průjezdy (1–100)</span><input id="passes" type="number" inputmode="numeric" min="1" max="100" step="1" value="2" list="presets"><datalist id="presets"><option value="1"></option><option value="2"></option><option value="4"></option><option value="6"></option><option value="8"></option><option value="10"></option><option value="12"></option><option value="16"></option><option value="20"></option><option value="24"></option><option value="30"></option><option value="40"></option><option value="50"></option><option value="60"></option><option value="80"></option><option value="100"></option></datalist></label></div>
+  <div class="grid"><div class="numeric"><label for="arc">Rozsah osy (°)</label>
+       <div class="adjust"><button type="button" id="arc-less" aria-label="Snížit rozsah osy o 1" title="Snížit rozsah osy o 1" disabled>−</button><input id="arc" type="number" min="1" max="180" value="180" inputmode="numeric"><button type="button" id="arc-more" aria-label="Zvýšit rozsah osy o 1" title="Zvýšit rozsah osy o 1" disabled>+</button></div></div><div class="numeric"><label for="passes"><span id="unit">Průjezdy (1–100)</span></label>
+       <div class="adjust"><button type="button" id="passes-less" aria-label="Snížit počet průjezdů nebo otáček o 1" title="Snížit počet průjezdů nebo otáček o 1" disabled>−</button><input id="passes" type="number" inputmode="numeric" min="1" max="100" step="1" value="2" list="presets"><button type="button" id="passes-more" aria-label="Zvýšit počet průjezdů nebo otáček o 1" title="Zvýšit počet průjezdů nebo otáček o 1" disabled>+</button></div><datalist id="presets"><option value="1"></option><option value="2"></option><option value="4"></option><option value="6"></option><option value="8"></option><option value="10"></option><option value="12"></option><option value="16"></option><option value="20"></option><option value="24"></option><option value="30"></option><option value="40"></option><option value="50"></option><option value="60"></option><option value="80"></option><option value="100"></option></datalist></div></div>
   <small id="travelHint"></small><small id="hall" class="ok"></small>
-  <div class="grid" style="margin-top:8px"><label>Korekce LiDARu (°)<input id="theta" type="number" step="any"></label><label>Směr otáčení<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div>
+  <div class="grid" style="margin-top:8px"><div class="numeric"><label for="theta">Korekce LiDARu (°)</label>
+       <div class="adjust"><button type="button" id="theta-less" aria-label="Snížit korekci LiDARu o 0,1" title="Snížit korekci LiDARu o 0,1" disabled>−</button><input id="theta" type="number" step="any" inputmode="decimal"><button type="button" id="theta-more" aria-label="Zvýšit korekci LiDARu o 0,1" title="Zvýšit korekci LiDARu o 0,1" disabled>+</button></div></div><label>Směr otáčení<select id="sweepdir"><option value="right">Vpravo →</option><option value="left">← Vlevo</option></select></label></div>
   <div class="grid" style="margin-top:8px">
    <label>Filtr mračna<select id="voxel"><option value="outdoor">Outdoor</option><option value="3">3 mm</option><option value="5" selected>5 mm</option><option value="10">10 mm</option><option value="20">20 mm</option></select></label>
    <label>Barevné PLY<select id="exportmode"><option value="height">Výška</option><option value="distance">Vzdálenost</option></select></label>
@@ -176,9 +213,40 @@ function driveDefaults(){
   $("hd").checked=true;$("hdspeed").value="50";$("background").checked=false;
  }
 }
-$("voxel").onchange=travelInfo;
+$("voxel").onchange=()=>{travelInfo();syncAdjust("passes");};
 $("drive").onchange=()=>{driveDefaults();controls();};
-for(const id of ["passes","hdspeed","minpps","maxpps"])$(id).oninput=travelInfo;
+const increments={minpps:10,maxpps:10,ramp:50,hdspeed:5,arc:1,passes:1,theta:.1};
+function syncAdjust(id){
+ const input=$(id),n=input.valueAsNumber;
+ $(id+"-less").disabled=input.disabled||n<=Number(input.min||-Infinity);
+ $(id+"-more").disabled=input.disabled||n>=Number(input.max||Infinity);
+}
+for(const [id,step] of Object.entries(increments)){
+ const input=$(id);
+ function adjust(sign,fast){
+  if(input.disabled)return;
+  const min=Number(input.min||-Infinity),max=Number(input.max||Infinity);
+  const start=Number.isFinite(input.valueAsNumber)?input.valueAsNumber:0;
+  const value=Number((start+sign*step*(fast?10:1)).toFixed(6));
+  input.value=String(Math.max(min,Math.min(max,value)));
+  input.dispatchEvent(new Event("input",{bubbles:true}));
+ }
+ $(id+"-less").onclick=e=>adjust(-1,e.shiftKey);
+ $(id+"-more").onclick=e=>adjust(1,e.shiftKey);
+ input.onkeydown=e=>{
+  if(e.key!=="ArrowUp"&&e.key!=="ArrowDown")return;
+  e.preventDefault();
+  adjust(e.key==="ArrowUp"?1:-1,e.shiftKey);
+ };
+ input.onwheel=()=>{if(document.activeElement===input)input.blur();};
+ input.oninput=()=>{travelInfo();syncAdjust(id);};
+}
+$("smooth").onclick=()=>{
+ if($("smooth").disabled)return;
+ $("minpps").value="100";$("maxpps").value="200";$("ramp").value="200";
+ $("hd").checked=false;
+ controls();
+};
 function controls(){
  const connected=!!state,available=connected&&state.motion&&!active()&&!pending;
  for(const id of ["left","right","roundtrip"])$(id).disabled=!(available&&state.bench);
@@ -189,6 +257,8 @@ function controls(){
  travelInfo();
  $("hdspeed").disabled=!available||!$("hd").checked;
  $("hdinfo").hidden=!$("hd").checked;
+ $("smooth").disabled=!available;
+ for(const id of Object.keys(increments))syncAdjust(id);
  $("filtered").hidden=!state?.filtered;$("filtered").disabled=!state?.filtered;
  $("calibrate").disabled=!state?.level||active()||pending;
  $("uncalibrate").disabled=!state?.level?.calibrated||active()||pending;

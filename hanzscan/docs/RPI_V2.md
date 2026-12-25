@@ -1,4 +1,4 @@
-# HanzScan 2.2 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.2.1 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -20,7 +20,7 @@ Počet je vždy konečný. Žádné automatické spuštění po zapnutí nebo ob
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.2 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.2.1 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -91,6 +91,12 @@ Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné v
 - Zpětný odečet hran GPIO23 určuje čas a počet STEP. Zpracování rámců čeká na potvrzenou časovou osu, motor na LiDAR nečeká. U přerušeného pohybu může několik posledních hlášení chybět. Mechanická poloha zůstává odhadem.
 - STOP a ukončení serveru deaktivují EN, přeruší vysílání a nastaví STEP LOW. Rodič po ukončení procesu znovu nastaví a zkontroluje oba piny. Při výpadku démona nelze zaručit okamžité ukončení DMA. Při nepotvrzeném ukončení odpoj VMOT, ověř démona a restartuj server. Fyzický vypínač zůstává nutný.
 - Skript před výměnou serveru ověřuje připojení k démonu. K původnímu řízení v C se po dokončení práce vrať příkazem `bash hanzscan/scripts/start-rpi.sh --verified-360`. Parametry jako `--reverse` zadej znovu.
+
+## Nastavení na notebooku a telefonu
+
+V části **Rychlost a rampa** tlačítko **Nastavit 100 → 200 · rampa 200 · bez HD** jen vyplní profil a vypne High Density. Samotný pohyb vyžaduje samostatné potvrzení. Při aktivním pohybu je nastavení uzamčené.
+
+Klepni na − nebo +, napiš číslo přímo nebo v poli použij ↑ a ↓. Shift s kliknutím nebo šipkou zvětší krok desetkrát. Rychlost měníš po 10 STEP/s, základ HD po 5 STEP/s, rampu po 50 krocích, počet otáček po jedné a korekci LiDARu po 0,1°.
 
 ## První otáčka
 
