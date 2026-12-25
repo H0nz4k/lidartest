@@ -33,6 +33,7 @@ HEADER = b"\x55\xaa\x03\x08"
 DEFAULT_SERIAL = "/dev/serial0"
 LEASE = 5
 MAX_PASSES = 100
+DEFAULT_PROFILE = (100,200,200)
 HD_PATTERN = (50,53,47,51,49,52)
 RGB_PINS = (20, 16, 21)  # R, G, B; physical 38, 36, 40 (bench verified)
 WEB = Path(__file__).resolve().parents[1] / "web" / "rpi.html"
@@ -301,8 +302,8 @@ def gps_value(g):
 
 
 def motor_profile(args):
-    return (getattr(args,"motor_min_speed",100),getattr(args,"motor_max_speed",100),
-            getattr(args,"motor_ramp",200))
+    return (getattr(args,"motor_min_speed",DEFAULT_PROFILE[0]),getattr(args,"motor_max_speed",DEFAULT_PROFILE[1]),
+            getattr(args,"motor_ramp",DEFAULT_PROFILE[2]))
 
 
 def job_settings(args, data):
@@ -1610,9 +1611,9 @@ def main():
     p.add_argument("--verified-travel",action="store_true",help="Manual confirmation: mechanical travel, cable clearance and physical VMOT cutoff verified, no homing")
     p.add_argument("--reverse",action="store_true",help="Invert GPIO24 DIR (default: right HIGH, left LOW)")
     p.add_argument("--steps-per-rev",type=int,default=3200)
-    p.add_argument("--motor-min-speed",type=float,default=100,help="STEP pulses/s (bench-verified default: 100)")
-    p.add_argument("--motor-max-speed",type=float,default=100,help="STEP pulses/s (bench-verified default: 100)")
-    p.add_argument("--motor-ramp",type=int,default=200,help="Ramp steps (equal min/max means constant speed)")
+    p.add_argument("--motor-min-speed",type=float,default=DEFAULT_PROFILE[0],help="STEP pulses/s (default: %(default)s)")
+    p.add_argument("--motor-max-speed",type=float,default=DEFAULT_PROFILE[1],help="STEP pulses/s (default: %(default)s)")
+    p.add_argument("--motor-ramp",type=int,default=DEFAULT_PROFILE[2],help="Ramp steps (equal min/max means constant speed)")
     p.add_argument("--theta-sign",type=int,choices=(-1,1),default=1)
     p.add_argument("--theta-zero",type=float,default=0)
     p.add_argument("--pivot",type=float,nargs=3,default=(0,0,0),metavar=("RADIAL","TANGENTIAL","VERTICAL"),help="LiDAR pivot offsets in metres")

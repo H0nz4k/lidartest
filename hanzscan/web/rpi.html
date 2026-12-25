@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V2.3.0</title>
+<title>HanzScan V2.4.0</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -54,6 +54,13 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .adjust button:disabled{color:var(--muted)}
 .tunefoot{margin-top:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .tunefoot small{flex:1;min-width:180px;line-height:1.55}
+#turnProfiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 0 12px}
+#turnProfiles button{display:grid;gap:4px;text-align:left;background:#101d27;padding:9px 10px;font-size:14px}
+#turnProfiles button[aria-pressed=true]{color:var(--green);border-color:#4ed6ab;background:#143533}
+#turnProfiles button:enabled:hover{border-color:var(--green)}
+#turnProfiles small{font-weight:400;font-variant-numeric:tabular-nums}
+#turnProfiles button span{display:flex;justify-content:space-between;align-items:center;gap:3px;flex-wrap:wrap}
+#turnProfiles button span small{color:inherit}
 #smooth{background:#143533;border-color:#337664;color:var(--green);font-size:13px}
 .scan select{min-height:46px}
 @media(max-width:600px){
@@ -69,7 +76,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V2.3.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.4.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -91,8 +98,8 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
        <div class="adjust"><button type="button" id="ramp-less" aria-label="Snížit rampu o 50" title="Snížit rampu o 50" disabled>−</button><input type="number" id="ramp" min="1" max="100000" inputmode="numeric"><button type="button" id="ramp-more" aria-label="Zvýšit rampu o 50" title="Zvýšit rampu o 50" disabled>+</button></div></div>
     </div>
     <div class="tunefoot">
-      <button id="smooth" type="button" disabled>Nastavit 100 → 200 · rampa 200 · bez HD</button>
-      <small>Šipky ↑ ↓ mění hodnotu. Se Shiftem je krok 10× větší. High Density používá vlastní rychlost.</small>
+      <button id="smooth" type="button" disabled>100 → 200 · rampa 200 · vypnout HD</button>
+      <small>Šipky ↑ ↓ mění hodnotu. Se Shiftem je krok 10× větší. High Density (HD) používá vlastní rychlosti bez rampy.</small>
     </div>
   </details>
 </section>
@@ -102,6 +109,12 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
     <option value="sweep">Tam a zpět · do 180°</option>
     <option value="turn">Točna 360° · jedním směrem</option>
   </select></label>
+  <div id="turnProfiles" role="group" aria-label="Profily točny 360°" hidden>
+    <button id="test360" type="button" disabled><span>Test · 1×<small id="test360Time"></small></span><small>100 → 200 STEP/s</small></button>
+    <button id="quick360" type="button" disabled><span>Rychlý · 3×<small id="quick360Time"></small></span><small>100 → 200 STEP/s</small></button>
+    <button id="shop360" type="button" disabled><span>Dílna · 6×<small id="shop360Time"></small></span><small>HD · 100 STEP/s</small></button>
+    <button id="fine360" type="button" disabled><span>Detail · 12×<small id="fine360Time"></small></span><small>HD · 50 STEP/s</small></button>
+  </div>
   <div class="grid" style="align-items:center;margin-bottom:8px">
     <label class="switch"><input id="hd" type="checkbox">High Density</label>
     <div class="numeric"><label for="hdspeed">Základ HD (STEP/s)</label>
@@ -176,6 +189,35 @@ async function api(path,body){
 }
 let turntable=null;
 function turning(){return !!state?.turntable_available && $("drive").value==="turn";}
+const turnProfiles={test360:[1,0],quick360:[3,0],shop360:[6,100],fine360:[12,50]};
+function turnSeconds(n,base,lo,hi,ramp){
+ const steps=state.steps_per_rev*n,pattern=state.hd_pattern;
+ if(base){
+  if(!(base>=2&&base<=3018&&pattern?.length))return 0;
+  let t=0;
+  for(let i=0;i<n;i++)t+=state.steps_per_rev/Number((base*pattern[i%pattern.length]/50).toFixed(3));
+  return t;
+ }
+ if(!(lo>=1&&lo<=hi&&hi<=3200&&Number.isInteger(ramp)&&ramp>=1&&ramp<=100000))return 0;
+ // Same symmetric profile as turntable.durations, one ramp for the entire scan.
+ let t=steps/hi;
+ for(let i=0;i<Math.min(ramp,Math.floor(steps/2));i++)
+  t+=2*(1/(lo+(hi-lo)*i/ramp)-1/hi);
+ return t;
+}
+function setStandard(){
+ $("minpps").value="100";$("maxpps").value="200";$("ramp").value="200";
+ $("hd").checked=false;
+}
+for(const [id,[turns,base]] of Object.entries(turnProfiles)){
+ $(id).onclick=()=>{
+  if(!turning()||$(id).disabled)return;
+  $("passes").value=String(turns);
+  if(base){$("hd").checked=true;$("hdspeed").value=String(base);}
+  else setStandard();
+  controls();
+ };
+}
 function travelInfo(){
  const turn=turning(),s=state;
  if(!s)return;
@@ -184,19 +226,30 @@ function travelInfo(){
  if(turn)$("arc").value="360";
  else if(Number($("arc").value)>s.max_angle)$("arc").value=String(s.max_angle);
  $("scanlimit").textContent=turn?"Celé otáčky":"Max. "+s.max_angle+"°";
- $("hdinfo").textContent=turn?"HD mění rychlost po každé otáčce bez zastavení.":"HD mění rychlost mezi průjezdy.";
- const n=Number($("passes").value),spr=s.steps_per_rev;
+ const n=Number($("passes").value),spr=s.steps_per_rev,hd=$("hd").checked;
+ const rate=Number($("hdspeed").value),[lo,hi,ramp]=tuneIds.map(id=>Number($(id).value));
+ const valid=Number.isInteger(n)&&n>=1&&n<=100;
+ $("turnProfiles").hidden=!turn;
  let note="2 průjezdy = jednou tam a zpět. Sudý počet vrátí hlavu na start.";
+ $("hdinfo").textContent=turn?"HD mění rychlost po otáčce bez zastavení.":"HD mění rychlost mezi průjezdy.";
+ if(hd&&valid&&rate>=2&&rate<=3018&&s.hd_pattern?.length){
+  const rates=s.hd_pattern.slice(0,n).map(k=>Number((rate*k/50).toFixed(3)));
+  $("hdinfo").textContent=(n===1?"Pro střídání rychlosti zvol alespoň 2.":$("hdinfo").textContent)
+     +" Bez rampy · "+rates.join(" → ")+(n>rates.length?" → …":"")+" STEP/s";
+ }
  if(turn){
+  for(const [id,[turns,base]] of Object.entries(turnProfiles)){
+   const btn=$(id),sec=Math.round(turnSeconds(turns,base,100,200,200));
+   const selected=n===turns&&(base?hd&&rate===base:!hd&&lo===100&&hi===200&&ramp===200);
+   btn.setAttribute("aria-pressed",String(selected));
+   const incompatible=turns===1&&$("voxel").value==="outdoor";
+   btn.disabled=$("drive").disabled||incompatible;
+   btn.title=incompatible?"Outdoor vyžaduje alespoň dvě otáčky":"Použít profil bez spuštění motoru";
+   $(id+"Time").textContent=incompatible?"Min. 2×":Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");
+  }
   note=spr+" STEP/otáčku · bez změny směru";
-  if(Number.isInteger(n)&&n>=1&&n<=100){
-   const rate=Number($("hdspeed").value),pattern=s.hd_pattern;
-   let seconds=0;
-   if($("hd").checked&&rate>=2&&rate<=3018&&pattern?.length){
-    for(let i=0;i<n;i++)seconds+=spr/(rate*pattern[i%pattern.length]/50);
-   }else if(!$("hd").checked&&$("minpps").value===$("maxpps").value&&Number($("minpps").value)>=1){
-    seconds=n*spr/Number($("minpps").value);
-   }
+  if(valid&&(!hd||rate>=2)){
+   const seconds=turnSeconds(n,hd?rate:0,lo,hi,ramp);
    if(seconds)note+=" · asi "+duration(Math.round(seconds));
   }
  }
@@ -207,10 +260,10 @@ function travelInfo(){
  $("travelHint").textContent=note;
 }
 function driveDefaults(){
- $("passes").value=turning()?"1":"2";
+ $("passes").value=turning()&&$("voxel").value!=="outdoor"?"1":"2";
  $("arc").value=turning()?"360":String(state.max_angle);
  if(turning()){
-  $("hd").checked=true;$("hdspeed").value="50";$("background").checked=false;
+  $("hd").checked=false;$("hdspeed").value="50";$("background").checked=false;
  }
 }
 $("voxel").onchange=()=>{travelInfo();syncAdjust("passes");};
@@ -243,8 +296,7 @@ for(const [id,step] of Object.entries(increments)){
 }
 $("smooth").onclick=()=>{
  if($("smooth").disabled)return;
- $("minpps").value="100";$("maxpps").value="200";$("ramp").value="200";
- $("hd").checked=false;
+ setStandard();
  controls();
 };
 function controls(){
@@ -317,6 +369,7 @@ function show(s){
   $("passes").value=String(plan.passes);$("background").checked=plan.background;
   $("hd").checked=plan.high_density;
   if(plan.high_density)$("hdspeed").value=plan.base_speed;
+  else if(profile)tuneIds.forEach((id,i)=>$(id).value=String(profile[i]));
   if(plan.direction)$("sweepdir").value=plan.direction;
   if(!plan.one_way)$("arc").value=plan.arc;
  }

@@ -12,7 +12,7 @@ from unittest.mock import patch
 from urllib.request import Request, urlopen
 
 from test_rpi_scan_server import Controller, FakeLiveSensors, FakeOutput, MotorProcess
-from rpi_scan_server import Motor, StepHistory, handler, monotonic_ms, ThreadingHTTPServer
+from rpi_scan_server import Motor, StepHistory, handler, monotonic_ms, ThreadingHTTPServer, sweep_plan, motor_profile
 from motor_test import pulse_rate
 import dma_step
 
@@ -139,6 +139,20 @@ class DMA(unittest.TestCase):
                                             for i in range(3200)])
         self.assertEqual(self.pi.log.count("start"), 1)
         self.assertFalse(self.pi.slots)
+
+    def test_turntable_presets(self):
+        for turns,base,seconds in [(1,0,17),(3,0,49),(6,100,191),(12,50,764)]:
+            with self.subTest(turns=turns):
+                cfg=NS(one_way=True)
+                sweep_plan(cfg,dict(high_density=bool(base),hd_speed=base),turns,3200)
+                self.pi.periods.clear()
+                self.pi.log.clear()
+                self.motion(-3200*turns,motor_profile(cfg),turn_steps=3200,speeds=cfg.pass_speeds)
+                self.assertEqual(len(self.pi.periods),3200*turns)
+                self.assertEqual(self.pi.log.count("start"),1)
+                self.assertEqual(round(sum(self.pi.periods)/1e6),seconds)
+                self.assertEqual(round(sum(cfg.pass_seconds)),seconds)
+                self.assertFalse(self.pi.slots)
 
     def test_thirty_revolutions(self):
         self.motion(-96000)

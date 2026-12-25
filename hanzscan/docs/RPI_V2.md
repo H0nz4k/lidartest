@@ -1,4 +1,4 @@
-# HanzScan 2.3.0 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.4.0 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -22,7 +22,7 @@ V2.3 ukládá dávky bodů v samostatném vlákně. Pomalý zápis na SD kartu t
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.3.0 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.4.0 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -89,14 +89,25 @@ Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné v
 
 ## Nastavení na notebooku a telefonu
 
-V části **Rychlost a rampa** tlačítko **Nastavit 100 → 200 · rampa 200 · bez HD** jen vyplní profil a vypne High Density. Samotný pohyb vyžaduje samostatné potvrzení. Při aktivním pohybu je nastavení uzamčené.
+V režimu **Točna 360°** vyber jeden ze čtyř profilů. Výběr nastaví počet otáček a rychlost. Zachová směr, filtr, korekce i volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
+
+| Profil | Otáčky | Rychlost v STEP/s | Čas pohybu |
+|---|---:|---|---:|
+| Test (výchozí) | 1 | 100 → 200, rampa 200 | 0:17 |
+| Rychlý | 3 | 100 → 200, rampa 200 | 0:49 |
+| Dílna | 6 | HD 100, střídá 94–106 | 3:11 |
+| Detail | 12 | HD 50, střídá 47–53 | 12:44 |
+
+Test je při filtru Outdoor nedostupný, protože vyžaduje alespoň dvě otáčky. V běžném režimu proběhne rozjezd na prvních 200 impulsech a brzdění na posledních 200 impulsech celé série. V režimu **High Density (HD)** se rychlost mění mezi otáčkami bez zastavení. HD má vlastní základ a nepoužívá rampu. Změny rychlosti mohou pomoci vyplnit mezery mezi stopami LiDARu. Záleží na scéně a stabilitě mechaniky.
+
+Hodnoty můžeš upravit i po výběru profilu. Tlačítko **100 → 200 · rampa 200 · vypnout HD** obnoví běžný profil bez změny počtu otáček. Při pohybu je nastavení uzamčené.
 
 Klepni na − nebo +, napiš číslo přímo nebo v poli použij ↑ a ↓. Shift s kliknutím nebo šipkou zvětší krok desetkrát. Rychlost měníš po 10 STEP/s, základ HD po 5 STEP/s, rampu po 50 krocích, počet otáček po jedné a korekci LiDARu po 0,1°.
 
 ## První otáčka
 
 1. Udělej dvě značky proti sobě na otočné a pevné části. Zkus **90° vpravo** při pohledu shora. U přímého pohonu očekávej 800 STEP. Opačný směr oprav spuštěním se stejnými parametry a přidaným `--reverse`. Vrať se o 90° vlevo.
-2. V panelu zvol **Točna 360°**, **1 otáčku**, HD **50 STEP/s**. Poprvé ponech **Pokračovat i bez prohlížeče** vypnuté. Ověř LiDAR a potvrď START SCAN. Nominálně 64 sekund pohybu, potom export. Srovnej značky a zkontroluj EN HIGH / STEP LOW.
+2. V panelu zvol **Točna 360°**, profil **Test · 1×**. Poprvé ponech **Pokračovat i bez prohlížeče** vypnuté. Ověř LiDAR a potvrď START SCAN. Přibližně 17 sekund pohybu, potom export. Srovnej značky a zkontroluj EN HIGH / STEP LOW.
 3. Po ověření zkus 3–4 otáčky a filtr 5 mm. V HD se průběžně vystřídají rychlosti 50, 53, 47, 51, 49 a 52 STEP/s při základu 50. Bez HD se použijí nastavené rychlosti a jedna společná rampa na začátku a na konci. Při stejném minimu a maximu je rychlost konstantní.
 4. Pokud potřebuješ zamknout telefon, před startem zapni **Pokračovat i bez prohlížeče**. Sken běží na Pi. Bez této volby se pohyb po ztrátě spojení původní stránky zhruba po 5 s zastaví. STOP funguje i z nově otevřené stránky. Po odpojení Wi-Fi vzdálený STOP k dispozici není.
 

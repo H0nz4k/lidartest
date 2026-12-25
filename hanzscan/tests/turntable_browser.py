@@ -18,7 +18,18 @@ def check(browser, base):
     page.wait_for_selector("#drive")
     assert page.input_value("#drive")=="turn"
     assert page.is_disabled("#arc") and page.input_value("#arc")=="360"
-    assert page.input_value("#passes")=="1" and page.is_checked("#hd")
+    assert page.input_value("#passes")=="1" and not page.is_checked("#hd")
+    assert [page.input_value("#"+k) for k in ("minpps","maxpps","ramp")]==["100","200","200"]
+    assert page.get_attribute("#test360","aria-pressed")=="true"
+    for name,n,base in (("quick",3,0),("shop",6,100),("fine",12,50),("test",1,0)):
+        page.click("#"+name+"360")
+        assert page.input_value("#passes")==str(n)
+        assert page.is_checked("#hd")==bool(base)
+        assert page.get_attribute("#"+name+"360","aria-pressed")=="true"
+        assert page.evaluate("state.pulses===0 && state.state==='idle'")
+        if base:
+            assert page.input_value("#hdspeed")==str(base)
+            assert str(int(base*1.06)) in page.inner_text("#hdinfo")
     assert not page.is_checked("#background")
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     page.click(".tuning summary")
@@ -31,13 +42,14 @@ def check(browser, base):
     assert page.input_value("#minpps")=="110"
     page.click("#minpps-less")
     page.press("#maxpps","Shift+ArrowUp")
-    assert page.input_value("#maxpps")=="200"
+    assert page.input_value("#maxpps")=="300"
     page.hover("#maxpps")
     page.mouse.wheel(0,120)
     page.wait_for_timeout(100)
-    assert page.input_value("#maxpps")=="200"
+    assert page.input_value("#maxpps")=="300"
     page.fill("#ramp","100000")
     assert page.is_disabled("#ramp-more")
+    page.check("#hd")
     page.click("#smooth")
     assert not page.is_checked("#hd")
     assert [page.input_value("#"+k) for k in ("minpps","maxpps","ramp")]==["100","200","200"]
@@ -51,6 +63,7 @@ def check(browser, base):
     page.set_viewport_size({"width":360,"height":800})
     page.click(".tuning summary")
     page.select_option("#drive","sweep")
+    assert page.is_hidden("#turnProfiles")
     assert page.input_value("#arc")=="180" and page.is_enabled("#arc")
     page.select_option("#drive","turn")
     page.select_option("#sweepdir","left")
@@ -58,7 +71,12 @@ def check(browser, base):
     page.check("#flipZ")
     page.click("#start")
     assert "alespoň 2" in page.inner_text("#error")
+    assert page.is_disabled("#test360")
+    page.click("#shop360")
+    assert page.input_value("#sweepdir")=="left"
+    assert page.input_value("#voxel")=="outdoor" and page.is_checked("#flipZ")
     page.fill("#passes","10")
+    assert page.get_attribute("#shop360","aria-pressed")=="false"
     page.fill("#hdspeed","200")
     page.check("#background")
     page.click("#start")
@@ -70,6 +88,7 @@ def check(browser, base):
     assert page.input_value("#sweepdir")=="left"
     assert page.is_disabled("#drive") and page.is_checked("#background")
     assert page.is_enabled("#stop")
+    assert page.is_disabled("#quick360") and page.is_disabled("#shop360")
     assert page.is_disabled("#passes-more") and page.is_disabled("#smooth")
     page.click("#stop")
     page.wait_for_function("state?.state==='stopped'")

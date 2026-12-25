@@ -1,8 +1,8 @@
 const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
 const elements=new Map(),calls=[];
 const ctx={getImageData(x,y,w,h){return {data:new Uint8ClampedArray(w*h*4)}},putImageData(){},scale(){},fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(){}};
-function el(id){if(!elements.has(id))elements.set(id,{textContent:"",value:"",disabled:false,style:{},clientWidth:180,clientHeight:250,parentElement:{clientWidth:180},classList:{add(){},remove(){},toggle(){}},getContext:()=>ctx});return elements.get(id);}
-let s={right_dir_high:true,theta_default:103,motor_defaults:[100,100,200],motor_profile:[100,100,200],state:"idle",lidar:false,frames:40,motion:true,bench:true,max_angle:10,points:0,slices:0,angle:null,export:false,scan:null,level:null,pulses:0,requested_pulses:0};
+function el(id){if(!elements.has(id))elements.set(id,{textContent:"",value:"",disabled:false,style:{},clientWidth:180,clientHeight:250,parentElement:{clientWidth:180},setAttribute(k,v){this[k]=v;},classList:{add(){},remove(){},toggle(){}},getContext:()=>ctx});return elements.get(id);}
+let s={right_dir_high:true,theta_default:103,motor_defaults:[100,200,200],motor_profile:[100,200,200],state:"idle",lidar:false,frames:40,motion:true,bench:true,max_angle:10,points:0,slices:0,angle:null,export:false,scan:null,level:null,pulses:0,requested_pulses:0};
 let fail=false,confirm=true;
 const context=vm.createContext({document:{getElementById:el},window:{addEventListener(){},isSecureContext:false,confirm:()=>confirm},crypto:{getRandomValues:a=>a.fill(2)},TextDecoder,devicePixelRatio:1,setInterval(){},setTimeout(){},navigator:{},fetch:async(url,opt)=>{
  const body=opt.body?JSON.parse(opt.body):null;calls.push({url,body});assert.equal(opt.headers["X-HanzScan-Control"],"1");if(fail)throw Error("offline");
@@ -25,7 +25,9 @@ const latest=()=>calls.at(-1);
  assert.match(el("dir-map").textContent,/vpravo HIGH, vlevo LOW/);
  assert.equal(Number(el("theta").value),103);el("theta").value="102.8";
  assert.equal(Number(el("minpps").value),100);
- assert.match(el("profile").textContent,/bez rampy/);
+ assert.equal(Number(el("maxpps").value),200);
+ assert.equal(Number(el("ramp").value),200);
+ assert.match(el("profile").textContent,/100–200 STEP.s · rampa 200/);
  el("minpps").value="40";el("maxpps").value="100";el("ramp").value="50";
  await ev("poll()");assert.equal(el("minpps").value,"40");
  assert.equal(el("left").disabled,false);assert.equal(el("right").disabled,false);
@@ -80,6 +82,21 @@ const latest=()=>calls.at(-1);
  el("view-top").onclick();assert.equal(ev("mode"),"top");
  el("palette").value="distance";el("palette").onchange();assert.equal(el("legend").textContent,"0 m → 4 m");
  el("live").onclick();assert.equal(ev("offline"),null);
+ s={...s,state:"idle",sweep:{},turntable_available:true,steps_per_rev:3200,hd_pattern:[50,53,47,51,49,52]};
+ await ev("poll()");
+ for(const [id,n,base,eta] of [["test360",1,0,"0:17"],["quick360",3,0,"0:49"],["shop360",6,100,"3:11"],["fine360",12,50,"12:44"]]){
+   const before=calls.length;
+   el(id).onclick();assert.equal(calls.length,before);
+   assert.equal(el(id+"Time").textContent,eta);
+   el("start").onclick();await new Promise(resolve=>setImmediate(resolve));
+   const b=latest().body;
+   assert.equal(latest().url,"/api/sweep");
+   assert.equal(b.one_way,true);assert.equal(b.arc,360);assert.equal(b.passes,n);
+   if(base){assert.equal(b.high_density,true);assert.equal(b.hd_speed,base);assert(!("ramp" in b));}
+   else{assert(!b.high_density);assert.deepEqual([b.min_pps,b.max_pps,b.ramp],[100,200,200]);}
+   await ev('act("stop",{})');
+ }
+ console.log("PASS: 360 presets, payloads and duration at 3200 STEP/rev");
  fail=true;await ev("poll()");assert.equal(el("link").textContent,"Odpojeno");assert.equal(el("start").disabled,true);
  console.log("PASS: RPi UI independent jog, direct START, STOP, error persistence, GPS and optional level");
 })().catch(e=>{console.error(e);process.exitCode=1;});
