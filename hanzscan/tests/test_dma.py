@@ -140,6 +140,13 @@ class DMA(unittest.TestCase):
         self.assertEqual(self.pi.log.count("start"), 1)
         self.assertFalse(self.pi.slots)
 
+    def test_thirty_revolutions(self):
+        self.motion(-96000)
+        self.assertEqual(self.pulses.value,96000)
+        self.assertEqual(self.h.current.value,-96000)
+        self.assertEqual(self.pi.log.count("start"),1)
+        self.assertFalse(self.pi.slots)
+
     def test_hd_no_seam(self):
         speeds = (100,106,94,102,98,104,100,106,94,102)
         self.motion(32000, turn_steps=3200, speeds=speeds)

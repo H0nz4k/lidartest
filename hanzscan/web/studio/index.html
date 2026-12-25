@@ -6,6 +6,7 @@
 <link rel="stylesheet" href="/studio/studio.css">
 <script defer src="/studio/points.js"></script>
 <script defer src="/studio/three.js"></script>
+<script defer src="/studio/gallery.js"></script>
 <script defer src="/studio/studio.js"></script>
 </head>
 <body>
@@ -22,10 +23,36 @@
   <button id="png">Uložit PNG</button>
 </section>
 <nav id="tabs" aria-label="Režim prohlížení">
-  <button data-tab="single">3D pohled</button><button data-tab="compare">4 filtry</button>
+  <button data-tab="single">3D pohled</button><button data-tab="overview">Přehled</button><button data-tab="compare">4 filtry</button>
   <button data-tab="density">Hustota</button><button data-tab="merge">Složení</button>
 </nav>
-<div class="layout">
+<div id="atlas" hidden>
+  <div class="atlasBar">
+    <div id="atlasTitle"><strong id="atlasCount"></strong><small>Plná data</small></div>
+    <div id="atlasNav" hidden>
+      <button id="allViews">‹ Přehled</button>
+      <button id="prevView" aria-label="Předchozí pohled">←</button>
+      <strong id="viewTitle"></strong>
+      <button id="nextView" aria-label="Další pohled">→</button>
+    </div>
+    <span id="atlasMessage" role="status"></span>
+    <div id="atlasTools" hidden>
+      <button id="wider" aria-label="Oddálit pohled">−</button>
+      <button id="fitProjection">Přizpůsobit</button>
+      <button id="closer" aria-label="Přiblížit pohled">+</button>
+    </div>
+    <div class="atlasOptions">
+      <label class="inline" title="Přizpůsobit měřítko i vzdáleným bodům"><input id="fullExtent" type="checkbox">Celý rozsah</label>
+      <label class="inline"><input id="atlasZ" type="checkbox">Obrátit Z</label>
+    </div>
+  </div>
+  <div id="atlasGrid"></div>
+  <div id="detailStage" hidden>
+    <canvas id="detail" aria-label="Detail projekce. Kolečkem přibližuj, tažením posouvej."></canvas>
+  </div>
+  <div class="atlasFoot"><small id="atlasHint"></small><small id="atlasLegend">Nižší hustota <i></i> Vyšší</small></div>
+</div>
+<div class="layout" id="workspace">
 <section class="viewer">
   <div id="views" class="row">
     <button data-view="orbit">3D</button><button data-view="top">Půdorys</button>

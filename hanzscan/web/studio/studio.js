@@ -4,7 +4,11 @@ const fmt=n=>n.toLocaleString("cs-CZ");
 const apiHeaders={"X-HanzScan-Control":"1"},sizes=[3,5,10,20];
 const canvas=$("drawing"),ctx=canvas.getContext("2d"),gpu=$("gpu");
 const pressed=(button,on)=>button.setAttribute("aria-pressed",String(on));
-const notice=t=>$("notice").textContent=t;
+const overview=window.createOverview($,download);
+function notice(t){
+  $("notice").textContent=t;
+  if(mode==="overview")$("atlasMessage").textContent=t;
+}
 const labels={height:"Výška od −2 do +2 m",range:"Vzdálenost od 0 do 4 m",depth:"Hloubka od vzdálených bodů po blízké"};
 const outsideLabels={...labels,height:"Výška od −3 do +9 m",range:"Vzdálenost od 0 do 9 m"};
 function outside(){
@@ -158,6 +162,7 @@ function render(){
 }
 function paint(){
   animation=0;
+  if(mode==="overview")return;
   dpr=Math.min(2,window.devicePixelRatio||1,2000/Math.max(1,canvas.clientWidth));
   const w=Math.max(2,Math.round(canvas.clientWidth*dpr)),h=Math.max(2,Math.round(canvas.clientHeight*dpr));
   if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
@@ -205,7 +210,7 @@ function paint(){
 function scanTitle(scan){
   const s=scan.id;
   const dt=new Date(s.slice(0,4)+"-"+s.slice(4,6)+"-"+s.slice(6,8)+"T"+s.slice(9,11)+":"+s.slice(11,13)+":"+s.slice(13,15)+"Z");
-  return dt.toLocaleString("cs-CZ")+" · "+fmt(scan.points||0)+" bodů · "+s.slice(-8);
+  return (scan.incomplete?"Nedokončený · ":"")+dt.toLocaleString("cs-CZ")+" · "+fmt(scan.points||0)+" bodů · "+s.slice(-8);
 }
 function sourceName(slot,full){
   if(slot.file)return "file";
@@ -222,6 +227,7 @@ function info(){
   $("status").textContent=what+(mode==="compare"?" · buňka obsahuje alespoň dvě měření":activePoints?" · "+fmt(activePoints.length/3)+" bodů":"");
 }
 function terminate(slot){
+  if(slot===A)overview.setSource(null);
   slot.worker?.terminate();
   slot.worker=null;slot.source=null;slot.points=null;slot.ready=false;
   slot.cache.clear();slot.pending=new Set();
@@ -254,6 +260,7 @@ function load(slot,full,raw=false){
   worker.onmessage=({data})=>{
     if(worker!==slot.worker)return;
     if(data.error){fail(data.error);return;}
+    if(data.overview){overview.receive(data);return;}
     if(data.total){notice(prefix+"Načítám "+Math.round(100*data.done/data.total)+" %");return;}
     if(data.ready){
       slot.ready=true;
@@ -278,6 +285,16 @@ function load(slot,full,raw=false){
 }
 function update(){
   if(!A.scan&&!A.file)return;
+  if(mode==="overview"){
+    const raw=A.file?"file":"scan.ply";
+    if(A.source!==raw||!A.worker){
+      activePoints=null;A.fitted=false;
+      load(A,true,!A.file);
+    }else if(A.ready){
+      notice("");overview.setSource(A.worker);
+    }
+    return;
+  }
   const comparison=mode==="compare",stored=$("filter").value==="stored";
   const outdoor=$("filter").value==="outdoor"&&!comparison;
   const keys=comparison?sizes:[stored?"stored":outdoor?"outdoor":Number($("filter").value)];
@@ -312,7 +329,8 @@ function update(){
 }
 function selectA(scan,file){
   terminate(A);clearB();clearMarks();
-  $("flipZ").checked=!!scan?.flip_z;
+  $("atlasZ").checked=$("flipZ").checked=!!scan?.flip_z;
+  overview.reset();
   A.scan=scan;A.file=file;A.stored=null;A.fitted=false;activePoints=null;orientationOffset=0;
   $("alignWalls").disabled=false;pressed($("alignWalls"),false);
   const stored=!!scan?.files.includes("filtered.ply"),filter=$("filter");
@@ -321,17 +339,27 @@ function selectA(scan,file){
   filter.value=stored?"stored":"0";
   $("history").value=scan?.id||"";
   if(file)history.replaceState(null,"",location.pathname);
-  else history.replaceState(null,"","#"+scan.id);
+  else history.replaceState(null,"","#"+scan.id+(mode==="overview"?"/overview":""));
   $("status").textContent="";
   info();setView(view||"orbit");update();
 }
 function tabs(next){
   mode=next;clearMarks();cancelMatch();
+  const grid=mode==="overview";
+  $("workspace").hidden=grid;
+  $("atlas").hidden=!grid;
+  $("png").disabled=grid;
+  if(A.scan)history.replaceState(null,"","#"+A.scan.id+(grid?"/overview":""));
+  if(grid){
+    $("atlasZ").checked=$("flipZ").checked;
+    $("atlasMessage").textContent=$("notice").textContent;
+    overview.reset();
+  }else overview.setSource(null);
   for(const el of document.querySelectorAll("[data-tab]"))pressed(el,el.dataset.tab===mode);
   $("join").hidden=mode!=="merge";
   $("filterLabel").hidden=mode==="compare";
   $("colorLabel").hidden=mode==="density"||mode==="merge";
-  $("measure").disabled=mode==="compare"||mode==="density";
+  $("measure").disabled=grid||mode==="compare"||mode==="density";
   if($("measure").disabled)measuring(false);
   if(mode==="density"){ $("cut").value="all";setView("top"); }
 
@@ -362,7 +390,7 @@ async function archive(preferred,initial=false){
   }catch(e){notice("Historie není dostupná. Zkus obnovu nebo otevři PLY z disku.");}
 }
 function fitView(){
-  if(!activePoints?.length)return;
+  if(mode==="overview"||!activePoints?.length)return;
   // Robust bounds keep isolated returns from shrinking the workshop to a dot.
   const [u,v,e]=Cloud.basis(yaw,pitch),cut=cuts.indexOf($("cut").value);
   const xs=[],ys=[];
@@ -587,8 +615,13 @@ function toggleZ(slot){
   fitView();render();
 }
 $("flipZ").onchange=()=>toggleZ(A);
+$("atlasZ").onchange=()=>{
+  $("flipZ").checked=$("atlasZ").checked;
+  toggleZ(A);overview.invalidate();
+};
 $("flipB").onchange=()=>toggleZ(B);
 $("png").onclick=()=>{
+  if(mode==="overview")return overview.exportPNG(A.scan?.id||"PLY");
   const out=document.createElement("canvas");out.width=canvas.width;out.height=canvas.height;
   const c=out.getContext("2d");c.fillStyle="#07121d";c.fillRect(0,0,out.width,out.height);
   if(!gpu.hidden)c.drawImage(gpu,0,0);
@@ -614,7 +647,7 @@ async function monitor(){
     const s=await r.json();
     $("state").textContent=({running:"V pohybu",saving:"Ukládám",error:"Chyba",stopping:"Zastavuji",stopped:"Zastaveno",complete:"Hotovo"})[s.state]||"Připraveno";
     if(s.scan&&["running","saving"].includes(s.state))liveId=s.scan;
-    if(s.state==="complete"&&s.scan&&liveId===s.scan){
+    if(["complete","stopped","error"].includes(s.state)&&s.export&&s.scan&&liveId===s.scan){
       liveId=null;await archive(!A.scan&&!A.file?s.scan:undefined);
     }
   }catch{$("state").textContent="Bez spojení";}
@@ -622,6 +655,6 @@ async function monitor(){
 }
 new ResizeObserver(render).observe(canvas);
 const [initial,orientation]=location.hash.slice(1).split("/");
-clearB();tabs(orientation==="density"?"density":"single");
+clearB();tabs(orientation==="overview"?"overview":orientation==="density"?"density":"single");
 if(Object.hasOwn(Cloud.views,orientation))setView(orientation);
 archive(initial,true);monitor();

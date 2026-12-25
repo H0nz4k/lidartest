@@ -38,7 +38,38 @@ def exercise(browser,base,fallback):
     page.wait_for_selector("#projections a")
     assert page.locator("#projections a").count()==6
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
-    page.goto(base+"/studio")
+    overview_url=page.get_attribute("#inspect","href")
+    assert overview_url.endswith("/overview")
+    page.goto(base+overview_url)
+    page.wait_for_function("!$('png').disabled && $('atlasCount').textContent===fmt(5202)+' bodů'")
+    assert page.locator("#atlasGrid button:enabled").count()==6
+    page.check("#fullExtent")
+    page.wait_for_function("!$('png').disabled")
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    with page.expect_download() as grid:
+        page.click("#png")
+    assert grid.value.suggested_filename.endswith("-prehled.png")
+    assert grid.value.path().read_bytes().startswith(b"\x89PNG")
+    for key in ["top","front","right","back","left","density"]:
+        page.click("[data-projection="+key+"]")
+        page.wait_for_function("!$('png').disabled && $('detail').width>1")
+        assert page.evaluate("document.body.scrollWidth <= innerWidth")
+        if key=="front":
+            assert page.evaluate("$('atlasMessage').textContent.startsWith(fmt(2652))")
+            page.click("#closer")
+            page.wait_for_function("!$('png').disabled && !$('atlasMessage').textContent.startsWith(fmt(2652))")
+            page.click("#fitProjection")
+            page.check("#atlasZ")
+            page.wait_for_function("!$('png').disabled && $('flipZ').checked")
+            page.uncheck("#atlasZ")
+            with page.expect_download() as img:
+                page.click("#png")
+            assert img.value.suggested_filename.endswith("-front.png")
+            page.keyboard.press("ArrowRight")
+            assert page.inner_text("#viewTitle")=="Zprava"
+        page.keyboard.press("Escape")
+        page.wait_for_function("!$('png').disabled && !$('atlasGrid').hidden")
+    page.click("[data-tab=single]")
     page.wait_for_function("tiles.length===1 && activePoints?.length===5202*3")
     assert page.evaluate("!!gl")== (not fallback)
     z=page.evaluate("activePoints[2]")
@@ -95,6 +126,8 @@ def exercise(browser,base,fallback):
     page.check("#flipZ")
     assert abs(page.evaluate("activePoints[2]")+.7)<1e-6
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    page.click("[data-tab=overview]")
+    page.wait_for_function("!$('png').disabled && $('atlasCount').textContent==='41 bodů'")
     page.click("#stop")
     page.wait_for_function("document.getElementById('state').textContent.includes('STOP')||document.getElementById('state').textContent==='Zastaveno'")
     assert not errors,errors
@@ -116,7 +149,7 @@ def main():
                     browser.close()
             finally:
                 srv.shutdown()
-    print("PASS: desktop WebGL, mobile Canvas, gallery, filters, density, pairing, distances, PLY, PNG, STOP")
+    print("PASS: desktop WebGL, mobile Canvas, gallery, six full views, zoom, keyboard, filters, density, pairing, distances, PLY, PNG, STOP")
 
 
 if __name__=="__main__":

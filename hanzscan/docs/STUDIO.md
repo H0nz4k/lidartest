@@ -1,11 +1,21 @@
-# HanzScan Studio 2.1.0
+# HanzScan Studio 2.3.0
 
 Studio je součástí webu na Raspberry Pi. Z ovládání otevři **Studio** nebo přidej k adrese serveru cestu `/studio`. Na RPi s V1.2 stačí [aktualizace a start](RPI_V1.md). Studio nevyžaduje internet, instalaci Node.js ani přístup ke cloudu.
+
+## Přehled
+
+Na panelu skeneru klikni na **Přehled v plném rozlišení** nebo ve Studiu vyber sken a záložku **Přehled**. Studio načte původní `scan.ply` i u skenu s uloženým filtrem. Při otevření místního PLY používá všechny body z vybraného souboru.
+
+- **Půdorys** a **Hustota shora** promítají celé mračno do roviny XY. Jas vyjadřuje počet bodů v obrazovém pixelu v logaritmickém měřítku. Barvy závisí na výřezu.
+- **Zepředu**, **Zprava**, **Zezadu** a **Zleva** zobrazují vždy bližší polovinu prostoru od osy skeneru. **Obrátit Z** se přebírá z metadat a mění výšku v bočních pohledech.
+- Celkový počet bodů je v záhlaví. Čísla na kartách uvádějí počet bodů ve výřezu. Při automatickém přizpůsobení se měřítko odvozuje ze středních 99,8 % souřadnic každé osy. **Celý rozsah** zahrne při přizpůsobení i odlehlé body. Data zůstávají beze změny.
+- Kliknutím zvětšíš pohled. Tažením ho posuneš, kolečkem, dvěma prsty nebo tlačítky + a − přiblížíš detail. Při změně výřezu se projekce počítá znovu z původních bodů v rozlišení plátna prohlížeče (nejvýše 4096 × 3072 px). Šipky ← a → přepínají pohledy, **Esc** vrací mřížku. **Uložit PNG** uloží mřížku 3 × 2 nebo právě otevřený detail.
+- Záznam označený **Nedokončený** obsahuje uloženou část skenu po STOP nebo chybě. V historii se objeví až po uložení neprázdného původního PLY. Chybějící otáčky se nedopočítávají.
 
 ## Postup po skenu
 
 1. Počkej na dokončení zpracování. Na stránce skeneru se zobrazí půdorys, čtyři pohledy na bližší polovinu prostoru a mapa hustoty. Tyto rychlé náhledy vycházejí ze vzorku.
-2. Klepnutím na náhled otevři konkrétní záznam ve Studiu. V historii jsou dokončené složky v adresáři `--data` (výchozí `~/hanzscan-data`) s platným `metadata.json` a hotovým `scan.ply`. Čas se přepočte do místního pásma prohlížeče. Vymazání aktivního mračna historii nemaže.
+2. Klepnutím na náhled otevři konkrétní záznam ve Studiu. V historii jsou uzavřené záznamy v adresáři `--data` (výchozí `~/hanzscan-data`) s platným `metadata.json` a hotovým `scan.ply`. Čas se přepočte do místního pásma prohlížeče. Vymazání aktivního mračna historii nemaže.
 3. V **Půdorysu** zkus **Zarovnat podle stěn**. Odhad hledá dominantní kolmé linie a otáčí pouze pohled. Při nepravidelném půdorysu dolaď azimut jezdcem. V bočním pohledu zvol **Bližší polovinu** nebo **Vzdálenější polovinu**, aby se stěny nepřekrývaly. **Středový pás** vybírá body do 20 cm na obě strany od roviny pohledu vedené počátkem.
 4. Tažením otáčej, kolečkem či dvěma prsty přibližuj. Na počítači posouvej se Shiftem, na telefonu dvěma prsty nebo tlačítkem **Posun**. **Přizpůsobit** centruje pohled podle aktuálního řezu a potlačuje vliv odlehlých bodů na měřítko. Oddálením uvidíš i vzdálenější body.
 5. **Měřit** a dva krátké dotyky vyberou skutečné body. Výsledek je přímá vzdálenost v XYZ. Při překryvu se upřednostní bližší viditelný bod. Měř na detailu, zkontroluj výběr otočením pohledu. Rozlišení výpisu v mm neudává přesnost LiDARu. Řez může schovat vybraný bod, při změně řezu se měření vynuluje.

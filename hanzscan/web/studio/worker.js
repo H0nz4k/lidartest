@@ -1,9 +1,15 @@
 "use strict";
 importScripts("/studio/points.js");
 let source;
+const bounds=new Map();
 onmessage=async({data})=>{
   try{
-    if(data.merge){
+    if(data.overview){
+      const id=data.key+":"+data.frame;
+      if(!bounds.has(id))bounds.set(id,Cloud.projectionBounds(source,data.key,data.frame));
+      const image=Cloud.project(source,bounds.get(id),data);
+      postMessage({overview:data.overview,key:data.key,...image},[image.pixels.buffer]);
+    }else if(data.merge){
       postMessage({blob:mergePLY(...data.merge)});
     }else if(data.file||data.url){
       let stream;
@@ -13,6 +19,7 @@ onmessage=async({data})=>{
         if(!r.ok)throw Error("Sken nelze načíst. Obnov historii.");
         stream=r.body;
       }
+      bounds.clear();
       source=await Cloud.parse(stream,(done,total)=>postMessage({done,total}));
       postMessage({ready:source.length/3});
     }else{

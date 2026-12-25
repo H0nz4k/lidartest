@@ -1,4 +1,6 @@
-# HanzScan 2.2.3 · 3D skener S9
+# HanzScan 2.3.0 · 3D skener S9
+
+**[Studio → Přehled](docs/STUDIO.md#přehled)** zobrazí všech šest pohledů z původního PLY. Kliknutím otevřeš detail, který lze přiblížit a uložit do PNG.
 
 [Outdoor a obrácení osy Z](docs/STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 

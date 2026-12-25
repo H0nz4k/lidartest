@@ -132,6 +132,23 @@ class Tests(unittest.TestCase):
                 with self.assertRaisesRegex(expected,"STOP" if stop else "neodpovídá"):
                     m.move(10,guard)
 
+    def test_worker_diagnostic_after_drain(self):
+        for fault in (0,1):
+            m=MotorProcess(SimpleNamespace(),park=lambda:dict(ok=True))
+            m.stop_flag.value=0
+            m.process=SimpleNamespace(is_alive=lambda:not m.pulses)
+            m.pipe=SimpleNamespace(send=lambda _:None,poll=lambda _:bool(m.pulses),
+                                   recv=lambda:("error","Watchdog DMA: ztráta spojení"))
+            def guard():
+                if getattr(guard,"started",False):
+                    m.pulses=18432
+                    m.fault.value=fault
+                    if fault:
+                        raise RuntimeError("Motorový proces není připraven")
+                guard.started=True
+            with self.assertRaisesRegex(RuntimeError,"Watchdog DMA"):
+                m.sweep([-3200]*30,guard)
+
     def test_isolated_worker(self):
         park_calls=[]
         def park():
@@ -247,6 +264,28 @@ class Tests(unittest.TestCase):
                     if c.job: c.job.join(4)
                     motor.close()
 
+    def test_slow_storage_does_not_starve_motor(self):
+        original=os.fsync
+        calls=[]
+        def slow(fd):
+            if not calls:
+                calls.append(True)
+                time.sleep(1.15)  # longer than the motor watchdog
+            original(fd)
+        with patch("os.fsync",slow):
+            self.check_continuous_scan(2,95)
+        self.assertTrue(calls)
+
+    def test_sweep_write_error(self):
+        with tempfile.TemporaryDirectory() as root:
+            scan=ScanFile(Path(root),{})
+            writer=SweepWriter(scan)
+            with patch.object(scan,"append_rows",side_effect=OSError("disk full")):
+                writer.submit([(1,2,3,4)])
+                with self.assertRaisesRegex(OSError,"disk full"):
+                    writer.close()
+            self.assertEqual(scan.meta["points"],0)
+
     def test_continuous_scan(self):
         for passes,arc in [(2,18),(12,4),(100,1)]:
             with self.subTest(passes=passes):
@@ -282,6 +321,8 @@ class Tests(unittest.TestCase):
                 self.assertIsNone(motor.process)
                 with c.scan.csv.open() as src:
                     yaws=[float(r["yaw_deg"]) for r in csv.DictReader(src)]
+                self.assertEqual(len(yaws),c.scan.meta["points"])
+                self.assertEqual(sum(c.scan.meta["pass_counts"]),len(yaws))
                 self.assertLess(min(yaws),-arc/2)
                 self.assertGreater(max(yaws),-arc/2)
                 self.assertTrue(any(b>a for a,b in zip(yaws,yaws[1:])))

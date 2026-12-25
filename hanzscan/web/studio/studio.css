@@ -63,3 +63,47 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 /* Explicit control height avoids cropped option text on mobile Chromium. */
 select,.source select,label select{height:42px;padding-block:0;line-height:normal;font-family:Arial,sans-serif}
 #alignWalls{color:var(--accent)}
+
+/* Full-cloud overview */
+#atlas{--gap:10px;scroll-margin-top:72px}
+.atlasBar,.atlasFoot,#atlasNav,#atlasTools,#atlasTitle,#atlasLegend{display:flex;gap:8px;align-items:center}
+.atlasBar,.atlasFoot{flex-wrap:wrap;justify-content:space-between}
+.atlasBar{margin:0 0 10px;min-height:32px}
+.atlasOptions{display:flex;gap:14px;margin-left:auto}
+.atlasBar label{margin:0;cursor:pointer;min-height:32px}
+.atlasBar button{min-width:40px;padding:6px 10px;font-size:14px}
+#atlasTitle small{border:1px solid #296356;background:#10342f;color:#96f4d6;border-radius:20px;padding:2px 9px}
+#atlasMessage{font-size:13px;color:var(--mute)}
+#atlasMessage:empty{display:none}
+#viewTitle{text-align:center;min-width:130px}
+#atlasGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+.projection,#detailStage{background:#07121d;border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.projection{padding:0;text-align:left;cursor:zoom-in;display:flex;flex-direction:column}
+.projection:hover,.projection:focus-visible{border-color:var(--accent);background:#07121d}
+.projection:focus-visible,#atlas button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.projection .caption{display:flex;align-items:center;width:100%;background:#122535;padding:8px 12px;font-size:14px;gap:10px}
+.projection .caption small{margin-left:auto;font-weight:400;font-variant-numeric:tabular-nums}
+.projection svg{color:var(--accent)}
+.projection:hover .caption{background:#193644}
+.projection canvas{position:static;display:block;touch-action:pan-y pinch-zoom;width:100%;height:clamp(170px,min(20vw,calc((100dvh - 376px)/2)),420px)}
+#detailStage{position:relative;height:clamp(310px,calc(100dvh - 314px),1240px)}
+#detail{cursor:grab}
+#detail:active{cursor:grabbing}
+.atlasFoot{margin-top:9px}
+#atlasLegend i{width:96px;height:7px;border-radius:6px;background:linear-gradient(90deg,#5267e0,#9792c5,#ffe148)}
+#atlasLegend.points i{background:linear-gradient(90deg,#4bccd4,#fff8a8)}
+@media(max-width:940px){
+ #atlasGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .projection canvas{height:clamp(170px,30vw,320px)}
+}
+@media(max-width:580px){
+ #atlas{--gap:7px}
+ #atlasNav{width:100%;gap:4px}
+ #viewTitle{min-width:0;flex:1;font-size:13px}
+ .atlasBar button{padding:5px 7px;font-size:13px;min-height:44px}
+ .projection .caption{font-size:13px;padding:8px;justify-content:space-between}
+ .projection .caption small{display:none}
+ .projection canvas{height:36vw}
+ #detailStage{height:clamp(310px,58dvh,800px)}
+ #atlasTools{gap:4px}
+}

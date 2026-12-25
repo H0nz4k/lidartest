@@ -62,3 +62,29 @@ const trace=Array.from({length:41},(_,i)=>Math.min(i,40-i)*.1).flatMap(a=>[Math.
 assert.deepEqual([...Cloud.passGroups(trace)],Array.from({length:41},(_,i)=>Number(i>20)));
 assert.equal(Cloud.outdoor(trace).length,20*3);
 console.log("PASS: Outdoor, alternating sweeps, strip boundaries and Z inversion");
+
+// Overview must retain all original points and apply the live gallery's half spaces.
+for(const key of ["top","front","right","back","left","density"]){
+  const box=Cloud.projectionBounds(points,key);
+  const n=Array.from({length:points.length/3},(_,i)=>{
+    const x=points[i*3],y=points[i*3+1];
+    return {top:true,density:true,front:y<=0,right:x>=0,back:y>=0,left:x<=0}[key];
+  }).filter(Boolean).length;
+  const options={key,w:180,h:140};
+  const im=Cloud.project(points,box,options);
+  assert.equal(im.total,10000);
+  assert.equal(im.visible,n);
+  assert.equal(im.eligible,n);
+  assert.ok(Cloud.project(points,box,{...options,zoom:5}).visible<n);
+  const flipped=Cloud.project(points,box,{...options,flip:true});
+  if(key==="top"||key==="density")assert.deepEqual(im.pixels,flipped.pixels);
+  else assert.notDeepEqual(im.pixels,flipped.pixels);
+}
+const behind=[0,1,1];
+assert.equal(Cloud.projectionBounds(behind,"front").count,0);
+console.log("PASS: six full-data projections, sides, zoom, Z orientation");
+const stray=[...points,0,-12,0];
+const framed=Cloud.projectionBounds(stray,"top",true);
+assert.ok(framed.height<.2);
+assert.equal(Cloud.project(stray,framed,{key:"top",w:240,h:240}).visible,10000);
+assert.equal(Cloud.project(stray,framed,{key:"top",w:240,h:240,zoom:.005}).visible,10001);

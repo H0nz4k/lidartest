@@ -1,10 +1,12 @@
-# HanzScan 2.2.3 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.3.0 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
 S9 měří ve svislé rovině. A4988 otáčí celou sestavou kolem svislé osy.
 Režim **Točna 360°** provede 1 až 100 celých otáček stejným směrem.
 Počet je vždy konečný. Žádné automatické spuštění po zapnutí nebo obnovení spojení.
+
+V2.3 ukládá dávky bodů v samostatném vlákně. Pomalý zápis na SD kartu tak neblokuje pravidelnou kontrolu motoru. Při zaplnění fronty 16 dávek se pohyb zastaví. Časový limit hlídání motoru zůstává jedna sekunda. Metadata uvádějí nejdelší dobu zápisu dávky na pozadí v milisekundách (`max_write_ms`) a největší počet rozpracovaných dávek (`write_queue_peak`). [Přehled ve Studiu](STUDIO.md#přehled) zobrazí i nedokončené skeny s uloženým PLY.
 
 ## Mechanika a napájení
 
@@ -20,7 +22,7 @@ Počet je vždy konečný. Žádné automatické spuštění po zapnutí nebo ob
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.2.3 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.3.0 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |

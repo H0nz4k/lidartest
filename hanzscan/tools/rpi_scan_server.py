@@ -2,6 +2,7 @@
 """HanzScan V2: trusted-LAN Raspberry Pi controller, no automatic motion."""
 import argparse
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from scan_archive import archive_get
 from scan_processing import estimate_csv,rotated_rows,write_color
 import copy
@@ -686,11 +687,12 @@ def motor_worker(args,pipe,flags,history,motor_class=Motor):
     except (EOFError,BrokenPipeError):
         pass
     except Exception as exc:
-        fault.value=int(not stop.value)
         try:
             pipe.send(("error",str(exc)))
         except (BrokenPipeError,EOFError,OSError):
             pass
+        finally:
+            fault.value=int(not stop.value)
     finally:
         try:
             if motor is not None:
@@ -788,12 +790,25 @@ class MotorProcess:
                 pipe.send((command,value))
                 end=time.monotonic()+motion_timeout(total_steps,self.args)
                 while not pipe.poll(.01):
-                    guard()
-                    if time.monotonic()>end or not process.is_alive():
-                        # STOP can join the worker while guard drains LiDAR frames.
+                    try:
+                        guard()
+                    except RuntimeError:
+                        # The worker may have reported a fault during drain().
                         if self.stop_flag.value:
                             raise InterruptedError("STOP")
-                        raise RuntimeError("Motorový proces neodpovídá")
+                        if self.fault.value and pipe.poll(0):
+                            status,msg=pipe.recv()
+                            if status=="error":
+                                raise RuntimeError(msg) from None
+                        raise
+                    if self.stop_flag.value:
+                        raise InterruptedError("STOP")
+                    if not process.is_alive():
+                        if pipe.poll(0):
+                            break  # read the final diagnostic before reporting exit
+                        raise RuntimeError(f"Motorový proces neodpovídá (exit {getattr(process,'exitcode',None)})")
+                    if time.monotonic()>end:
+                        raise RuntimeError(f"Vypršel čas pohybu při {self.pulses} z {total_steps} STEP")
                 if self.stop_flag.value:
                     raise InterruptedError("STOP")
                 status,msg=pipe.recv()
@@ -852,7 +867,7 @@ class ScanFile:
 
     def save(self):
         tmp = self.path/"metadata.tmp"
-        tmp.write_text(json.dumps(self.meta,ensure_ascii=False,indent=2,allow_nan=False))
+        tmp.write_text(json.dumps(self.meta.copy(),ensure_ascii=False,indent=2,allow_nan=False))
         tmp.replace(self.path/"metadata.json")
 
     def append_rows(self,rows,add_slice=False):
@@ -926,6 +941,46 @@ class ScanFile:
                         raise InterruptedError("STOP")
                     out.write(f"{x/n:.7f} {y/n:.7f} {sign*z/n:.7f} {round(q/n)}\n")
             result.replace(self.path/"filtered.ply")
+
+
+class SweepWriter:
+    """One ordered writer. The motor supervisor must never wait for fsync."""
+    def __init__(self,scan):
+        self.scan=scan
+        self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix="scan-csv")
+        self.tasks=deque()
+        self.longest=0
+        self.peak=0
+        self.failed=False
+
+    def _write(self,rows):
+        start=time.monotonic()
+        if self.failed:
+            return
+        try:
+            self.scan.append_rows(rows)
+        except Exception:
+            self.failed=True
+            raise
+        self.longest=max(self.longest,time.monotonic()-start)
+
+    def check(self):
+        while self.tasks and self.tasks[0].done():
+            self.tasks[0].result()
+            self.tasks.popleft()
+
+    def submit(self,rows):
+        self.check()
+        if len(self.tasks)>=16:
+            raise RuntimeError("Úložiště nestíhá zápis mračna (16 dávek)")
+        self.tasks.append(self.pool.submit(self._write,rows))
+        self.peak=max(self.peak,len(self.tasks))
+
+    def close(self):
+        # Called only after parking the motor, before final PLY generation.
+        self.pool.shutdown(wait=True)
+        self.scan.meta.update(max_write_ms=round(self.longest*1000,1),write_queue_peak=self.peak)
+        self.check()
 
 
 class Controller:
@@ -1165,7 +1220,7 @@ class Controller:
 
     def run_sweep(self,kind,positions,gps):
         # One continuous motion per pass, no stop-and-settle at each LiDAR frame.
-        scan=stream=index=None
+        scan=stream=index=writer=None
         end_time=None
         pending=[]
         status,error,position="complete",None,0
@@ -1177,10 +1232,14 @@ class Controller:
         clock=FrameClock(args.pass_steps,skip_idle=args.one_way)
 
         def flush():
-            nonlocal last_flush
+            nonlocal last_flush,pending
             if pending:
-                cloud=scan.append_rows(pending)
-                pending.clear()
+                if writer is None:
+                    cloud=scan.append_rows(pending)
+                else:
+                    writer.submit(pending)
+                    cloud=[r[:4] for r in pending]
+                pending=[]
                 with self.lock:
                     self.cloud.extend(cloud)
                     if len(self.cloud)>80000:
@@ -1190,6 +1249,7 @@ class Controller:
         def drain(check=True):
             if check:
                 self.guard()
+                writer.check()
                 if not self.sensors.status()["lidar"]:
                     raise RuntimeError("LiDAR přestal posílat platné rámce")
                 if stream.dropped:
@@ -1252,6 +1312,7 @@ class Controller:
                 if scan.meta["hall_enabled"]:
                     index=HallIndex(self.motor,args.steps_per_rev)
                 self.motor.en.on()
+            writer=SweepWriter(scan)
             stream=self.sensors.open_stream()
             deltas=[target-prev for prev,target in zip([0]+positions,positions)]
             # Send all sweeps at once. The motor worker never waits for the
@@ -1282,12 +1343,15 @@ class Controller:
                     status,error="error",str(exc)
             if scan is not None:
                 try:
-                    if stream is not None:
-                        drain(check=False)
-                        flush()
                     with self.lock:
                         if self.state=="running":
                             self.state="saving"
+                    if writer is not None:
+                        writer.close()
+                        writer=None
+                    if stream is not None:
+                        drain(check=False)
+                        flush()
                     scan.meta["step_timing"]=self.motor.history.timing()
                     scan.meta["steps_emitted"]=self.motor.pulses
                     if status=="complete" and self.motor.pulses!=self.requested_pulses:

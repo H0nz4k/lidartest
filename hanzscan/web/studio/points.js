@@ -230,6 +230,67 @@ const Cloud = (()=>{
     for(let i=2;i<p.length;i+=3)p[i]=-p[i];
     return p;
   }
-  return {views,basis,transform,fit,voxel,parse,register,wallAngle,outdoor,flipZ,passGroups};
+  // Project the original XYZ buffer. Only the four elevations clip at the
+  // scanner plane, exactly as in the live gallery. Fit every visible return.
+  const projections={
+    top:[0,1,1,0],front:[0,2,1,-1],right:[1,2,1,1],
+    back:[0,2,-1,1],left:[1,2,-1,-1],density:[0,1,1,0]
+  };
+  function projectionBounds(p,key,frame=false){
+    const [u,v,sign,side]=projections[key],normal=1-u;
+    let left=Infinity,right=-Infinity,bottom=Infinity,top=-Infinity,count=0;
+    for(let i=0;i<p.length;i+=3){
+      if(side*p[i+normal]<0)continue;
+      const x=sign*p[i+u],y=p[i+v];
+      left=Math.min(left,x);right=Math.max(right,x);
+      bottom=Math.min(bottom,y);top=Math.max(top,y);count++;
+    }
+    // Estimate the camera window only. Every point still contributes to
+    // the raster, including outliers brought back by zooming or panning.
+    if(frame&&count>=1000){
+      const size=1024,bx=new Uint32Array(size),by=new Uint32Array(size);
+      const sx=(size-1)/(right-left||1),sy=(size-1)/(top-bottom||1);
+      for(let i=0;i<p.length;i+=3){
+        if(side*p[i+normal]<0)continue;
+        bx[Math.round((sign*p[i+u]-left)*sx)]++;
+        by[Math.round((p[i+v]-bottom)*sy)]++;
+      }
+      function range(bins,start,scale){
+        let lo=0,hi=size-1,a=Math.floor(count*.001),b=a;
+        while(bins[lo]<=a)a-=bins[lo++];
+        while(bins[hi]<=b)b-=bins[hi--];
+        return [start+lo/scale,start+hi/scale];
+      }
+      [left,right]=range(bx,left,sx);
+      [bottom,top]=range(by,bottom,sy);
+    }
+    return count?{cx:(left+right)/2,cy:(bottom+top)/2,width:right-left,height:top-bottom,count}
+                :{cx:0,cy:0,width:1,height:1,count};
+  }
+  function project(p,box,{key,w,h,flip,zoom=1,dx=0,dy=0}){
+    const [u,v,sign,side]=projections[key],normal=1-u;
+    const k=.92*zoom*Math.min(w/Math.max(.05,box.width),h/Math.max(.05,box.height));
+    const ky=flip&&v===2?-k:k;
+    const ox=w*(.5+dx)-k*box.cx,oy=h*(.5+dy)+ky*box.cy;
+    const bins=new Uint32Array(w*h),pixels=new Uint8ClampedArray(w*h*4);
+    let peak=0,visible=0;
+    for(let i=0;i<p.length;i+=3){
+      if(side*p[i+normal]<0)continue;
+      const x=Math.floor(ox+k*sign*p[i+u]),y=Math.floor(oy-ky*p[i+v]);
+      if(x<0||y<0||x>=w||y>=h)continue;
+      peak=Math.max(peak,++bins[y*w+x]);visible++;
+    }
+    const density=key==="density",scale=Math.log1p(Math.max(8,peak));
+    for(let i=0;i<bins.length;i++){
+      if(!bins[i])continue;
+      const f=Math.sqrt(Math.log1p(bins[i])/scale),j=i*4;
+      pixels[j]=density?50+205*f:55+200*f;
+      pixels[j+1]=density?86+139*f:202+46*f;
+      pixels[j+2]=density?249-177*f:213-45*f;
+      pixels[j+3]=255;
+    }
+    return {pixels,visible,k,total:p.length/3,eligible:box.count};
+  }
+  return {views,basis,transform,fit,voxel,parse,register,wallAngle,outdoor,flipZ,passGroups,projectionBounds,project};
 })();
 if(typeof module!=="undefined")module.exports=Cloud;

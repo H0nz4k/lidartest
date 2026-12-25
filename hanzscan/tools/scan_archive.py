@@ -21,7 +21,7 @@ def record(root, name):
                 or meta.stat().st_size > 256 * 1024):
             return None
         obj = json.loads(meta.read_text(encoding="utf-8"))
-        if not isinstance(obj, dict) or obj.get("id") != name or obj.get("status") != "complete":
+        if not isinstance(obj, dict) or obj.get("id") != name or obj.get("status") not in ("complete","stopped","error"):
             return None
         files = [f for f in EXPORTS if not (folder/f).is_symlink() and (folder/f).is_file()]
         if "scan.ply" not in files:
@@ -29,6 +29,11 @@ def record(root, name):
         info = {k: obj.get(k) for k in ("points", "passes", "filter_voxel_mm", "filtered_points")}
         if any(v is not None and (type(v) is not int or v < 0) for v in info.values()):
             return None
+        if obj["status"]!="complete":
+            if not info["points"]:
+                return None
+            info["incomplete"]=True
+            files=["scan.ply"]
         counts=obj.get("pass_counts")
         if (isinstance(counts,list) and 1<=len(counts)<=100 and len(counts)==obj.get("passes")
             and all(type(n) is int and n>=0 for n in counts) and sum(counts)==obj.get("points")):
