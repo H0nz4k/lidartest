@@ -1,4 +1,4 @@
-# HanzScan Studio 2.9.0
+# HanzScan Studio 2.10.0
 
 Studio je součástí webu na Raspberry Pi. Z ovládání otevři **Studio** nebo přidej k adrese serveru cestu `/studio`. Na RPi s V1.2 stačí [aktualizace a start](RPI_V1.md). Studio nevyžaduje internet, instalaci Node.js ani přístup ke cloudu.
 
@@ -62,13 +62,15 @@ V záložce 3D pohled se nový sken otevře v plném rozlišení. Ostatní zálo
 
 ## Automatické složení přes ICP
 
-1. Otevři první sken z historie nebo místní ASCII PLY v metrech. Zvol filtr a zkontroluj orientaci výšky v bočním pohledu. Tyrkysový sken určuje souřadnice celé mapy.
-2. V záložce **Složení → Automaticky · ICP** přidej další skeny z historie nebo přes **+ PLY z disku**. Dodrž pořadí cesty. Celkem lze spojit dvě až šest stanovišť. Další skeny z historie používají přednostně uložený filtr, jinak plný export. U každé vrstvy zkontroluj **Obrátit Z**.
+1. Otevři první detailní sken z historie nebo místní ASCII PLY v metrech. Zvol filtr a zkontroluj orientaci výšky v bočním pohledu. Tyrkysový sken určuje souřadnice celé mapy.
+2. V záložce **Složení → Automaticky · ICP** přidej další skeny z historie nebo přes **+ PLY z disku**. Dodrž pořadí cesty. Celkem lze spojit dvě až šest stanovišť. Další skeny z historie používají přednostně uložený filtr, jinak plný export. Výjimkou je profil **Spojovací**, který pro ICP načítá původní `scan.ply`. U každé vrstvy zkontroluj **Obrátit Z**.
 3. Klikni na **Spojit přes ICP**. Výpočet můžeš zrušit. Studio hledá hrubé natočení a posun, potom opakovaně zpřesňuje polohu pomocí nejbližších bodů v několika rozlišeních. Každý přijatý sken rozšíří vzorek mapy pro další stanoviště. Výpočet běží v prohlížeči. Kartu nech otevřenou.
-4. Porovnej rohy, sloupky a hrany v půdorysu i z boku. Zaškrtávátko u názvu vrstvy mění náhled a export. Pro zopakování výpočtu bez chybného stanoviště ho odeber křížkem a spusť ICP znovu. Změna vstupů zruší předchozí výsledek.
-5. **Sloučené PLY** stáhne první sken a zaškrtnuté vrstvy. Náhled dalších skenů používá až 180 tisíc bodů na vrstvu. Export obsahuje všechny body vybraných zdrojů po použité filtraci, včetně bodů mimo výřez. Ukládá XYZ bez barev, duplicitní měření ponechá a původní záznamy nezmění.
+4. Porovnej rohy, sloupky a hrany v půdorysu i z boku. Zaškrtávátko u názvu vrstvy určuje její viditelnost. Skryté vrstvy se neexportují. Pro zopakování výpočtu bez chybného stanoviště ho odeber křížkem a spusť ICP znovu. Změna vstupů zruší předchozí výsledek.
+5. **Sloučené PLY** stáhne první sken a viditelné vrstvy bez volby **Jen pro zarovnání**. Tlačítko se objeví při alespoň dvou exportovatelných vrstvách. Náhled dalších skenů používá až 180 tisíc bodů na vrstvu. Export obsahuje všechny body vybraných zdrojů po použité filtraci, včetně bodů mimo výřez. Ukládá XYZ bez barev, duplicitní měření ponechá a původní záznamy nezmění.
 
 **Ve svahu** vyrovnej základnu na každém místě. Výškový rozdíl stanovišť není potřeba měřit. ICP dopočítává posun XYZ i natočení kolem všech tří os. Hrubé hledání předpokládá přibližně svislou osu skeneru. U sousedních míst se snaž zachovat přes polovinu společného výhledu na pevné objekty. Samotný trávník, pohyblivé větve nebo pravidelný plot mohou vést k chybnému posunu.
+
+**Spojovací sken** vlož mezi dva detailní skeny. Při přidání z historie má předvolenou volbu **Jen pro zarovnání**. U místního PLY ji zapni ručně. Sken zůstane v barevném náhledu a pomůže zarovnat následující stanoviště. Pokud chceš přidat jeho body do exportu, volbu zruš. Přepnutí nevyžaduje nový výpočet a nemění původní soubory. První stanoviště je vždy součástí výstupu.
 
 Od verze 2.9 Studio pro závěrečné porovnání kandidátů používá až 120 000 bodů referenční mapy. Při hledání polohy zůstává pracovní vzorek menší.
 

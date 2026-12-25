@@ -250,7 +250,7 @@ function paint(){
 function scanTitle(scan){
   const s=scan.id;
   const dt=new Date(s.slice(0,4)+"-"+s.slice(4,6)+"-"+s.slice(6,8)+"T"+s.slice(9,11)+":"+s.slice(11,13)+":"+s.slice(13,15)+"Z");
-  return (scan.incomplete?"Nedokončený · ":"")+dt.toLocaleString("cs-CZ")+" · "+fmt(scan.points||0)+" bodů · "+s.slice(-8);
+  return (scan.incomplete?"Nedokončený · ":"")+(scan.registration_only?"Spojovací · ":"")+dt.toLocaleString("cs-CZ")+" · "+fmt(scan.points||0)+" bodů · "+s.slice(-8);
 }
 function sourceName(slot,full){
   if(slot.file)return "file";

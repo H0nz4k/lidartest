@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V2.9.0</title>
+<title>HanzScan V2.10.0</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -55,7 +55,6 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 .tunefoot{margin-top:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .tunefoot small{flex:1;min-width:180px;line-height:1.55}
 #turnProfiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin:0 0 12px}
-#balanced360{grid-column:1/-1}
 #turnProfiles button{display:grid;gap:4px;text-align:left;background:#101d27;padding:9px 10px;font-size:14px}
 #turnProfiles button[aria-pressed=true]{color:var(--green);border-color:#4ed6ab;background:#143533}
 #turnProfiles button:enabled:hover{border-color:var(--green)}
@@ -105,7 +104,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V2.9.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.10.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -143,6 +142,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
     <button id="quick360" type="button" disabled><span>Rychlý · 3×<small id="quick360Time"></small></span><small>100 → 350 STEP/s</small></button>
     <button id="shop360" type="button" disabled><span>Dílna · 6×<small id="shop360Time"></small></span><small>HD · 100 STEP/s</small></button>
     <button id="fine360" type="button" disabled><span>Detail · 12×<small id="fine360Time"></small></span><small>HD · 50 STEP/s</small></button>
+    <button id="bridge360" type="button" disabled><span>Spojovací · 4×<small id="bridge360Time"></small></span><small>100 → 350 STEP/s · jen pro zarovnání</small></button>
     <button id="balanced360" type="button" disabled><span>Zlatý střed · 20×<small id="balanced360Time"></small></span><small>HD · 100 STEP/s · rampa 800 · ponechá filtr</small></button>
     <button id="indoor360" type="button" disabled><span>Maximum Indoor<small id="indoor360Time"></small></span><small>50× · HD 50 · 3 mm</small></button>
     <button id="outdoor360" type="button" disabled><span>Maximum Outdoor<small id="outdoor360Time"></small></span><small>50× · HD 50 · 10 mm</small></button>
@@ -259,12 +259,12 @@ async function api(path,body){
  if(body!==undefined){opt.method="POST";opt.headers["Content-Type"]="application/json";opt.body=JSON.stringify({...body,session});}
  const r=await fetch("/api/"+path,opt);const data=await r.json();if(!r.ok)throw Error(data.error||r.status);return data;
 }
-let turntable=null;
+let turntable=null,bridge=false;
 function turning(){return !!state?.turntable_available && $("drive").value==="turn";}
 // Turns, HD base (zero for standard motion), optional filter override.
 const turnProfiles={
  test360:[1,0],quick360:[3,0],shop360:[6,100],fine360:[12,50],
- balanced360:[20,100],indoor360:[50,50,"3"],outdoor360:[50,50,"outdoor"]
+ bridge360:[4,0],balanced360:[20,100],indoor360:[50,50,"3"],outdoor360:[50,50,"outdoor"]
 };
 function turnSeconds(n,base,lo,hi,ramp){
  const steps=state.steps_per_rev*n,pattern=state.hd_pattern;
@@ -304,6 +304,7 @@ function setStandard(){
 for(const [id,[turns,base,filter]] of Object.entries(turnProfiles)){
  $(id).onclick=()=>{
   if(!turning()||$(id).disabled)return;
+  bridge=id==="bridge360";
   $("passes").value=String(turns);
   if(filter)$("voxel").value=filter;
   if(base){$("ramp").value="800";$("hd").checked=true;$("hdspeed").value=String(base);}
@@ -335,15 +336,17 @@ function travelInfo(){
  if(turn){
   for(const [id,[turns,base,filter]] of Object.entries(turnProfiles)){
    const btn=$(id),sec=Math.round(turnSeconds(turns,base,100,350,800));
-   const selected=n===turns&&(!filter||$("voxel").value===filter)&&ramp===800&&(base?hd&&rate===base:!hd&&lo===100&&hi===350);
-   btn.setAttribute("aria-pressed",String(selected));
+   const matches=n===turns&&(!filter||$("voxel").value===filter)&&ramp===800&&(base?hd&&rate===base:!hd&&lo===100&&hi===350);
+   // Manually selecting four rotations must not exclude a scan from export.
+   if(id==="bridge360"&&!matches)bridge=false;
+   btn.setAttribute("aria-pressed",String(matches&&(id!=="bridge360"||bridge)));
    const incompatible=turns===1&&$("voxel").value==="outdoor";
    btn.disabled=$("drive").disabled||incompatible;
    btn.title=incompatible?"Outdoor vyžaduje alespoň dvě otáčky":"Použít profil bez spuštění motoru";
    const eta=Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");
    $(id+"Time").textContent=incompatible?"Min. 2×":eta;
   }
-  note=spr+" STEP/otáčku · bez změny směru";
+  note=(bridge?"Spojovací sken · ":"")+spr+" STEP/otáčku · bez změny směru";
   if(valid&&(!hd||rate>=2)){
    const seconds=turnSeconds(n,hd?rate:0,lo,hi,ramp);
    if(seconds)note+=" · asi "+duration(Math.round(seconds));
@@ -364,6 +367,7 @@ function travelInfo(){
  $("travelHint").textContent=note;
 }
 function driveDefaults(){
+ bridge=false;
  $("passes").value=turning()&&$("voxel").value!=="outdoor"?"1":"2";
  $("arc").value=turning()?"360":String(state.max_angle);
  if(turning()){
@@ -507,6 +511,7 @@ function show(s){
  if(running&&turntable&&plan.passes){
   $("drive").value=plan.one_way?"turn":"sweep";
   $("passes").value=String(plan.passes);$("background").checked=plan.background;
+  bridge=plan.registration_only===true;
   $("hd").checked=plan.high_density;
   if(plan.high_density){$("hdspeed").value=plan.base_speed;if(plan.ramp)$("ramp").value=plan.ramp;}
   else if(profile)tuneIds.forEach((id,i)=>$(id).value=String(profile[i]));
@@ -597,8 +602,8 @@ $("start").onclick=()=>{
   const offline=$("background").checked?" Sken pokračuje i po odpojení prohlížeče.":" Při ztrátě spojení se sken zastaví.";
   const mode=$("hd").checked?"High Density, základ "+$("hdspeed").value+" STEP/s, ":"Plynulý sken ";
   if(one_way){
-   const text=mode+passes+" × 360° "+(direction==="right"?"vpravo":"vlevo")+" ("+(passes*state.steps_per_rev)+" STEP)."+offline+" Točna má volnou dráhu, přes osu nevedou kabely a vypínač VMOT je dostupný. Spustit?";
-   if(window.confirm(text))act("sweep",{arc,passes,direction,gps,confirmed:true,one_way:true});
+   const text=(bridge?"Spojovací sken · ve Studiu jen pro zarovnání. ":"")+mode+passes+" × 360° "+(direction==="right"?"vpravo":"vlevo")+" ("+(passes*state.steps_per_rev)+" STEP)."+offline+" Točna má volnou dráhu, přes osu nevedou kabely a vypínač VMOT je dostupný. Spustit?";
+   if(window.confirm(text))act("sweep",{arc,passes,direction,gps,confirmed:true,one_way:true,registration_only:bridge});
    return;
   }
   if(window.confirm(mode+arc+"°, "+(direction==="right"?"nejprve vpravo":"nejprve vlevo")+", "+passes+" průjezdů?"+offline+" Výchozí poloha, dráha a kabely jsou ověřené."))act("sweep",{arc,passes,direction,gps,confirmed:true});

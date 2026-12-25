@@ -1,4 +1,4 @@
-# HanzScan 2.9.0 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.10.0 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -34,7 +34,7 @@ Pi zaznamenává profil i při povoleném běhu bez prohlížeče. Pokud má pla
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.9.0 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.10.0 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -101,17 +101,20 @@ Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné v
 
 ## Nastavení na notebooku a telefonu
 
-V režimu **Točna 360°** vyber jeden ze sedmi profilů. Výběr nastaví počet otáček a rychlost. Profily Maximum nastaví i filtr. Všechny profily zachovají směr, korekce, zarovnání, obarvení a volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
+V režimu **Točna 360°** vyber jeden z osmi profilů. Výběr nastaví počet otáček a rychlost. Profily Maximum nastaví i filtr. Všechny profily zachovají směr, korekce, zarovnání, obarvení a volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
 
 | Profil | Otáčky | Rychlost v STEP/s | Čas pohybu |
 |---|---:|---|---:|
 | Test (výchozí) | 1 | 100 → 350, rampa 800 | 0:13 |
 | Rychlý | 3 | 100 → 350, rampa 800 | 0:31 |
+| Spojovací | 4 | 100 → 350, rampa 800 | 0:40 |
 | Dílna | 6 | HD 100, střídá 94–106 | 3:17 |
 | Detail | 12 | HD 50, střídá 47–53 | 12:57 |
 | Zlatý střed | 20 | HD 100, střídá 94–106 | 10:42 |
 | Maximum Indoor | 50 | HD 50, střídá 47–53 | 53:13 |
 | Maximum Outdoor | 50 | HD 50, střídá 47–53 | 53:13 |
+
+**Spojovací** označí záznam jako pomocný (`registration_only`). Pořiď ho mezi hlavními stanovišti s výhledem na společné pevné objekty. Profil zachová volbu filtru a vypne HD. Ručně zadané čtyři otáčky samy o sobě záznam jako pomocný neoznačí. Změna počtu otáček, rychlosti nebo rampy označení zruší. Při skládání můžeš roli skenu změnit ve Studiu.
 
 **Zlatý střed** nastaví 20 otáček, základ HD 100 STEP/s a rampu 800 mikrokroků. Zachová vybraný filtr. Počet naměřených bodů závisí na době měření a platných odrazech. Rovnoměrnost pokrytí lze ověřit srovnáním obou profilů ze stejného místa.
 

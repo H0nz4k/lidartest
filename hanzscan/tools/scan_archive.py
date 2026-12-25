@@ -38,6 +38,7 @@ def record(root, name):
         if (isinstance(counts,list) and 1<=len(counts)<=100 and len(counts)==obj.get("passes")
             and all(type(n) is int and n>=0 for n in counts) and sum(counts)==obj.get("points")):
             info["pass_counts"]=counts
+        info["registration_only"]=obj.get("registration_only") is True
         info["flip_z"]=obj.get("flip_z") is True
         info["filter_mode"]="outdoor" if obj.get("filter_mode")=="outdoor" else "voxel"
         return dict(info, one_way=obj.get("one_way") is True, id=name, files=files, aligned=bool(obj.get("aligned_count")))

@@ -92,7 +92,7 @@ const latest=()=>calls.at(-1);
  el("live").onclick();assert.equal(ev("offline"),null);
  s={...s,state:"idle",sweep:{},turntable_available:true,steps_per_rev:3200,hd_pattern:[50,53,47,51,49,52]};
  await ev("poll()");
- for(const [id,n,base,eta] of [["test360",1,0,"0:13"],["quick360",3,0,"0:31"],["shop360",6,100,"3:17"],["fine360",12,50,"12:57"],
+ for(const [id,n,base,eta] of [["test360",1,0,"0:13"],["quick360",3,0,"0:31"],["bridge360",4,0,"0:40"],["shop360",6,100,"3:17"],["fine360",12,50,"12:57"],
      ["balanced360",20,100,"10:42"],["indoor360",50,50,"53:13"],["outdoor360",50,50,"53:13"]]){
    const before=calls.length;
    el(id).onclick();assert.equal(calls.length,before);
@@ -100,6 +100,7 @@ const latest=()=>calls.at(-1);
    el("start").onclick();await new Promise(resolve=>setImmediate(resolve));
    const b=latest().body;
    assert.equal(latest().url,"/api/sweep");
+   assert.equal(b.registration_only,id==="bridge360");
    assert.equal(b.one_way,true);assert.equal(b.arc,360);assert.equal(b.passes,n);
    if(id==="balanced360"){assert.equal(b.voxel_mm,5);assert.equal(b.filter_mode,"voxel");}
    else if(n===50){

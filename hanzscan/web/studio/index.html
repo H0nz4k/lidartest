@@ -93,13 +93,13 @@
     <h2>Složení stanovišť</h2>
     <div class="row"><button id="autoMode" aria-pressed="true">Automaticky · ICP</button><button id="pairMode" aria-pressed="false">Ručně · 2</button></div>
     <div id="autoPanel">
-      <p>První sken zůstane pevný. Další přidávej podle trasy tak, aby se sousední pohledy překrývaly.</p>
+      <p>Začni detailním skenem. Další přidávej podle trasy, včetně spojovacích skenů mezi stanovišti.</p>
       <div id="stations"></div>
       <label>Přidat z historie<select id="addStation"></select></label>
       <input id="stationFiles" type="file" accept=".ply" multiple hidden>
       <div class="row"><button id="addFiles">+ PLY z disku</button><button id="alignICP" class="accent" disabled>Spojit přes ICP</button></div>
       <p id="icpInfo" role="status"></p>
-      <p id="icpHint" hidden>Shoda udává podíl vzorku do 5 cm od mapy. Odchylka RMS platí jen pro tyto body. Ověř rohy v půdorysu i z boku. Zaškrtnuté vrstvy půjdou do exportu.</p>
+      <p id="icpHint" hidden>Shoda udává podíl vzorku do 5 cm od mapy. Odchylka RMS platí jen pro tyto body. Ověř rohy v půdorysu i z boku. Export zahrne první sken a viditelné vrstvy bez volby „Jen pro zarovnání“. Potřebuješ alespoň dva skeny pro export.</p>
       <div class="row" id="icpActions" hidden><button id="saveICP" class="accent">Sloučené PLY</button></div>
     </div>
     <div id="pairPanel" hidden>

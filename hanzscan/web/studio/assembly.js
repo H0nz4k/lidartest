@@ -5,9 +5,12 @@ function createAssembly(){
   let items=[],worker=null,reference=null,busy=false,saving=false,active=true;
   const message=t=>$("icpInfo").textContent=t;
   const used=()=>items.filter(item=>item.preview&&item.include);
+  // All stations participate in ICP. Layer visibility and PLY selection are separate.
+  const exportIds=()=>[0,...items.flatMap((item,i)=>item.preview&&item.include&&!item.helper?[i+1]:[])];
+  const inputName=item=>item.scan.registration_only?"scan.ply":sourceName(item,false);
   function reset(clear=false){
     worker?.terminate();worker=reference=null;busy=saving=false;
-    items=clear?[]:items.map(({scan,file,flip})=>({scan,file,flip}));
+    items=clear?[]:items.map(({scan,file,flip,helper})=>({scan,file,flip,helper}));
     message("");sync();render();
   }
   function checkReference(){
@@ -31,7 +34,7 @@ function createAssembly(){
     head.className="row";card.append(head);
     if(item.preview){
       const show=document.createElement("input");show.type="checkbox";show.checked=item.include;
-      show.disabled=busy||saving;show.setAttribute("aria-label","Zobrazit a exportovat stanoviště "+(i+1));
+      show.disabled=busy||saving;show.setAttribute("aria-label",(item.helper?"Zobrazit pomocné stanoviště ":"Zobrazit a exportovat stanoviště ")+(i+1));
       show.onchange=()=>{item.include=show.checked;clearMarks();sync();fitView();};
       head.append(show);
     }
@@ -48,7 +51,13 @@ function createAssembly(){
     flip.type="checkbox";flip.checked=item.flip;flip.disabled=busy||saving;
     flip.onchange=()=>{item.flip=flip.checked;reset();};
     label.className="inline";label.append(flip,"Obrátit Z");card.append(label);
-    if(item.scan)line(card,sourceName(item,false));
+    const role=document.createElement("label"),helper=document.createElement("input");
+    helper.type="checkbox";helper.checked=!!item.helper;helper.disabled=busy||saving;
+    helper.setAttribute("aria-label","Jen pro zarovnání · stanoviště "+(i+1));
+    helper.onchange=()=>{item.helper=helper.checked;sync();};
+    role.className="inline";role.append(helper,"Jen pro zarovnání");card.append(role);
+    if(item.scan)line(card,inputName(item));
+    if(item.helper)line(card,"Pomůže navázat další sken. V exportu bude vynechán.","helper");
     if(item.error)line(card,"Vynecháno · "+item.error,"warning");
     if(item.result){
       const {m,overlap,rmse}=item.result;
@@ -73,10 +82,11 @@ function createAssembly(){
     $("stations").replaceChildren(row(A,0),...items.map((item,i)=>row(item,i+1)));
     $("alignICP").disabled=!activePoints?.length||!items.length||saving;
     $("alignICP").textContent=busy?"Zrušit ICP":reference?"Přepočítat ICP":"Spojit přes ICP";
-    $("icpActions").hidden=busy||!used().length;
+    const count=exportIds().length;
+    $("icpActions").hidden=busy||count<2;
     $("icpHint").hidden=busy||!items.some(item=>item.result);
-    $("saveICP").disabled=saving||!used().length;
-    $("saveICP").textContent=saving?"Ukládám…":"Sloučené PLY";
+    $("saveICP").disabled=saving||count<2;
+    $("saveICP").textContent=saving?"Ukládám…":"Sloučené PLY · "+count+"×";
   }
   function choose(auto){
     active=auto;
@@ -88,7 +98,7 @@ function createAssembly(){
   $("autoMode").onclick=()=>choose(true);
   $("addStation").onchange=()=>{
     const scan=scans.find(s=>s.id===$("addStation").value);
-    if(scan){items.push({scan,flip:scan.flip_z});reset();}
+    if(scan){items.push({scan,flip:scan.flip_z,helper:scan.registration_only===true});reset();}
   };
   $("addFiles").onclick=()=>$("stationFiles").click();
   $("stationFiles").onchange=()=>{
@@ -115,7 +125,7 @@ function createAssembly(){
       if(worker!==job)return;
       if(data.error){fail(data.error);return;}
       if(data.blob){
-        saving=false;download(data.blob,"HanzScan-ICP-"+(1+used().length)+".ply");sync();return;
+        saving=false;download(data.blob,"HanzScan-ICP-"+exportIds().length+".ply");sync();return;
       }
       if(data.complete){
         busy=false;
@@ -129,17 +139,19 @@ function createAssembly(){
       else Object.assign(item,{preview:data.preview,result:data.result,n:data.n,include:true});
       sync();if(automatic()){fitView();render();}
     };
-    const icp=items.map(({file,scan,flip})=>{
+    const icp=items.map(item=>{
+      const {file,scan,flip}=item;
       if(file)return {file,flip};
-      const name=sourceName({scan},false);
+      const name=inputName(item);
       return {url:"/api/scans/"+scan.id+"/"+name,flip:flip!==(name!=="scan.ply"&&scan.flip_z)};
     });
     job.postMessage({icp,reference});
   };
   $("saveICP").onclick=()=>{
-    if(!worker||busy||saving||!used().length||activePoints!==reference)return;
+    const exportICP=exportIds();
+    if(!worker||busy||saving||exportICP.length<2||activePoints!==reference)return;
     saving=true;sync();
-    worker.postMessage({exportICP:[0,...items.flatMap((item,i)=>item.include&&item.preview?[i+1]:[])]});
+    worker.postMessage({exportICP});
   };
   return {colors,sync,reset,checkReference,layers,legend,get active(){return active;},get busy(){return busy;}};
 }

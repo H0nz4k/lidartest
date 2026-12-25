@@ -46,7 +46,7 @@ def check(browser, base):
     assert page.input_value("#passes")=="1" and not page.is_checked("#hd")
     assert [page.input_value("#"+k) for k in ("minpps","maxpps","ramp")]==["100","350","800"]
     assert page.get_attribute("#test360","aria-pressed")=="true"
-    for name,n,base in (("quick",3,0),("shop",6,100),("fine",12,50),("balanced",20,100),("test",1,0)):
+    for name,n,base in (("quick",3,0),("bridge",4,0),("shop",6,100),("fine",12,50),("balanced",20,100),("test",1,0)):
         page.click("#"+name+"360")
         assert page.input_value("#passes")==str(n)
         assert page.is_checked("#hd")==bool(base)
@@ -63,7 +63,11 @@ def check(browser, base):
         assert page.evaluate("document.body.scrollWidth <= innerWidth")
         assert page.evaluate("""[...document.querySelectorAll('.adjust button')].every(b=>
               b.offsetWidth>=44 && b.offsetHeight>=44)""")
+    page.click("#bridge360")
+    assert page.get_attribute("#bridge360","aria-pressed")=="true"
     page.click("#minpps-more")
+    assert page.get_attribute("#bridge360","aria-pressed")=="false"
+    page.fill("#passes","1")
     assert page.input_value("#minpps")=="110"
     page.click("#minpps-less")
     page.press("#maxpps","Shift+ArrowUp")
@@ -140,6 +144,7 @@ def check(browser, base):
     assert page.is_disabled("#drive") and page.is_checked("#background")
     assert page.is_enabled("#stop")
     assert page.is_disabled("#indoor360") and page.is_disabled("#outdoor360")
+    assert page.is_disabled("#bridge360")
     assert page.is_disabled("#quick360") and page.is_disabled("#shop360")
     assert page.is_disabled("#passes-more") and page.is_disabled("#smooth")
     page.click("#stop")

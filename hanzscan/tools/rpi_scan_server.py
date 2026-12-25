@@ -332,6 +332,9 @@ def job_settings(args, data):
 def sweep_plan(cfg,data,passes,steps):
     """Snapshot the entire plan before enabling GPIO. No IPC at turnarounds."""
     cfg.background=data.get("background") is True
+    cfg.registration_only=data.get("registration_only",False)
+    if type(cfg.registration_only) is not bool or (cfg.registration_only and not getattr(cfg,"one_way",False)):
+        raise ValueError("Spojovací sken vyžaduje režim točny 360°")
     cfg.pass_speeds=()
     if data.get("high_density") is True:
         base=float(data.get("hd_speed",50))
@@ -378,6 +381,7 @@ def sweep_status(cfg,pulses):
                pulse_rate(offset,cfg.pass_steps,cfg.motor_ramp,hd_start(target),target))
         speed=round(speed,2)
     return dict(high_density=bool(cfg.pass_speeds),background=cfg.background,
+                registration_only=getattr(cfg,"registration_only",False),
                 filter_mode=getattr(cfg,"filter_mode","voxel"),flip_z=getattr(cfg,"flip_z",True),
                 voxel_mm=getattr(cfg,"voxel_mm",10),
                 base_speed=cfg.pass_speeds[0] if cfg.pass_speeds else None,
@@ -1434,6 +1438,7 @@ class Controller:
                 mode="continuous",passes=0,passes_requested=len(positions),one_way=args.one_way,
                 hall_enabled=args.one_way and getattr(args,"hall_index",False),
                 background=args.background,high_density=bool(args.pass_speeds),
+                registration_only=args.registration_only,
                 step_engine=step_engine(args),
                 voxel_mm=args.voxel_mm,color_mode=args.color_mode,align_requested=args.align,
                 filter_mode=args.filter_mode,flip_z=args.flip_z,pass_counts=[0]*len(positions),

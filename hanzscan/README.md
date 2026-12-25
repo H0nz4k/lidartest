@@ -1,4 +1,6 @@
-# HanzScan 2.9.0 · 3D skener S9
+# HanzScan 2.10.0 · 3D skener S9
+
+**[Spojovací sken](docs/STUDIO.md#automatické-složení-přes-icp)** doplní mezistanoviště mezi dvěma detailními skeny. Čtyři otáčky zaberou asi 40 sekund. Studio použije jeho body pro zarovnání a ve výchozím nastavení je vynechá ze společného PLY.
 
 **[Točna a vodováha](docs/RPI_V2.md#točna-a-vodováha)** ukazuje při skenu 360° směr od startu podle STEP a porovnává náklon MPU-6050 během dvou posledních otáček.
 

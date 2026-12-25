@@ -110,8 +110,18 @@ class Turntable(unittest.TestCase):
         scan=ScanFile(self.c.args.data,dict(tilt_profile=t.export()))
         self.assertLess((scan.path/"metadata.json").stat().st_size,256*1024)
 
+    def test_bridge_role_saved(self):
+        from scan_archive import history
+        self.start(passes=4,high_density=False,min_pps=100,max_pps=350,ramp=800,registration_only=True)
+        self.c.job.join(9)
+        self.assertEqual(self.c.state,"complete",self.c.error)
+        meta=json.loads((self.c.scan.path/"metadata.json").read_text())
+        self.assertTrue(meta["registration_only"])
+        self.assertEqual(meta["steps_emitted"],800)
+        self.assertTrue(history(self.c.args.data)[0]["registration_only"])
+
     def test_interlocks(self):
-        for invalid in [dict(arc=180),dict(one_way=False),dict(one_way=1),dict(confirmed=False),
+        for invalid in [dict(registration_only="false"),dict(arc=180),dict(one_way=False),dict(one_way=1),dict(confirmed=False),
                         dict(passes=101),dict(passes=0),dict(passes=True)]:
             with self.assertRaises(ValueError):
                 self.start(**invalid)
