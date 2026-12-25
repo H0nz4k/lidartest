@@ -1,10 +1,43 @@
 "use strict";
 importScripts("/studio/points.js");
-let source;
+let source,assembled;
 const bounds=new Map();
 onmessage=async({data})=>{
   try{
-    if(data.overview){
+    if(data.icp){
+      importScripts("/studio/icp.js");
+      assembled=[data.reference];
+      let map=ICP.sample(data.reference,120000);
+      for(const [index,item] of data.icp.entries()){
+        const report=progress=>postMessage({index,progress});
+        try{
+          report("Načítám body");
+          let stream;
+          if(item.file)stream=item.file.stream();
+          else{
+            const r=await fetch(item.url,{headers:{"X-HanzScan-Control":"1"}});
+            if(!r.ok)throw Error("Sken není dostupný.");
+            stream=r.body;
+          }
+          const points=await Cloud.parse(stream);
+          if(item.flip)Cloud.flipZ(points);
+          const result=ICP.align(map,points,report);
+          const aligned=ICP.transform(points,result.m);
+          assembled[index+1]=aligned;
+          // The next station may overlap its neighbour but not the first.
+          const prev=ICP.sample(map,90000),next=ICP.sample(aligned,90000);
+          map=new Float32Array(prev.length+next.length);
+          map.set(prev);map.set(next,prev.length);
+          const preview=ICP.sample(aligned,180000);
+          postMessage({index,result,preview,n:aligned.length/3});
+        }catch(e){postMessage({index,rejected:e.message||"Spojení se nezdařilo."});}
+      }
+      postMessage({complete:true});
+    }else if(data.exportICP){
+      const layers=data.exportICP.map(id=>assembled[id]);
+      if(layers.length<2||layers.some(p=>!p?.length))throw Error("Chybí vrstva pro export.");
+      postMessage({blob:mergePLY(...layers)});
+    }else if(data.overview){
       const id=data.key+":"+data.frame;
       if(!bounds.has(id))bounds.set(id,Cloud.projectionBounds(source,data.key,data.frame));
       const image=Cloud.project(source,bounds.get(id),data);
@@ -29,10 +62,10 @@ onmessage=async({data})=>{
   }catch(e){postMessage({error:e.message});}
 };
 
-function mergePLY(activePoints,registered){
-  const n=(activePoints.length+(registered?.length||0))/3;
+function mergePLY(...layers){
+  const n=layers.reduce((sum,p)=>sum+p.length/3,0);
   const parts=["ply\nformat ascii 1.0\ncomment HanzScan Studio XYZ metres\nelement vertex "+n+"\nproperty float x\nproperty float y\nproperty float z\nend_header\n"];
-  for(const p of [activePoints,registered]){
+  for(const p of layers){
     if(!p)continue;
     for(let start=0;start<p.length;start+=30000){
       let block="";

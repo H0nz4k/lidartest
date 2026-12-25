@@ -87,7 +87,8 @@ def exercise(browser,base,fallback):
     page.click("[data-tab=density]")
     page.wait_for_function("document.getElementById('legend').textContent.includes('Hustota')")
     page.click("[data-tab=merge]")
-    page.select_option("#secondary",index=2)
+    page.click("#pairMode")
+    page.select_option("#secondary",value=page.evaluate("scans.find(s=>s.id!==A.scan.id).id"))
     page.wait_for_function("registered?.length===5202*3")
     page.click("#match")
     def select(index):

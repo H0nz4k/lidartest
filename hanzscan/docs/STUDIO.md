@@ -1,4 +1,4 @@
-# HanzScan Studio 2.6.2
+# HanzScan Studio 2.7.0
 
 Studio je součástí webu na Raspberry Pi. Z ovládání otevři **Studio** nebo přidej k adrese serveru cestu `/studio`. Na RPi s V1.2 stačí [aktualizace a start](RPI_V1.md). Studio nevyžaduje internet, instalaci Node.js ani přístup ke cloudu.
 
@@ -40,9 +40,21 @@ Studio otevírá nejprve uložený filtr. Pokud chybí, načte plný barevný ex
 
 **Hustota** počítá všechny body aktuálního výběru v políčkách projekce. Jas zvýrazňuje i slabě zastoupená místa. Velikost políček závisí na velikosti bodu, přiblížení a rozlišení displeje. Pro hustotu původních měření vyber plná data. Pro porovnání dvou různých pozic zachovej měřítko. Nejde o počet bodů na metr čtvereční.
 
-## Spojení dvou stanovišť
+## Automatické složení přes ICP
 
-- V režimu **Složení** zvol druhý sken z historie nebo z disku. První je tyrkysový, druhý oranžový. Druhý se otevírá z uloženého filtru, pokud existuje.
+1. Otevři první sken z historie nebo místní ASCII PLY v metrech. Zvol filtr a zkontroluj orientaci výšky v bočním pohledu. Tyrkysový sken určuje souřadnice celé mapy.
+2. V záložce **Složení → Automaticky · ICP** přidej další skeny z historie nebo přes **+ PLY z disku**. Dodrž pořadí cesty. Celkem lze spojit dvě až šest stanovišť. Další skeny z historie používají přednostně uložený filtr, jinak plný export. U každé vrstvy zkontroluj **Obrátit Z**.
+3. Klikni na **Spojit přes ICP**. Výpočet můžeš zrušit. Studio hledá hrubé natočení a posun, potom opakovaně zpřesňuje polohu pomocí nejbližších bodů v několika rozlišeních. Každý přijatý sken rozšíří vzorek mapy pro další stanoviště. Výpočet běží v prohlížeči. Kartu nech otevřenou.
+4. Porovnej rohy, sloupky a hrany v půdorysu i z boku. Zaškrtávátko u názvu vrstvy mění náhled a export. Pro zopakování výpočtu bez chybného stanoviště ho odeber křížkem a spusť ICP znovu. Změna vstupů zruší předchozí výsledek.
+5. **Sloučené PLY** stáhne první sken a zaškrtnuté vrstvy. Náhled dalších skenů používá až 180 tisíc bodů na vrstvu. Export obsahuje všechny body vybraných zdrojů po použité filtraci, včetně bodů mimo výřez. Ukládá XYZ bez barev, duplicitní měření ponechá a původní záznamy nezmění.
+
+**Ve svahu** vyrovnej základnu na každém místě. Výškový rozdíl stanovišť není potřeba měřit. ICP dopočítává posun XYZ i natočení kolem všech tří os. Hrubé hledání předpokládá přibližně svislou osu skeneru. U sousedních míst se snaž zachovat přes polovinu společného výhledu na pevné objekty. Samotný trávník, pohyblivé větve nebo pravidelný plot mohou vést k chybnému posunu.
+
+**Shoda** vyjadřuje podíl vzorkovaných bodů nové vrstvy, které mají v dosavadní mapě souseda do 5 cm. RMS je kvadratický průměr vzdáleností těchto dvojic. Ani vysoká shoda nezaručuje správnou polohu. Pod 32 % shody, při méně než 50 odpovídajících bodech, chybějících prostorových detailech nebo blízkém skóre různých kandidátů Studio vrstvu vynechá. Zkus bližší mezistanoviště nebo ruční spojení. U delších tras se mohou chyby sčítat. Výsledek je relativní vůči prvnímu skenu, bez GPS.
+
+## Ruční spojení dvou stanovišť
+
+- V režimu **Složení → Ručně · 2** zvol druhý sken z historie nebo z disku. První je tyrkysový, druhý oranžový. Druhý se otevírá z uloženého filtru, pokud existuje.
 - Začni půdorysem. Pokud mají starší a novější sken opačnou orientaci, můžeš před párováním zrcadlit druhý sken. Ověř to podle skutečné orientace dílny.
 - Zvol **Spojit podle bodů**. Postupně označ stejné místo A v prvním a druhém skenu, potom místo B v prvním a druhém. Vol dva pevné, dobře rozlišitelné a vzdálené rohy ve stejné výšce v obou skenech. Při párování se zobrazuje vždy jeden zdroj v původních souřadnicích.
 - Vypočítá se natočení okolo svislé osy a posun XYZ bez změny měřítka. Ke kontrole použij i třetí místo a boční pohled. Náklon základen se automaticky nekoriguje. Shoda vybraných dvojic nedokazuje přesnost celé mapy.
@@ -53,4 +65,4 @@ Studio otevírá nejprve uložený filtr. Pokud chybí, načte plný barevný ex
 - Při skenování nech otevřenou kartu ovládání, případně už při spuštění zapni **Pokračovat i bez prohlížeče**. Studio samo neprodlužuje oprávnění k pohybu. STOP potřebuje funkční spojení. Na nedůvěryhodné síti server bez hesla nezpřístupňuj.
 - Server čte PLY po blocích a nabízí historii pouze ke čtení. Velké porovnání může přenést desítky až stovky MB. Výpočty filtrů a sestavení výsledného PLY běží v samostatných vláknech prohlížeče. Limit jednoho vstupu je osm milionů bodů. Na telefonu s omezenou pamětí preferuj uložený filtr.
 - WebGL 2 používá lokální balíček Three.js 0.180.0 s licencí MIT v `web/studio/THREE-LICENSE.txt`. Bez WebGL se použije Canvas. Vývojáři mohou balíček obnovit příkazem `bash hanzscan/scripts/build-three.sh` v prostředí s npm a gzip.
-- Z kořene repozitáře spusť `bash hanzscan/tests/run.sh`. Pro doplňkový test prohlížeče s nainstalovaným Python Playwright a Chromium spusť `python3 hanzscan/tests/studio_browser.py`. Cestu k vlastnímu Chromiu lze předat v proměnné `CHROMIUM`. Testuje lokální simulaci na náhodném portu bez přístupu ke GPIO.
+- Z kořene repozitáře spusť `bash hanzscan/tests/run.sh`. Pro doplňkový test prohlížeče s nainstalovaným Python Playwright a Chromium spusť `python3 hanzscan/tests/studio_browser.py` a `python3 hanzscan/tests/icp_browser.py`. Cestu k vlastnímu Chromiu lze předat v proměnné `CHROMIUM`. Testuje lokální simulaci na náhodném portu bez přístupu ke GPIO.

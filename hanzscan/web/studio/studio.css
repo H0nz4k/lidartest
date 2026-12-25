@@ -107,3 +107,14 @@ select,.source select,label select{height:42px;padding-block:0;line-height:norma
  #detailStage{height:clamp(310px,58dvh,800px)}
  #atlasTools{gap:4px}
 }
+#stations{display:grid;gap:6px;margin:12px 0}
+.station{padding:9px;border:1px solid var(--line);border-left:3px solid var(--station);border-radius:8px;background:#0b1a26;min-width:0}
+.station .row{flex-wrap:nowrap}
+.station .row button{flex:none;padding:0 6px;min-height:32px;width:32px;font-size:18px}
+.station b{font-size:13px;font-weight:600;flex:1;overflow-wrap:anywhere;min-width:0}
+.station small{display:block;overflow-wrap:anywhere;margin-top:3px}
+.station label{margin:5px 0 0}
+.station .quality,#icpInfo{color:var(--accent)}
+.station .warning{color:#ffbf78}
+#legend.assembly:before{display:none}
+#icpActions{margin-top:10px}

@@ -1,4 +1,6 @@
-# HanzScan 2.6.2 · 3D skener S9
+# HanzScan 2.7.0 · 3D skener S9
+
+**[Studio → Složení](docs/STUDIO.md#automatické-složení-přes-icp)** zarovná 2 až 6 skenů včetně výškového rozdílu. Výsledek si zkontroluješ po vrstvách a stáhneš jako společné PLY.
 
 **[Studio → Přehled](docs/STUDIO.md#přehled)** zobrazí všech šest pohledů z původního PLY. Kliknutím otevřeš detail, který lze přiblížit a uložit do PNG.
 
@@ -24,7 +26,7 @@ není pro tento režim potřeba. Původní RPi radar/SLAM zůstávají beze změ
 ## Raspberry Pi – telefon bez internetu
 
 [3D Studio](docs/STUDIO.md) poskytuje přehled dokončených skenů, půdorys,
-čtyři boční pohledy, hustotu, porovnání filtrů, měření vzdáleností a složení dvou
+čtyři boční pohledy, hustotu, porovnání filtrů, měření vzdáleností a automatické složení až šesti
 stanovišť. [Aktualizace a spuštění](docs/RPI_V1.md) zachovává historii z V1.2.
 
 

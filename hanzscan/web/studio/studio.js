@@ -22,6 +22,8 @@ let activePoints=null,animation=0,dpr=1,tiles=[],gl=null,scans=[],liveId=null;
 const clamp=(val,lo,hi)=>Math.max(lo,Math.min(hi,val));
 
 const A={cache:new Map()},B={cache:new Map()};
+const assembly=createAssembly();
+const automatic=()=>mode==="merge"&&assembly.active;
 const dot=(axis,x,y,z)=>axis[0]*x+axis[1]*y+axis[2]*z;
 function visible(depth,cut){
   return cut===0||(cut===1&&depth>=0)||(cut===2&&depth<=0)||(cut===3&&Math.abs(depth)<=.2);
@@ -60,6 +62,8 @@ function initGPU(){
       gl_Position=vec4(p,-z/1000.,1.);
       gl_PointSize=diam;
       tint=layer==1?vec3(.34,.87,.80):layer==2?vec3(1.,.70,.37):
+        layer==3?vec3(.69,.60,1.):layer==4?vec3(.98,.51,.71):
+        layer==5?vec3(.54,.77,1.):layer==6?vec3(.83,.93,.43):
         palette(colorBy==0?(outside==1?(position.z+3.)/12.:(position.z+2.)/4.):
           colorBy==1?length(position)/(outside==1?9.:4.):.5+.5*z/span);
     }`,
@@ -103,7 +107,7 @@ function drawCPU(t){
       if(X<0||X>=w||Y<0||Y>=h)continue;
       if(density){depth[Y*w+X]++;continue;}
       const val=shade==="height"?(outdoor?(z+3)/12:(z+2)/4):shade==="range"?Math.sqrt(x*x+y*y+z*z)/(outdoor?9:4):.5+.5*d/radius;
-      const rgb=layer===1?[86,222,204]:layer===2?[255,178,95]:ramp[clamp(Math.round(val*255),0,255)];
+      const rgb=layer?assembly.colors[layer-1]:ramp[clamp(Math.round(val*255),0,255)];
       const size=Math.round(t.size),start=-Math.floor(size/2);
       for(let j=start;j<start+size;j++)for(let l=start;l<start+size;l++){
         if(Y+j<0||Y+j>=h||X+l<0||X+l>=w)continue;
@@ -188,7 +192,8 @@ function paint(){
     const p=split?cloudFor(sizes[i]):activePoints;
     if(!p)continue;
     let layers=[[p,joining?1:0]];
-    if(joining&&registered){
+    if(automatic())layers=assembly.layers(p);
+    else if(joining&&registered){
       if(match)layers=match.length%2?[[B.points,2]]:[[p,1]];
       else layers.push([registered,2]);
     }
@@ -204,6 +209,11 @@ function paint(){
     for(const [p,g] of gl.geometries)if(!visibleSets.has(p)){g.dispose();gl.geometries.delete(p);}
   }
   $("engine").textContent=useGPU?"Three.js · WebGL 2":mode==="density"?"Projekce v prohlížeči":"Canvas 2D · bez WebGL";
+  if(automatic()){
+    $("legend").className="assembly";
+    $("legend").textContent=assembly.legend();
+    return;
+  }
   $("legend").className=mode;
   if(mode!=="density")$("legend").textContent=joining?"Tyrkysová · první sken / oranžová · druhý sken":(outside()?outsideLabels:labels)[$("color").value];
 }
@@ -320,15 +330,16 @@ function update(){
     notice("Připravuji mračno · "+(keys.length-missing.length)+"/"+keys.length);
   }else if(!B.worker||B.points)notice("");
   activePoints=cloudFor(keys[0])||null;
+  if(automatic())assembly.checkReference();
   $("saveView").disabled=!activePoints?.length||!!exporting;
   if(!A.fitted&&activePoints?.length){
     radius=Cloud.fit(activePoints);A.fitted=true;
     fitView();
   }
-  info();render();
+  assembly.sync();info();render();
 }
 function selectA(scan,file){
-  terminate(A);clearB();clearMarks();
+  assembly.reset(true);terminate(A);clearB();clearMarks();
   $("atlasZ").checked=$("flipZ").checked=!!scan?.flip_z;
   overview.reset();
   A.scan=scan;A.file=file;A.stored=null;A.fitted=false;activePoints=null;orientationOffset=0;
@@ -344,6 +355,7 @@ function selectA(scan,file){
   info();setView(view||"orbit");update();
 }
 function tabs(next){
+  if(next==="overview"&&assembly.busy)assembly.reset();
   mode=next;clearMarks();cancelMatch();
   const grid=mode==="overview";
   $("workspace").hidden=grid;
@@ -357,6 +369,7 @@ function tabs(next){
   }else overview.setSource(null);
   for(const el of document.querySelectorAll("[data-tab]"))pressed(el,el.dataset.tab===mode);
   $("join").hidden=mode!=="merge";
+  if(mode==="merge")assembly.sync();
   $("filterLabel").hidden=mode==="compare";
   $("colorLabel").hidden=mode==="density"||mode==="merge";
   $("measure").disabled=grid||mode==="compare"||mode==="density";
@@ -383,6 +396,7 @@ async function archive(preferred,initial=false){
       for(const s of scans)sel.add(new Option(scanTitle(s),s.id));
       sel.value=slot.scan?.id||"";
     }
+    assembly.sync();
     const selected=scans.find(s=>s.id===preferred);
     if(preferred&&!selected&&initial)notice("Tento sken není v historii. Zvol jiný nebo otevři PLY.");
     else if(selected||(!A.scan&&!A.file&&scans.length))selectA(selected||scans[0],null);
@@ -394,7 +408,7 @@ function fitView(){
   // Robust bounds keep isolated returns from shrinking the workshop to a dot.
   const [u,v,e]=Cloud.basis(yaw,pitch),cut=cuts.indexOf($("cut").value);
   const xs=[],ys=[];
-  const sets=mode==="merge"&&registered?[activePoints,registered]:[activePoints];
+  const sets=automatic()?assembly.layers(activePoints).map(l=>l[0]):mode==="merge"&&registered?[activePoints,registered]:[activePoints];
   for(const p of sets){
     const step=3*Math.max(1,Math.floor(p.length/36000));
     for(let i=0;i<p.length;i+=step){
@@ -583,7 +597,7 @@ $("alignWalls").onclick=()=>{
 $("yaw").oninput=()=>{view=null;yaw=Number($("yaw").value);syncAngle();render();};
 for(const el of document.querySelectorAll("[data-view]"))el.onclick=()=>setView(el.dataset.view);
 for(const el of document.querySelectorAll("[data-tab]"))el.onclick=()=>tabs(el.dataset.tab);
-$("filter").onchange=()=>{clearMarks();cancelMatch();update();};
+$("filter").onchange=()=>{assembly.reset();clearMarks();cancelMatch();update();};
 $("color").onchange=$("size").oninput=render;
 $("cut").onchange=()=>{clearMarks();render();};
 $("history").onchange=()=>{const s=scans.find(s=>s.id===$("history").value);if(s)selectA(s,null);};
@@ -604,6 +618,7 @@ $("match").onclick=()=>{
 $("save").onclick=()=>saveMerged();
 $("saveView").onclick=()=>saveMerged(true);
 function toggleZ(slot){
+  if(slot===A)assembly.reset();
   const clouds=slot===A?new Set([A.stored,...A.cache.values()]):new Set([B.points]);
   for(const p of clouds)if(p){
     Cloud.flipZ(p);

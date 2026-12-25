@@ -7,6 +7,7 @@
 <script defer src="/studio/points.js"></script>
 <script defer src="/studio/three.js"></script>
 <script defer src="/studio/gallery.js"></script>
+<script defer src="/studio/assembly.js"></script>
 <script defer src="/studio/studio.js"></script>
 </head>
 <body>
@@ -73,7 +74,19 @@
 </section>
 <aside>
   <section id="join" hidden>
-    <h2>Složit dva skeny</h2>
+    <h2>Složení stanovišť</h2>
+    <div class="row"><button id="autoMode" aria-pressed="true">Automaticky · ICP</button><button id="pairMode" aria-pressed="false">Ručně · 2</button></div>
+    <div id="autoPanel">
+      <p>První sken zůstane pevný. Další přidávej podle trasy tak, aby se sousední pohledy překrývaly.</p>
+      <div id="stations"></div>
+      <label>Přidat z historie<select id="addStation"></select></label>
+      <input id="stationFiles" type="file" accept=".ply" multiple hidden>
+      <div class="row"><button id="addFiles">+ PLY z disku</button><button id="alignICP" class="accent" disabled>Spojit přes ICP</button></div>
+      <p id="icpInfo" role="status"></p>
+      <p id="icpHint" hidden>Shoda udává podíl vzorku do 5 cm od mapy. Odchylka RMS platí jen pro tyto body. Ověř rohy v půdorysu i z boku. Zaškrtnuté vrstvy půjdou do exportu.</p>
+      <div class="row" id="icpActions" hidden><button id="saveICP" class="accent">Sloučené PLY</button></div>
+    </div>
+    <div id="pairPanel" hidden>
     <label>Druhý sken<select id="secondary"></select></label>
     <div class="row"><button id="openB">PLY z disku</button><input id="fileB" type="file" accept=".ply" hidden><button id="match">Spojit podle bodů</button></div>
     <p id="guide"></p>
@@ -86,6 +99,7 @@
       <label>Z (cm)<input id="tz" type="number" step="1" value="0"></label>
     </div>
     <div class="row"><button id="undo">Vynulovat</button><button class="accent" id="save">Sloučené PLY</button></div>
+    </div>
   </section>
   <section>
     <h2>Zobrazení</h2>
