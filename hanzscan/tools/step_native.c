@@ -89,7 +89,7 @@ static int until(struct shared *s,int64_t deadline,uint32_t lease) {
     }
 }
 // Match turntable.hd_rate for both directions, including odd widths.
-static double hd_rate(int i, int spr, const double *rates, unsigned nr, int ramp) {
+static double hd_rate(int i, int spr, const double *rates, unsigned nr, int ramp, double cap) {
     int width = ramp < 2 ? 2 : ramp;
     if (width > spr/2) width = spr/2;
     int turn = i/spr, offset = i%spr, left = offset < spr/2;
@@ -100,7 +100,7 @@ static double hd_rate(int i, int spr, const double *rates, unsigned nr, int ramp
     if (other < 0 || (unsigned)other >= nr) {
         double start = target/2;
         if (start < 1) start = 1;
-        if (start > 100) start = 100;
+        if (start > cap) start = cap;
         double t = (double)distance/width;
         return start + (target-start)*(t*t*(3-2*t));
     }
@@ -110,11 +110,14 @@ static double hd_rate(int i, int spr, const double *rates, unsigned nr, int ramp
 }
 #ifdef HS_TEST
 double test_hd_rate(int i, int spr, const double *rates, unsigned nr, int ramp) {
-    return hd_rate(i,spr,rates,nr,ramp);
+    return hd_rate(i,spr,rates,nr,ramp,100.);
+}
+double test_soft_rate(int i, int spr, const double *rates, unsigned nr, int ramp, double cap) {
+    return hd_rate(i,spr,rates,nr,ramp,cap);
 }
 #endif
 static int run_profile(int fd, struct shared *s,uint32_t size,uint32_t lease,
-             int delta,double lo,double hi,int ramp, int spr, const double *rates, unsigned nr) {
+             int delta,double lo,double hi,int ramp, int spr, const double *rates, unsigned nr, double cap) {
     // All turns share this clock. No DIR, IPC, or ramp reset at a seam.
     if (spr) {
         if (spr<200 || spr>100000 || delta < -100*spr || delta > 100*spr ||
@@ -129,7 +132,7 @@ static int run_profile(int fd, struct shared *s,uint32_t size,uint32_t lease,
     int64_t deadline=now_ns(),prev=0,prev_period=0;
     for (int i=0;i<n;i++) {
         int k=i<n-1-i?i:n-1-i;
-        double rate=nr?hd_rate(i,spr,rates,nr,ramp):lo+(hi-lo)*(k<ramp?(double)k/ramp:1.);
+        double rate=nr?hd_rate(i,spr,rates,nr,ramp,cap):lo+(hi-lo)*(k<ramp?(double)k/ramp:1.);
         int64_t period=(int64_t)(1000000000./rate+.5);
         if ((rc=until(s,deadline,lease))) break;
         if ((rc=set_step(fd,1))) break;
@@ -164,11 +167,17 @@ static int run_profile(int fd, struct shared *s,uint32_t size,uint32_t lease,
 
 int step_run(int fd,struct shared *s,uint32_t size,uint32_t lease,
              int delta,double lo,double hi,int ramp) {
-    return run_profile(fd,s,size,lease,delta,lo,hi,ramp,0,NULL,0);
+    return run_profile(fd,s,size,lease,delta,lo,hi,ramp,0,NULL,0,100.);
 }
 
 int step_turns(int fd,struct shared *s,uint32_t size,uint32_t lease,
                int delta,double lo,double hi,int ramp,int spr,const double *rates,unsigned nr) {
     if (!spr) return -EINVAL;
-    return run_profile(fd,s,size,lease,delta,lo,hi,ramp,spr,rates,nr);
+    return run_profile(fd,s,size,lease,delta,lo,hi,ramp,spr,rates,nr,100.);
+}
+
+int step_turns_soft(int fd,struct shared *s,uint32_t size,uint32_t lease,
+                    int delta,double lo,double hi,int ramp,int spr,const double *rates,unsigned nr,double cap) {
+    if (!spr || !nr || !(cap>=1 && cap<=100)) return -EINVAL;
+    return run_profile(fd,s,size,lease,delta,lo,hi,ramp,spr,rates,nr,cap);
 }

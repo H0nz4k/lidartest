@@ -11,10 +11,12 @@ if grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-hub-uart-hold.sh --ve
     extra=(--defer)
     name=orbis_hub_hold_server.py
     launcher=start-orbis-hub-uart-hold.sh
+    v123=6556a969f266b260699ce2d0475dd4a2d9195f89159c07429ee7b867fd8f6800
     old=f2e771bc814997efb12f90bf53ad89899b246d8f87b6ef4b3de1c3143f7faa49
 elif grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-uart-hold.sh --verified-360" "$unit"; then
     name=orbis_hold_server.py
     launcher=start-orbis-uart-hold.sh
+    v123=f5c2b92600609c62b260a56333d16ede31f62ba924dc5481bd009567e6f5b315
     old=048c77aaf0db2ff5e19f939d507bc0f20400e70e663fb8f3a134afad4978fdeb
 else
     echo 'Nenalezena instalace ORBIS UART HOLD 360. Nic nezměněno.' >&2
@@ -23,7 +25,22 @@ fi
 tmp=$(mktemp -d "$lib/.hold.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/hanzscan"/{tools,scripts,web}
-for file in tools/rpi_scan_server.py scripts/start-rpi-v12.sh web/rpi.html; do
+files=(rpi_scan_server.py native_step.py dma_step.py turntable.py step_native.c)
+declare -A known=(
+    [rpi_scan_server.py]=04f07aad70977a6de686676c609b0f127096508a95ff84aeb214b17a93ced661
+    [native_step.py]=69d1eeee2f5ca86fa7c528bfbffbe7be1a11f577ffb246772f49f6d36ec5ac00
+    [dma_step.py]=c6f851a2341d17768a1d4dc317f48ed8929865b97e39bc9fca8500eb4c258823
+    [turntable.py]=312a873cd1511e40e5ed6d8ebb2d74b2471a408f8646ead2152c8f717c062c58
+    [step_native.c]=a36f94c1a5a40d1061626f5447acaf8218c26fd0bf1e7c494c5d4c76e987be5a
+)
+for f in "${files[@]}"; do
+    if ! cmp -s "../hanzscan/tools/$f" "$root/tools/$f"; then
+        echo "${known[$f]}  $root/tools/$f" | sha256sum -c - || { echo "Lokálně změněný $f. Nic nezměněno."; exit 1; }
+    fi
+    cp "../hanzscan/tools/$f" "$tmp/hanzscan/tools/"
+done
+gcc -O2 -Wall -Wextra -std=c11 -fPIC -shared "$tmp/hanzscan/tools/step_native.c" -o "$tmp/step.so"
+for file in scripts/start-rpi-v12.sh web/rpi.html; do
     cp "$root/$file" "$tmp/hanzscan/$file"
 done
 python3 -m zipapp panel -c -o "$tmp/panel.pyz"
@@ -31,9 +48,9 @@ python3 "$tmp/panel.pyz" --prepare "$tmp" --serial /dev/serial0 --hold "${extra[
 cmp "$tmp/hanzscan/scripts/$launcher" "$root/scripts/$launcher"
 src="$tmp/hanzscan/tools/$name"
 dest="$root/tools/$name"
-python3 -m py_compile "$src"
+python3 -m py_compile "$tmp"/hanzscan/tools/*.py
 if ! cmp -s "$src" "$dest"; then
-    echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
+    echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
 fi
 python3 - <<'PY'
 import json,urllib.request
@@ -44,7 +61,11 @@ if not (s.get('state') in ('idle','complete','ready') and s.get('hold') and s.ge
 PY
 backup=$(mktemp -d "$HOME/orbis-backup.XXXXXXXX")
 cp -p "$dest" "$lib/panel.pyz" "$backup/"
+for f in "${files[@]}"; do cp -p "$root/tools/$f" "$backup/"; done
 echo "Záloha $backup"
+for f in "${files[@]}"; do
+    mv -f "$tmp/hanzscan/tools/$f" "$root/tools/$f"
+done
 mv -f "$src" "$dest"
 mv -f "$tmp/panel.pyz" "$lib/panel.pyz"
-echo 'ORBIS 1.2.3 připraven pro příští start.'
+echo 'ORBIS 1.2.4 připraven pro příští start.'

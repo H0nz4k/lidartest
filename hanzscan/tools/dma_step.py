@@ -90,7 +90,7 @@ class DmaStep:
         finally:
             self.pi.stop()
 
-    def run(self, delta, profile, history, stop, beat, pulses, lease, *, turn_steps=0, speeds=()):
+    def run(self, delta, profile, history, stop, beat, pulses, lease, *, turn_steps=0, speeds=(), cap=None):
         pi, lib = self.pi, self.lib
         count, sign = abs(delta), 1 if delta > 0 else -1
         lo, hi, ramp = profile
@@ -99,7 +99,7 @@ class DmaStep:
 
         width = hd_width(turn_steps, ramp)
         def period(i):
-            rate = hd_rate(i, turn_steps, speeds, width) if speeds else pulse_rate(i, count, ramp, lo, hi)
+            rate = hd_rate(i, turn_steps, speeds, width, cap) if speeds else pulse_rate(i, count, ramp, lo, hi)
             if not 1 <= rate <= 3200:
                 raise ValueError("DMA vyžaduje 1–3200 STEP/s")
             return round(1_000_000 / rate)

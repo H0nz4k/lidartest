@@ -363,6 +363,21 @@ def sweep_plan(cfg,data,passes,steps):
             seconds=steps/lo if lo==hi else sum(1/pulse_rate(i,steps,ramp,lo,hi) for i in range(steps))
             cfg.pass_seconds=(seconds,)*passes
     cfg.pass_steps=steps
+    cfg.start_mode=data.get("start_mode","standard")
+    cfg.start_cap=None
+    cfg.turn_rates=cfg.pass_speeds
+    if cfg.start_mode!="standard":
+        modes={"gentle":(30.,1200),"extra":(15.,1500)}
+        if not isinstance(cfg.start_mode,str) or cfg.start_mode not in modes or not getattr(cfg,"one_way",False):
+            raise ValueError("Neplatný rozjezd točny")
+        cap,width=modes[cfg.start_mode]
+        # Share the HD clock for constant-rate profiles without changing HD metadata.
+        cfg.turn_rates=cfg.pass_speeds or (cfg.motor_max_speed,)*passes
+        cfg.start_cap=max(1.,min(cap,cfg.motor_min_speed*cap/50))
+        cfg.motor_min_speed=min(cfg.start_cap,hd_start(cfg.turn_rates[0]))
+        cfg.requested_ramp=width
+        cfg.motor_ramp=hd_width(steps,width)
+        cfg.pass_seconds=hd_durations(steps,cfg.turn_rates,cfg.motor_ramp,cfg.start_cap)
 
 
 def sweep_status(cfg,pulses):
@@ -374,9 +389,10 @@ def sweep_status(cfg,pulses):
     if leg<len(durations):
         remaining-=durations[leg]*offset/cfg.pass_steps
     speed=None
-    if cfg.pass_speeds and leg<len(cfg.pass_speeds):
-        target=cfg.pass_speeds[leg]
-        speed=(hd_rate(pulses,cfg.pass_steps,cfg.pass_speeds,cfg.motor_ramp)
+    rates=getattr(cfg,"turn_rates",cfg.pass_speeds)
+    if rates and leg<len(rates):
+        target=rates[leg]
+        speed=(hd_rate(pulses,cfg.pass_steps,rates,cfg.motor_ramp,getattr(cfg,"start_cap",None))
                if getattr(cfg,"one_way",False) else
                pulse_rate(offset,cfg.pass_steps,cfg.motor_ramp,hd_start(target),target))
         speed=round(speed,2)
@@ -387,7 +403,7 @@ def sweep_status(cfg,pulses):
                 base_speed=cfg.pass_speeds[0] if cfg.pass_speeds else None,
                 arc=getattr(cfg,"arc",None),one_way=getattr(cfg,"one_way",False),
                 direction=getattr(cfg,"direction",None),passes=len(durations),
-                speed=speed,ramp=getattr(cfg,"requested_ramp",None),
+                speed=speed,start_mode=getattr(cfg,"start_mode","standard"),ramp=getattr(cfg,"requested_ramp",None),
                 remaining_s=math.ceil(max(0,remaining)),total_s=round(sum(durations)))
 
 
@@ -625,7 +641,8 @@ class Motor:
             one_way=getattr(self.args,"one_way",False)
             self.step.run(delta,(minimum,maximum,ramp),history,self.stop_flag,self.beat,shared,WORKER_LEASE_MS,
                           turn_steps=self.args.steps_per_rev if one_way else 0,
-                          speeds=self.args.pass_speeds if one_way else ())
+                          speeds=getattr(self.args,"turn_rates",self.args.pass_speeds) if one_way else (),
+                          **({"cap":self.args.start_cap} if one_way and getattr(self.args,"start_cap",None) else {}))
             self.pulses=shared.value
             guard()
             return
@@ -1464,8 +1481,9 @@ class Controller:
                 step_engine=step_engine(args),
                 voxel_mm=args.voxel_mm,color_mode=args.color_mode,align_requested=args.align,
                 filter_mode=args.filter_mode,mirror_y=args.mirror_y,flip_z=args.flip_z,pass_counts=[0]*len(positions),
+                start_mode=args.start_mode,start_cap=args.start_cap,
                 pass_speeds=args.pass_speeds,planned_motion_s=sum(args.pass_seconds),
-                hd_curve=("smoothstep" if args.one_way else "linear") if args.pass_speeds else None,
+                hd_curve=("smoothstep" if args.one_way else "linear") if args.turn_rates else None,
                 requested_arc=abs(positions[0])*360/args.steps_per_rev,
                 direction="right" if positions[0]<0 else "left",
                 reverse_dir=bool(getattr(args,"reverse",False)),right_dir_high=dir_high(-1,args),

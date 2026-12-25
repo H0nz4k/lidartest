@@ -3,7 +3,7 @@ import argparse, queue, json, secrets, shutil, subprocess, signal, urllib.reques
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from math import sin,cos,radians,hypot,atan2,degrees
-VERSION='1.2.3'
+VERSION='1.2.4'
 PANEL='Panel v'+VERSION
 now=time.monotonic
 BG='#05121e';FG='#effaff';M='#60f5cb';B='#63caff';Y='#ffc66a';R='#ff8875';P='#122c40';G='#94b3c9'
@@ -255,8 +255,8 @@ class API:
             if r.status!=200:raise ValueError(obj.get('error','HTTP '+str(r.status)))
             return obj
         finally:h.close()
-def desc(p):
-    return str(p['passes'])+'× 360°  ·  '+('HD '+str(p['hd_speed']) if p['high_density'] else '100–350')+'  ·  '+str(p['voxel_mm'])+' mm'
+def desc(p,mode='standard'):
+    return str(p['passes'])+'× 360°  ·  '+('HD '+str(p['hd_speed']) if p['high_density'] else {'standard':'100–350','gentle':'30–350','extra':'15–350'}[mode])+'  ·  '+str(p['voxel_mm'])+' mm'
 def reason(s):
     if not s.get('state'):return 'Server 8768 nedostupný'
     if s['state'] not in ('idle','ready','complete','stopped','error'):return 'Skener je obsazený'
@@ -274,7 +274,9 @@ from zoneinfo import ZoneInfo
 PRAGUE=ZoneInfo("Europe/Prague")
 import tempfile
 MENU=['Skenovat','Vodováha','Profily','Skeny','Připojení','Diagnostika','Nastavení','Systém']
-DEFAULT=dict(profile='',delay=5,reverse=False,tolerance=.5,field=False)
+MODES=('standard','gentle','extra')
+LABELS=('Standardní','Jemný','Extra jemný')
+DEFAULT=dict(start_mode='standard',profile='',delay=5,reverse=False,tolerance=.5,field=False)
 def archive(root):
     data=[]
     for f in sorted(root.glob('*/metadata.json'),reverse=True):
@@ -299,6 +301,7 @@ class Panel:
             for key,default in DEFAULT.items():
                 if type(cfg.get(key)) is type(default):self.cfg[key]=cfg[key]
         except (ValueError,AttributeError,OSError):pass
+        if self.cfg['start_mode'] not in MODES:self.cfg['start_mode']='standard'
         if self.cfg['delay'] not in (0,3,5,10):self.cfg['delay']=5
         if self.cfg['tolerance'] not in (.3,.5,1.):self.cfg['tolerance']=.5
         self.s={};self.page='home';self.pos=collections.defaultdict(int);self.items=[]
@@ -370,8 +373,11 @@ class Panel:
                     if self.page!='count':return
                     err=self.warning() if self.series else reason(self.s)
                     if err:self.notify(err,'Start zrušen');return
+                    mode=self.cfg['start_mode']
+                    if mode!='standard' and not self.s.get('soft_start') and not self.demo:
+                        self.notify('Aktualizuj server ORBIS');return
                     self.own=True;self.page='run'
-                    self.accept(self.api.call('sweep',self.items[self.sel][1]),t)
+                    self.accept(self.api.call('sweep',dict(self.items[self.sel][1],start_mode=mode)),t)
                     self.next_poll=0
                 except ValueError as exc:
                     self.own=False;self.notify(exc)
@@ -383,12 +389,15 @@ class Panel:
         if p=='home':return 'HLAVNÍ MENU',MENU,reason(self.s) or 'Připraveno  ·  360°'
         if p=='scan':
             name,b=self.items[self.sel]
-            return name,['Terénní série' if c['field'] else 'Spustit sken','Změnit profil','Vodováha','Odklad   '+str(c['delay'])+' s','Zpět'],desc(b)
+            return name,['Terénní série' if c['field'] else 'Spustit sken','Změnit profil','Vodováha','Odklad   '+str(c['delay'])+' s','Zpět'],'Rozjezd · '+LABELS[MODES.index(c['start_mode'])]
         if p=='profiles':
             i=self.pos[p]
-            return 'PROFILY TOČNY',[n for n,_ in self.items]+['Zpět'],desc(self.items[i][1]) if i<len(self.items) else 'Zpět'
+            return 'PROFILY TOČNY',[n for n,_ in self.items]+['Zpět'],desc(self.items[i][1],c['start_mode']) if i<len(self.items) else 'Zpět'
         if p=='settings':
-            return 'NASTAVENÍ',['Terén   '+('zapnutý' if c['field'] else 'vypnutý'),'Odklad   '+str(c['delay'])+' s','Tolerance   '+str(c['tolerance'])+'°','Směr   '+('opačný' if c['reverse'] else 'běžný'),'Kalibrace IMU',('Uvolnit hlavu' if self.s.get('hold') else 'Zapnout HOLD') if 'hold' in self.s else 'HOLD nedostupný','Zpět'],'Stiskem změnit'
+            return 'NASTAVENÍ',['Terén   '+('zapnutý' if c['field'] else 'vypnutý'),'Odklad   '+str(c['delay'])+' s','Tolerance   '+str(c['tolerance'])+'°','Směr   '+('opačný' if c['reverse'] else 'běžný'),'Kalibrace IMU',('Uvolnit hlavu' if self.s.get('hold') else 'Zapnout HOLD') if 'hold' in self.s else 'HOLD nedostupný','Rozjezd · '+LABELS[MODES.index(c['start_mode'])],'Zpět'],'Stiskem změnit'
+        if p=='ramp':
+            items=[('●  ' if c['start_mode']==key else '    ')+label for key,label in zip(MODES,LABELS)]
+            return 'ROZJEZD',items+['Zpět'],('Původní nastavení','S-křivka · 1 200 µkroků','S-křivka · 1 500 µkroků','Beze změny')[self.pos[p]]
         if p=='archive':return 'SKENY  /  PRAHA',[r[0] for r in self.records]+['Zpět'],f'{len(self.records)} uložených na Pi'
         if p=='system':return 'SYSTÉM',['Informace','Restart panelu','Zpět'],PANEL
     def ask(self,action):
@@ -397,7 +406,7 @@ class Panel:
         self.series=False;self.down=None
         if self.page in ('level','profiles'):
             self.page='scan' if getattr(self,'from_scan',False) else 'home';return
-        self.page={'record':'archive','about':'system','question':'home','count':'scan','field':'scan','saved':'scan'}.get(self.page,'home')
+        self.page={'ramp':'settings','record':'archive','about':'system','question':'home','count':'scan','field':'scan','saved':'scan'}.get(self.page,'home')
     def event(self,e,t):
         if e=='press':
             if self.page=='run':
@@ -439,6 +448,15 @@ class Panel:
             self.from_scan=True;self.pos['profiles']=self.sel;self.page='profiles' if i==1 else 'level'
         elif (p=='scan' and i==3) or (p=='settings' and i==1):
             values=[0,3,5,10];c['delay']=values[(values.index(c['delay'])+1)%4];self.save()
+        elif p=='settings' and i==6:
+            self.pos['ramp']=MODES.index(c['start_mode']);self.page='ramp'
+        elif p=='ramp' and i<3:
+            old=c['start_mode'];c['start_mode']=MODES[i]
+            try:self.save()
+            except OSError:
+                c['start_mode']=old
+                raise
+            self.page='settings'
         elif p=='settings' and i==5:
             if 'hold' not in self.s:self.notify('Spusť server s HOLD');return
             self.ask('free' if self.s['hold'] else 'hold')
@@ -484,7 +502,7 @@ class Panel:
             action=self.action
             if action in ('start','series'):
                 name,b=self.items[self.sel]
-                s.update(title=name,lines=['Volná dráha 360°?','Nula a kabely ověřeny?',desc(b)],action='Přejít na vodováhu' if action=='series' else 'Potvrdit start')
+                s.update(title=name,lines=['Volná dráha 360°?','Nula a kabely ověřeny?',desc(b,self.cfg['start_mode'])],action='Přejít na vodováhu' if action=='series' else 'Potvrdit start')
             elif action=='hold':s.update(title='Zapnout HOLD?',lines=['Hlava se může pohnout.','Zkontroluj volnou osu.'],action='Držet hlavu')
             elif action=='free':s.update(title='Uvolnit hlavu?',lines=['Podepři hlavu.','Osa se může protočit.'],action='Uvolnit')
             elif action=='level':s.update(title='Kalibrace IMU',lines=['Polož na rovný podklad.','Přepíšeš uloženou nulu.'],action='Uložit nulu')
@@ -665,7 +683,7 @@ def add_hold(s):
     edit('    """Job-scoped GPIO worker. Idle/STOP always run pinctrl in the parent."""','    """STOP releases the motor worker and parks GPIO."""')
     edit('class Controller:\n','class Controller:\n'+HOLD_METHODS)
     edit('        self.closing = False','        self.closing = False\n        self.hold_token=None\n        self.hold_wanted=False')
-    edit('info=dict(**self.sensors.status(),','info=dict(**self.sensors.status(),hold=self.hold_token is not None,continuous_hold=True,')
+    edit('info=dict(**self.sensors.status(),','info=dict(**self.sensors.status(),hold=self.hold_token is not None,continuous_hold=True,soft_start=True,')
     edit('                self.motor.en.on()', '                self.begin_motion()',2)
     edit('            self.zero_owner = None\n            self.cancel.set()', '            self.zero_owner = None\n            self.cancel.set()\n            self.hold_wanted=False')
     edit('                    self.motor.off()\n                except Exception as exc:\n                    failure', '                    self.end_hold()\n                except Exception as exc:\n                    failure')

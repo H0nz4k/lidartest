@@ -28,7 +28,7 @@ def hd_width(steps, ramp):
     return min(max(2, ramp), steps // 2)
 
 
-def hd_rate(i, steps, rates, width):
+def hd_rate(i, steps, rates, width, cap=None):
     """Cubic ease at either end and across seams. Match step_native.c."""
     turn, offset = divmod(i, steps)
     left = offset < steps // 2
@@ -39,6 +39,8 @@ def hd_rate(i, steps, rates, width):
     other = turn - 1 if left else turn + 1
     if not 0 <= other < len(rates):
         start = hd_start(target)
+        if cap is not None:
+            start = min(start, cap)
         t = distance / width
         return start + (target - start) * (t * t * (3 - 2 * t))
     # Sample at pulse centres, symmetrically around the boundary.
@@ -48,7 +50,7 @@ def hd_rate(i, steps, rates, width):
     return target + (rates[other] - target) * (t * t * (3 - 2 * t))
 
 
-def hd_durations(steps, rates, width):
+def hd_durations(steps, rates, width, cap=None):
     """Sum only the two changing regions. Repeated turns share the result."""
     cache = {}
     result = []
@@ -60,7 +62,7 @@ def hd_durations(steps, rates, width):
             a, b = j * steps, (j+1) * steps
             seconds = (steps-left-right) / rate
             for region in (range(a, a+left), range(b-right, b)):
-                seconds += sum(1 / hd_rate(i, steps, rates, width) for i in region)
+                seconds += sum(1 / hd_rate(i, steps, rates, width, cap) for i in region)
             cache[key] = seconds
         result.append(cache[key])
     return tuple(result)
