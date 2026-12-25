@@ -483,11 +483,20 @@ def dir_high(delta,args):
     return (delta < 0) != bool(getattr(args,"reverse",False))
 
 
+def step_engine(args):
+    if getattr(args, "dma", False):
+        return "DMA"
+    return "C" if getattr(args, "native_step", None) else "Python"
+
+
 class Motor:
     def __init__(self, args):
         from gpiozero import OutputDevice, DigitalInputDevice
         self.en = OutputDevice(25,active_high=False,initial_value=False)
-        if getattr(args,"native_step",None):
+        if step_engine(args) == "DMA":
+            from dma_step import DmaStep
+            self.step = DmaStep(self.en.off)
+        elif getattr(args,"native_step",None):
             from native_step import NativeStep
             self.step=NativeStep(args.native_step)
         else:
@@ -508,12 +517,18 @@ class Motor:
         self.dir.value = dir_high(delta,self.args)
         # Let the rotor settle once on enable. DIR changes during a sweep
         # have a separate, short setup interval, not another 100 ms hold.
-        time.sleep(.1 if self.pulses == 0 else .001)
+        if step_engine(self.args)=="DMA" and not self.pulses:
+            until=time.monotonic()+.1
+            while time.monotonic()<until:
+                guard()
+                time.sleep(.002)
+        else:
+            time.sleep(.1 if self.pulses == 0 else .001)
         count = abs(delta)
         minimum,maximum,ramp = motor_profile(self.args)
         history=getattr(self,"history",None)
         shared=getattr(self,"shared_pulses",None)
-        if getattr(self.args,"native_step",None):
+        if step_engine(self.args) != "Python":
             one_way=getattr(self.args,"one_way",False)
             self.step.run(delta,(minimum,maximum,ramp),history,self.stop_flag,self.beat,shared,WORKER_LEASE_MS,
                           turn_steps=self.args.steps_per_rev if one_way else 0,
@@ -700,6 +715,7 @@ class MotorProcess:
         self.en=self
         self.lifecycle=threading.RLock()
         self.ipc_lock=threading.Lock()
+        self.dma_fault=False
         self.pin_state=self.park()
 
     @property
@@ -801,11 +817,15 @@ class MotorProcess:
                     process.join(.5)
                 if process.is_alive():
                     raise RuntimeError("Motorový proces nelze ukončit – odpoj VMOT")
+                if step_engine(self.args)=="DMA" and (process.exitcode or self.enabled.value):
+                    self.dma_fault=True
                 self.process,self.pipe=None,None
                 if pipe is not None:
                     pipe.close()
             self.enabled.value=0
             self.pin_state=self.park()
+            if self.dma_fault:
+                self.pin_state.update(ok=False,summary="Ukončení DMA nepotvrzeno, odpoj VMOT a ověř pigpiod")
             if not self.pin_state["ok"]:
                 raise RuntimeError(self.pin_state["summary"])
 
@@ -950,7 +970,7 @@ class Controller:
                         captured_frames=scan.meta.get("captured_frames",0) if scan else 0,
                         scan=scan.meta["id"] if scan else None,export=bool(scan and (scan.path/"scan.ply").exists()),
                         sweep=sweep_status(self.settings,getattr(self.motor,"pulses",0)) if self.operation=="sweep" else {},
-                        step_engine="C" if getattr(self.args,"native_step",None) else "Python",
+                        step_engine=step_engine(self.args),
                         color_export=bool(scan and (scan.path/"color.ply").exists()),
                         voxel_mm=scan.meta.get("voxel_mm",10) if scan else 10,
                         filter_mode=scan.meta.get("filter_mode","voxel") if scan else "voxel",
@@ -976,7 +996,7 @@ class Controller:
             raise ValueError("Neplatný režim točny")
         if settings.one_way:
             if (kind!="sweep" or not getattr(self.args,"verified_360",False)
-                    or not getattr(self.args,"native_step",None) or self.args.limits):
+                    or step_engine(self.args) == "Python" or self.args.limits):
                 raise ValueError("Točna vyžaduje samostatné spuštění s --verified-360")
             if data.get("confirmed") is not True:
                 raise ValueError("Potvrď volnou točnu bez kabelů přes osu")
@@ -1142,6 +1162,9 @@ class Controller:
         status,error,position="complete",None,0
         last_flush=time.monotonic()
         args=self.settings
+        # Keep acquisition independent of pigpiod notification delivery.
+        frames=deque()
+        dma=step_engine(args)=="DMA"
         clock=FrameClock(args.pass_steps,skip_idle=args.one_way)
 
         def flush():
@@ -1164,9 +1187,20 @@ class Controller:
                     raise RuntimeError("Přetečení fronty LiDARu")
             while True:
                 try:
-                    received,frame=stream.queue.get_nowait()
+                    frames.append(stream.queue.get_nowait())
                 except queue.Empty:
                     break
+            # Process up to the latest confirmed edge. A later callback may
+            # otherwise change the yaw of rows already written to disk.
+            history=self.motor.history
+            if dma:
+                stamp=history.time[(history.count.value-1)%history.SIZE]
+            while frames:
+                if dma and end_time is None:
+                    ahead=(round(frames[0][0]*1e6)-stamp)&history.MASK
+                    if 0 < ahead < 0x80000000:
+                        break
+                received,frame=frames.popleft()
                 # Ignore new frames during driver parking and GPIO readback.
                 if end_time is not None and received>end_time:
                     continue
@@ -1192,7 +1226,7 @@ class Controller:
                 mode="continuous",passes=0,passes_requested=len(positions),one_way=args.one_way,
                 hall_enabled=args.one_way and getattr(args,"hall_index",False),
                 background=args.background,high_density=bool(args.pass_speeds),
-                step_engine="C" if getattr(args,"native_step",None) else "Python",
+                step_engine=step_engine(args),
                 voxel_mm=args.voxel_mm,color_mode=args.color_mode,align_requested=args.align,
                 filter_mode=args.filter_mode,flip_z=args.flip_z,pass_counts=[0]*len(positions),
                 pass_speeds=args.pass_speeds,planned_motion_s=sum(args.pass_seconds),
@@ -1200,7 +1234,8 @@ class Controller:
                 direction="right" if positions[0]<0 else "left",
                 reverse_dir=bool(getattr(args,"reverse",False)),right_dir_high=dir_high(-1,args),
                 captured_frames=0,unmatched_points=0,
-                timing="estimated UART frame/point time matched to commanded STEP history",
+                timing=("estimated UART time matched to sampled GPIO23 edges (no encoder)"
+                        if dma else "estimated UART frame/point time matched to commanded STEP history"),
                 motor_profile=motor_profile(args)))
             with self.lock:
                 self.scan,self.cloud=scan,[]
@@ -1490,7 +1525,9 @@ def main():
     p.add_argument("--port",type=int,default=8768)
     p.add_argument("--serial",default=DEFAULT_SERIAL,help="UART GPIO (default) or USB adapter /dev/ttyUSB0")
     p.add_argument("--data",type=Path,default=Path.home()/"hanzscan-data")
-    p.add_argument("--native-step",type=Path,help="Native Linux GPIO23 STEP library for Pi 3B+")
+    engine=p.add_mutually_exclusive_group()
+    engine.add_argument("--dma",action="store_true",help="GPIO23 waves on dedicated local pigpiod (Pi 3B+)")
+    engine.add_argument("--native-step",type=Path,help="Native Linux GPIO23 STEP library for Pi 3B+")
     p.add_argument("--allow-motion",action="store_true")
     p.add_argument("--bench-test",action="store_true",help="Enable explicit 90-degree motor bench jogs; clear mechanical travel required")
     p.add_argument("--max-angle",type=float,default=10)
@@ -1516,8 +1553,13 @@ def main():
         p.error("--bench-test requires --allow-motion")
     if not 0<a.max_angle<=180 or (a.max_angle>10 and not (a.limits or a.verified_travel)) or not 200<=a.steps_per_rev<=100000 or not math.isfinite(a.theta_zero) or not all(math.isfinite(x) and abs(x)<=2 for x in a.pivot):
         p.error("Rozsah >10° vyžaduje --limits nebo --verified-travel; max 180°")
-    if a.verified_360 and not (a.allow_motion and a.native_step and not a.limits):
-        p.error("--verified-360 requires --allow-motion and --native-step without --limits")
+    if a.verified_360 and not (a.allow_motion and (a.native_step or a.dma) and not a.limits):
+        p.error("--verified-360 requires --allow-motion and (--native-step or --dma) without --limits")
+    if a.dma:
+        if not a.verified_360:
+            p.error("--dma requires --verified-360")
+        from dma_step import check_daemon
+        check_daemon()
     if a.hall_index and not a.verified_360:
         p.error("--hall-index requires --verified-360")
     a.data.mkdir(parents=True,exist_ok=True)

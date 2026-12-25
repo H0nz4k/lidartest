@@ -1,4 +1,4 @@
-# HanzScan 2.1 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.2 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -20,7 +20,7 @@ Počet je vždy konečný. Žádné automatické spuštění po zapnutí nebo ob
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.1 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.2 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -63,6 +63,34 @@ Skript vypíše adresu webu. Motor se při spuštění nerozjede. Pro starou kab
 ```bash
 bash hanzscan/scripts/start-rpi.sh --verified-travel
 ```
+
+## DMA pro GPIO23
+
+Na Pi 3B+ je volitelně dostupné časování STEP přes DMA. Stejné zapojení, EN a DIR zůstávají na GPIO25 a GPIO24. Použij vyhrazený lokální [pigpiod](https://abyz.me.uk/rpi/pigpio/pigpiod.html) s povoleným vzorkováním. Ostatní programy nesmí současně používat generátor vln, hardwarové PWM ani zvuk přes PCM/PWM. Klient potřebuje [wave_create_and_pad](https://abyz.me.uk/rpi/pigpio/python.html#wave_create_and_pad), například z python3-pigpio 1.78. Tento postup je určen pro Raspberry Pi OS s balíčkem pigpio.
+
+Po dokončení exportu a aktualizaci větve vypni VMOT. Jednorázově doinstaluj závislosti.
+
+```bash
+sudo apt update && sudo apt install -y pigpio python3-pigpio
+```
+
+Na vyhrazeném Pi bez jiného démona spusť po každém restartu lokální pigpiod. Maska povolí zápis jen na GPIO23. Pokud už démon běží, ověř jeho parametry a výhradní použití před spuštěním HanzScanu.
+
+```bash
+sudo pigpiod -l -x 0x00800000
+```
+
+```bash
+cd /opt/lidar/lidartest &&
+bash hanzscan/scripts/start-rpi.sh --verified-360 --dma
+```
+
+Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné volné dráze. Pro první zkoušku spusť 90° při 100 STEP/s a během pohybu stiskni STOP. Zkontroluj skutečné zastavení, uvolnění motoru a stav GPIO. Při pochybnostech odpoj VMOT. Po zastavení nastav novou výchozí polohu. Pro srovnání s C zkus jednu otáčku vpravo, HD vypnuto, minimum 100 a maximum 200 STEP/s, rampa 200. Při 3200 STEP na otáčku trvá přibližně 16,78 s.
+
+- DMA vysílá dva navazující konečné bloky, každý typicky kolem 120 ms. Při nízké rychlosti může trvat až jednu periodu navíc. Vysoká úroveň trvá 50 µs. Žádné nekonečné opakování. Během přípravy dalšího bloku LiDAR dál měří.
+- Zpětný odečet hran GPIO23 určuje čas a počet STEP. Zpracování rámců čeká na potvrzenou časovou osu, motor na LiDAR nečeká. U přerušeného pohybu může několik posledních hlášení chybět. Mechanická poloha zůstává odhadem.
+- STOP a ukončení serveru deaktivují EN, přeruší vysílání a nastaví STEP LOW. Rodič po ukončení procesu znovu nastaví a zkontroluje oba piny. Při výpadku démona nelze zaručit okamžité ukončení DMA. Při nepotvrzeném ukončení odpoj VMOT, ověř démona a restartuj server. Fyzický vypínač zůstává nutný.
+- Skript před výměnou serveru ověřuje připojení k démonu. K původnímu řízení v C se po dokončení práce vrať příkazem `bash hanzscan/scripts/start-rpi.sh --verified-360`. Parametry jako `--reverse` zadej znovu.
 
 ## První otáčka
 

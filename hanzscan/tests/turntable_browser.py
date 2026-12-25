@@ -5,6 +5,7 @@ import threading
 from playwright.sync_api import sync_playwright
 from test_rpi_scan_server import ThreadingHTTPServer, handler
 from test_turntable import simulator
+from test_dma import dma_simulator
 
 
 def check(browser, base):
@@ -46,9 +47,9 @@ def check(browser, base):
     page.close()
 
 
-def main():
+def run(factory):
     with tempfile.TemporaryDirectory() as root:
-        ctrl=simulator(root)
+        ctrl=factory(root)
         with ThreadingHTTPServer(("127.0.0.1",0),handler(ctrl)) as srv:
             threading.Thread(target=srv.serve_forever,daemon=True).start()
             try:
@@ -59,8 +60,9 @@ def main():
             finally:
                 ctrl.shutdown()
                 srv.shutdown()
-    print("PASS: mobile selection, START, detached reload, progress and STOP")
+    print(factory.__name__, "PASS: mobile selection, START, detached reload, progress and STOP")
 
 
 if __name__=="__main__":
-    main()
+    run(simulator)
+    run(dma_simulator)

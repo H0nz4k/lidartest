@@ -5,11 +5,12 @@ umask 077
 cd "$(dirname "$0")/../.."
 usage() {
     echo 'Ověř volnou dráhu a vypínač VMOT. Zvol --verified-travel (180°) nebo --verified-360 (jen volná točna bez kabelů přes osu).' >&2
-    echo 'Volby: [--reverse] [--steps-per-rev 3200] [--pivot X Y Z v metrech] [--hall-index pouze pro točnu]' >&2
+    echo 'Volby: [--dma pouze pro točnu] [--reverse] [--steps-per-rev 3200] [--pivot X Y Z v metrech] [--hall-index pouze pro točnu]' >&2
     exit 2
 }
 profile=${1:-}
 extra=()
+engine=C
 case "$profile" in
     --verified-travel) label="tam a zpět" ;;
     --verified-360) label="točna 360°"; extra+=(--verified-360) ;;
@@ -18,6 +19,7 @@ esac
 shift
 while (($#)); do
     case "$1" in
+        --dma) [[ $profile == --verified-360 ]] || usage; engine=DMA ;;
         --reverse) extra+=("$1") ;;
         --hall-index) [[ $profile == --verified-360 ]] || usage; extra+=("$1") ;;
         --pivot)
@@ -45,10 +47,16 @@ export OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
 python3 -c 'import scipy.spatial, numpy, gpiozero, serial, smbus, sqlite3'
 [[ -r /dev/ttyUSB0 && -w /dev/ttyUSB0 && -r /dev/gpiochip0 ]] || {
     echo "Zkontroluj /dev/ttyUSB0 a přístup ke GPIO."; exit 1; }
-tmp=$(mktemp "$cache/step.XXXXXXXX")
-trap 'rm -f -- "$tmp"' EXIT
-gcc -O2 -Wall -Wextra -std=c11 -fPIC -shared hanzscan/tools/step_native.c -o "$tmp"
-python3 -c 'import ctypes,sys;ctypes.CDLL(sys.argv[1])' "$tmp"
+if [[ $engine == DMA ]]; then
+    python3 hanzscan/tools/dma_step.py
+    backend=(--dma)
+else
+    tmp=$(mktemp "$cache/step.XXXXXXXX")
+    trap 'rm -f -- "$tmp"' EXIT
+    gcc -O2 -Wall -Wextra -std=c11 -fPIC -shared hanzscan/tools/step_native.c -o "$tmp"
+    python3 -c 'import ctypes,sys;ctypes.CDLL(sys.argv[1])' "$tmp"
+    backend=(--native-step "$cache/step.so")
+fi
 status() {
     python3 - <<'PY'
 import json,urllib.request
@@ -83,18 +91,18 @@ with socket.socket() as sock:
     sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
     sock.bind(("0.0.0.0",8768))
 PY
-mv "$tmp" "$cache/step.so"
+if [[ $engine == C ]]; then mv "$tmp" "$cache/step.so"; fi
 nohup python3 -u hanzscan/tools/rpi_scan_server.py --host 0.0.0.0 \
     --serial /dev/ttyUSB0 --imu --rgb --allow-motion --bench-test \
     --verified-travel --max-angle 180 --theta-zero 103 \
-    --native-step "$cache/step.so" "${extra[@]}" >>"$log" 2>&1 </dev/null 9>&- &
+    "${backend[@]}" "${extra[@]}" >>"$log" 2>&1 </dev/null 9>&- &
 pid=$!
 echo "$pid" > "$pidfile"
 for ((i=0;i<40;i++)); do
     kill -0 "$pid" 2>/dev/null || break
     if current=$(status 2>/dev/null); then
-        if [[ $current == "idle C True" ]]; then
-            echo "HanzScan V2.1 · $label · STEP C · GPIO v klidu"
+        if [[ $current == "idle $engine True" ]]; then
+            echo "HanzScan V2.2 · $label · STEP $engine · GPIO v klidu"
             hostname -I 2>/dev/null | awk '{print "http://" $1 ":8768/"}' || true
             exit 0
         fi
