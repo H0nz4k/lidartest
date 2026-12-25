@@ -79,6 +79,14 @@ const latest=()=>calls.at(-1);
  s={...s,state:"complete",filtered:true};await ev("poll()");assert.equal(el("filtered").disabled,false);
  await ev('act("stop",{})');
  s={...s,scan:"test-scan",points:50,slices:1,export:true};await ev("poll()");assert.equal(el("clear").disabled,false);
+ const interrupted={...s,state:"error",scan_status:"error",operation:"sweep",error:"Watchdog DMA"};
+ context.interrupted=interrupted;
+ ev("show(interrupted)");assert.equal(el("partial").hidden,false);
+ assert.match(el("savedPoints").textContent,/50 bodů/);assert.match(el("error").textContent,/Watchdog DMA/);
+ for(const change of [{export:false},{points:0},{scan_status:"complete"},{operation:"jog"},{state:"running"}]){
+   context.change=change;ev("show({...interrupted,...change})");assert.equal(el("partial").hidden,true);
+ }
+ await ev("poll()");
  await ev('act("clear",{})');assert.equal(el("counts").textContent,"0 bodů • 0 řezů");assert.equal(el("clear").disabled,true);
  ev('level({roll:.5,pitch:-.5,stable:true})');assert.equal(el("levelstatus").textContent,"Vyrovnáno ±1°");
  el("gps").onclick();assert.match(el("gpsnote").textContent,/HTTP hotspot/);
@@ -89,11 +97,15 @@ const latest=()=>calls.at(-1);
  await ev("readPly(file)");assert.equal(ev("current().length"),2);
  el("view-top").onclick();assert.equal(ev("mode"),"top");
  el("palette").value="distance";el("palette").onchange();assert.equal(el("legend").textContent,"0 m → 4 m");
+ el("clip").value="2";el("clip").onchange();assert.equal(ev("radius"),2);
+ el("clip").value="0";el("clip").onchange();assert(ev("radius")>3.7);
+ assert.equal(ev("current().length"),2);
  el("live").onclick();assert.equal(ev("offline"),null);
  s={...s,state:"idle",sweep:{},turntable_available:true,steps_per_rev:3200,hd_pattern:[50,53,47,51,49,52]};
  await ev("poll()");
- for(const [id,n,base,eta] of [["test360",1,0,"0:13"],["quick360",3,0,"0:31"],["bridge360",4,0,"0:40"],["shop360",6,100,"3:17"],["fine360",12,50,"12:57"],
-     ["balanced360",20,100,"10:42"],["indoor360",50,50,"53:13"],["outdoor360",50,50,"53:13"]]){
+ for(const [id,n,base,eta,mm] of [["test360",1,0,"0:13"],["quick360",3,0,"0:31"],["bridge360",4,0,"0:40"],["shop360",6,100,"3:17"],["fine360",12,50,"12:57"],
+     ["balanced360",20,100,"10:42"],["indoor360",50,50,"53:13"],["outdoor360",50,50,"53:13"],
+     ["woodTest360",6,50,"6:35",5],["wood360",24,50,"25:41",5],["tree360",18,75,"12:53",10],["garden360",12,100,"6:28",10]]){
    const before=calls.length;
    el(id).onclick();assert.equal(calls.length,before);
    assert.equal(el(id+"Time").textContent,eta);
@@ -102,6 +114,12 @@ const latest=()=>calls.at(-1);
    assert.equal(latest().url,"/api/sweep");
    assert.equal(b.registration_only,id==="bridge360");
    assert.equal(b.one_way,true);assert.equal(b.arc,360);assert.equal(b.passes,n);
+   if(mm){
+     assert.equal(b.voxel_mm,mm);
+     assert.equal(b.filter_mode,id==="garden360"?"outdoor":"voxel");
+     assert.equal(el("sceneHint").hidden,false);
+     assert(!("clip" in b));
+   }
    if(id==="balanced360"){assert.equal(b.voxel_mm,5);assert.equal(b.filter_mode,"voxel");}
    else if(n===50){
      assert.equal(b.filter_mode,id==="indoor360"?"voxel":"outdoor");

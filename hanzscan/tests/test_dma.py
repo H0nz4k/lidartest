@@ -142,7 +142,8 @@ class DMA(unittest.TestCase):
         self.assertFalse(self.pi.slots)
 
     def test_turntable_presets(self):
-        for turns,base,seconds in [(1,0,13),(3,0,31),(6,100,197),(12,50,777),(50,50,3193),(20,100,642)]:
+        for turns,base,seconds in [(1,0,13),(3,0,31),(6,100,197),(12,50,777),(50,50,3193),(20,100,642),
+                                   (6,50,395),(24,50,1541),(18,75,773),(12,100,388)]:
             with self.subTest(turns=turns):
                 cfg=NS(one_way=True)
                 sweep_plan(cfg,dict(high_density=bool(base),hd_speed=base),turns,3200)
@@ -408,6 +409,15 @@ class Worker(unittest.TestCase):
         self.assertTrue(stalled)
         self.assertEqual(self.c.state,"error",self.c.error)
         self.assertRegex(self.c.error,"Watchdog DMA.*Pi.*ms.*1000 ms")
+        meta=json.loads((self.c.scan.path/"metadata.json").read_text())
+        self.assertGreaterEqual(meta["control_peaks_ms"]["guard"],1200)
+        self.assertIn("poll",meta["control_peaks_ms"])
+        self.assertEqual(self.c.status()["scan_status"],"error")
+        self.assertTrue(self.c.status()["export"])
+        self.assertGreater(meta["points"],0)
+        ply=(self.c.scan.path/"scan.ply").read_text().splitlines()
+        self.assertEqual(len(ply)-ply.index("end_header")-1,meta["points"])
+        self.assertFalse(self.c.status()["filtered"])
         self.assertLess(self.motor.pulses,600)
         self.assertFalse(self.motor.enabled.value)
         self.assertIn("abort",json.loads((self.args.data/"trace").read_text()))

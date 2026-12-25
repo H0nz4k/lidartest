@@ -1,4 +1,4 @@
-# HanzScan 2.11.0 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.12.0 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -34,7 +34,7 @@ Pi zaznamenává profil i při povoleném běhu bez prohlížeče. Pokud má pla
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.11.0 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.12.0 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -101,10 +101,14 @@ Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné v
 
 ## Nastavení na notebooku a telefonu
 
-V režimu **Točna 360°** vyber jeden z osmi profilů. Výběr nastaví počet otáček a rychlost. Profily Maximum nastaví i filtr. Všechny profily zachovají směr, korekce, zarovnání, obarvení a volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
+V režimu **Točna 360°** vyber jeden z dvanácti profilů. Výběr nastaví počet otáček a rychlost. Profily podle objektu a Maximum nastaví i filtr. Všechny profily zachovají směr, korekce, zarovnání, obarvení a volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
 
 | Profil | Otáčky | Rychlost v STEP/s | Čas pohybu |
 |---|---:|---|---:|
+| Dřevo · zkouška | 6 | HD 50, filtr 5 mm | 6:35 |
+| Dřevo · detail | 24 | HD 50, filtr 5 mm | 25:41 |
+| Strom | 18 | HD 75, filtr 10 mm | 12:53 |
+| Pozemek | 12 | HD 100, Outdoor | 6:28 |
 | Test (výchozí) | 1 | 100 → 350, rampa 800 | 0:13 |
 | Rychlý | 3 | 100 → 350, rampa 800 | 0:31 |
 | Spojovací | 4 | 100 → 350, rampa 800 | 0:40 |
@@ -128,6 +132,12 @@ Hodnoty můžeš upravit i po výběru profilu. Tlačítko **100 → 350 · ramp
 
 Klepni na − nebo +, napiš číslo přímo nebo v poli použij ↑ a ↓. Shift s kliknutím nebo šipkou zvětší krok desetkrát. Rychlost měníš po 10 STEP/s, základ HD po 5 STEP/s, rampu po 50 krocích, počet otáček po jedné a korekci LiDARu po 0,1°.
 
+### Dřevník a další objekty
+
+Začni profilem **Dřevo · zkouška** asi 0,8–1 m před čely polen, přibližně v polovině výšky hranice. **Dosah náhledu** přepni na 2 m. Změní se pouze zobrazení, v originálu zůstane i okolí. Zkontroluj ve Studiu **Plné body → Půdorys → Výřez**. Pokud jsou vidět spáry mezi poleny, zkus **Dřevo · detail**. Když je část dřeva schovaná, posuň skener o 30–50 cm stranou. Nech v obou záběrech sloupek dřevníku a další pevné hrany pro ICP.
+
+Pro dřevo počítej s odstupem 0,5–1,5 m. Filtr 5 mm udává velikost buňky při průměrování. Přesnost a množství detailů ověř na původním PLY. **Strom** počítá s odstupem 1,5–3 m a **Pozemek** s 3–6 m. Vzdálenosti slouží k volbě stanoviště. Všechny čtyři profily využívají rampu 800 a souvislou rotaci 360°.
+
 ### Nápověda k filtrům
 
 V nabídce **Filtr mračna** najeď myší na hodnotu. Na telefonu se doporučení zobrazí také pod vybraným filtrem. V prohlížečích se systémovou nabídkou se nápověda může zobrazit až po výběru. Při změně profilu se popis přizpůsobí novému filtru.
@@ -135,7 +145,7 @@ V nabídce **Filtr mračna** najeď myší na hodnotu. Na telefonu se doporučen
 ## První otáčka
 
 1. Udělej dvě značky proti sobě na otočné a pevné části. Zkus **90° vpravo** při pohledu shora. U přímého pohonu očekávej 800 STEP. Opačný směr oprav spuštěním se stejnými parametry a přidaným `--reverse`. Vrať se o 90° vlevo.
-2. V panelu zvol **Točna 360°**, profil **Test · 1×**. Poprvé ponech **Pokračovat i bez prohlížeče** vypnuté. Ověř LiDAR a potvrď START SCAN. Přibližně 17 sekund pohybu, potom export. Srovnej značky a zkontroluj EN HIGH / STEP LOW.
+2. V panelu zvol **Točna 360°**, profil **Test · 1×**. Poprvé ponech **Pokračovat i bez prohlížeče** vypnuté. Ověř LiDAR a potvrď START SCAN. Přibližně 13 sekund pohybu, potom export. Srovnej značky a zkontroluj EN HIGH / STEP LOW.
 3. Po ověření zkus 3–4 otáčky a filtr 5 mm. V HD se průběžně vystřídají rychlosti 50, 53, 47, 51, 49 a 52 STEP/s při základu 50. Bez HD se použijí nastavené rychlosti a jedna společná rampa na začátku a na konci. Při stejném minimu a maximu je rychlost konstantní.
 4. Pokud potřebuješ zamknout telefon, před startem zapni **Pokračovat i bez prohlížeče**. Sken běží na Pi. Bez této volby se pohyb po ztrátě spojení původní stránky zhruba po 5 s zastaví. STOP funguje i z nově otevřené stránky. Po odpojení Wi-Fi vzdálený STOP k dispozici není.
 
@@ -157,6 +167,12 @@ Po změně montáže ověř korekci S9 podle podlahy a stěn. Výchozích +103°
 Jeden magnet upevni na základnu, senzor na točnu. Příklad je [TI DRV5033](https://www.ti.com/lit/ds/symlink/drv5033.pdf) s výstupem open-drain. Napájej jej z 3,3 V, přidej 100 nF mezi napájení a GND přímo u senzoru, OUT připoj na GPIO17 a přes 6,8–10 kΩ na 3,3 V. Dodrž pinout konkrétního pouzdra. Na GPIO nesmí přijít 5 V. Při použití GPIO17 vypni případný starší indikátor Wi-Fi na stejném pinu.
 
 Panel ukazuje průchody a odchylku rozestupu v STEP. První značka je jen reference, pro kontrolu rozestupu potřebuješ dvě. Varování se zobrazí při chybějící značce nebo rozdílu větším než 1 % a současně více než 3 STEP. Zpoždění Linuxu může posunout odečet. Jde pouze o diagnostiku, bez automatického zastavení nebo úpravy souřadnic.
+
+## Přerušený sken
+
+Pokud hlídání DMA nedostane včas potvrzení z řídicího procesu na Pi, vypne pohon. Zkontroluj stav EN HIGH / STEP LOW. Při chybě ověření odpoj VMOT. Po uložení částečného skenu jsou nahoře **Originál PLY** a **JSON**. Před novým skenem si oba stáhni. Při chybě zápisu nemusí být PLY dostupné. Zkontroluj také adresář `~/hanzscan-data/` na Pi. Nedokončený sken se automaticky nebarví ani nefiltruje.
+
+V JSON ukazuje `pass_counts` počty bodů včetně nedokončené otáčky. Od verze 2.12.0 zaznamenává `control_peaks_ms` nejdelší dobu kontroly podmínek pohybu (`guard`) a čekání na odpověď motorového procesu (`poll`) v milisekundách. Prodleva zahrnuje i čekání na přidělení CPU. Během poslední prodlevy může watchdog zastavit motor ještě před dalším měřením `max_beat_gap_ms`. Limit 1 000 ms platí i při zapnutém pokračování bez prohlížeče.
 
 ## Výsledky
 

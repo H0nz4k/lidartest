@@ -814,6 +814,7 @@ class MotorProcess:
         self.ipc_lock=threading.Lock()
         self.dma_fault=False
         self.max_beat_gap_ms=0
+        self.control_peaks={}
         self.pin_state=self.park()
 
     @property
@@ -842,6 +843,7 @@ class MotorProcess:
                 raise RuntimeError(self.pin_state["summary"])
             self.stop_flag.value=0
             self.max_beat_gap_ms=0
+            self.control_peaks={}
             self.enabled.value=0
             self.fault.value=0
             self.limits_ok.value=1
@@ -884,14 +886,25 @@ class MotorProcess:
                 if self.stop_flag.value:
                     raise InterruptedError("STOP")
                 raise RuntimeError("Motorový proces neběží")
+            # Measure the final stalled call too, even if a fault is already
+            # waiting in the pipe. Never renew a lease in the timing code.
+            def measured(stage, fn, *args):
+                start=time.monotonic_ns()
+                try:
+                    return fn(*args)
+                finally:
+                    ms=(time.monotonic_ns()-start)//1_000_000
+                    if ms>self.control_peaks.get(stage,-1):
+                        self.control_peaks[stage]=ms
+
             try:
-                guard()
+                measured("guard",guard)
                 self.beat.value=monotonic_ms()
                 pipe.send((command,value))
                 end=time.monotonic()+motion_timeout(total_steps,self.args)
-                while not pipe.poll(.01):
+                while not measured("poll",pipe.poll,.01):
                     try:
-                        guard()
+                        measured("guard",guard)
                     except RuntimeError:
                         # The worker may have reported a fault during drain().
                         if self.stop_flag.value:
@@ -1134,6 +1147,7 @@ class Controller:
                         passes_requested=scan.meta.get("passes_requested",0) if scan else 0,
                         captured_frames=scan.meta.get("captured_frames",0) if scan else 0,
                         scan=scan.meta["id"] if scan else None,
+                        scan_status=scan.meta["status"] if scan else None,
                         sweep=sweep_status(self.settings,getattr(self.motor,"pulses",0)) if self.operation=="sweep" else {},
                         step_engine=step_engine(self.args),
                         voxel_mm=scan.meta.get("voxel_mm",10) if scan else 10,
@@ -1519,6 +1533,7 @@ class Controller:
                         scan.meta["tilt_profile"]=profile.export()
                     scan.meta["steps_emitted"]=self.motor.pulses
                     scan.meta["max_beat_gap_ms"]=getattr(self.motor,"max_beat_gap_ms",None)
+                    scan.meta["control_peaks_ms"]=dict(getattr(self.motor,"control_peaks",{}))
                     if status=="complete" and self.motor.pulses!=self.requested_pulses:
                         status,error="error","Nesouhlasí počet impulsů STEP"
                     scan.meta["frame_clock_clamps"]=clock.corrections

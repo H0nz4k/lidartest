@@ -117,6 +117,19 @@ def check(browser, base):
     page.select_option("#voxel","5")
     assert page.locator('#turnProfiles [aria-pressed="true"]').count()==0
     page.select_option("#voxel","outdoor")
+    for profile,turns,base,voxel in (("woodTest360",6,50,"5"),("wood360",24,50,"5"),
+                                    ("tree360",18,75,"10"),("garden360",12,100,"outdoor")):
+        page.click("#"+profile)
+        assert page.is_visible("#sceneHint") and page.is_checked("#hd")
+        assert page.input_value("#passes")==str(turns) and page.input_value("#hdspeed")==str(base)
+        assert page.input_value("#voxel")==voxel and page.input_value("#ramp")=="800"
+        assert page.input_value("#sweepdir")=="left" and page.input_value("#theta")=="103"
+        assert not page.is_checked("#background") and page.is_checked("#flipZ")
+        assert page.get_attribute("#"+profile,"aria-pressed")=="true"
+        assert page.locator('#turnProfiles [aria-pressed="true"]').count()==1
+        assert page.evaluate("state.state==='idle' && state.pulses===0")
+    page.click("#passes-more")
+    assert page.is_hidden("#sceneHint")
     page.click("#balanced360")
     assert page.input_value("#passes")=="20" and page.input_value("#hdspeed")=="100"
     assert page.input_value("#voxel")=="outdoor" and page.input_value("#ramp")=="800"
@@ -145,6 +158,7 @@ def check(browser, base):
     assert page.is_enabled("#stop")
     assert page.is_disabled("#indoor360") and page.is_disabled("#outdoor360")
     assert page.is_disabled("#bridge360")
+    assert page.locator('#turnProfiles button:enabled').count()==0
     assert page.is_disabled("#quick360") and page.is_disabled("#shop360")
     assert page.is_disabled("#passes-more") and page.is_disabled("#smooth")
     page.click("#stop")
