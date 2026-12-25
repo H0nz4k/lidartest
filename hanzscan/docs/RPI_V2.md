@@ -1,4 +1,4 @@
-# HanzScan 2.10.0 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.11.0 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -34,7 +34,7 @@ Pi zaznamenává profil i při povoleném běhu bez prohlížeče. Pokud má pla
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.10.0 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.11.0 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |

@@ -100,7 +100,7 @@
       <div class="row"><button id="addFiles">+ PLY z disku</button><button id="alignICP" class="accent" disabled>Spojit přes ICP</button></div>
       <p id="icpInfo" role="status"></p>
       <p id="icpHint" hidden>Shoda udává podíl vzorku do 5 cm od mapy. Odchylka RMS platí jen pro tyto body. Ověř rohy v půdorysu i z boku. Export zahrne první sken a viditelné vrstvy bez volby „Jen pro zarovnání“. Potřebuješ alespoň dva skeny pro export.</p>
-      <div class="row" id="icpActions" hidden><button id="saveICP" class="accent">Sloučené PLY</button></div>
+      <div class="row" id="icpActions" hidden><button id="saveICP" class="accent">Sloučené PLY</button><button id="rayICP">Uložit rentgen HTML</button></div>
     </div>
     <div id="pairPanel" hidden>
     <label>Druhý sken<select id="secondary"></select></label>
@@ -128,6 +128,7 @@
     <p id="outdoorNote" hidden>Outdoor hledá shodu lichých a sudých průjezdů. Pro starší PLY odhaduje průjezdy z pořadí bodů.</p>
     <label class="inline"><input id="flipZ" type="checkbox">Obrátit Z</label>
     <button id="saveView" disabled>Uložit výběr PLY</button>
+    <button id="saveRay" disabled>Uložit rentgen HTML</button>
     <label id="colorLabel">Barva<select id="color"><option value="height">Výška</option><option value="local">Výška · podle výběru</option><option value="depth">Hloubka</option><option value="range">Vzdálenost</option></select></label>
     <label>Velikost bodu<input id="size" type="range" min="1" max="6" step=".5" value="2"></label>
     <button id="alignWalls">Zarovnat podle stěn</button>

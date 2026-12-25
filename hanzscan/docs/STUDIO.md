@@ -1,4 +1,4 @@
-# HanzScan Studio 2.10.0
+# HanzScan Studio 2.11.0
 
 Studio je součástí webu na Raspberry Pi. Z ovládání otevři **Studio** nebo přidej k adrese serveru cestu `/studio`. Na RPi s V1.2 stačí [aktualizace a start](RPI_V1.md). Studio nevyžaduje internet, instalaci Node.js ani přístup ke cloudu.
 
@@ -21,6 +21,16 @@ V **3D pohledu** otevři soubor z historie nebo místní ASCII PLY v metrech. Pr
 4. **Uložit výběr PLY** stáhne XYZ všech vybraných bodů po aktuálním filtru, i když je vidět jen osmina. Pro obrázek s barvami nebo povrchem použij **Uložit PNG**. Původní soubory v historii se nemění.
 
 Povrch se počítá v samostatném vlákně prohlížeče a k vykreslení potřebuje WebGL 2. Při přepnutí na body se rozpracovaný výpočet zruší. Velikost buňky lze zvolit ručně. Studio ji při překročení limitu mřížky nebo počtu trojúhelníků automaticky zvětší a ukáže použitou hodnotu. Pro jemnější detail vyber menší část skenu. Obálka může vyplnit drobné mezery a nezachycuje skutečnou zadní stranu objektu.
+
+## Rentgen
+
+V **3D pohledu** vyber mračno, filtr nebo prostorový výřez a stiskni **Uložit rentgen HTML**. V **Automaticky · ICP** použij stejné tlačítko po spojení alespoň dvou exportovatelných vrstev. Výběr je stejný jako pro sloučené PLY. Pomocná stanoviště s volbou **Jen pro zarovnání** se vynechají.
+
+Stažené HTML otevři v běžném prohlížeči. Funguje offline. Obsahuje souřadnice zvoleného prostoru, proto ho sdílej jen s lidmi, kterým chceš mračno ukázat. Vstupní názvy souborů ani metadata GPS se nepřidávají.
+
+- **Rentgen** zvýrazní pohyblivou vodorovnou vrstvu. **Odkrývání** zobrazí vše pod nastavenou výškou. **Řez 20 cm** ponechá pás ±10 cm.
+- Posuvník mění výšku Z v metrech. Tlačítko **Přehrát** spustí průchod, **Oběh** otáčí pohledem. Při více vrstvách přepínej mezi barvou podle výšky a stanoviště.
+- Do náhledu se ukládá až milion bodů s 16bitovými souřadnicemi pro každou osu. Během pohybu se pro plynulost vykresluje menší vzorek. Pro měření si ponech původní PLY.
 
 ## Přehled
 

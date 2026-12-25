@@ -343,8 +343,8 @@ function update(){
     ?"Outdoor · uložená shoda průjezdů, průměrování po 10 mm."
     :A.scan?.pass_counts?"Outdoor · shoda průjezdů z původních dat, průměrování po 10 mm."
     :"Outdoor odhaduje průjezdy z pořadí bodů. Použij původní scan.ply.";
-  $("saveView").hidden=comparison||mode==="merge";
-  $("saveView").disabled=true;
+  $("saveRay").hidden=$("saveView").hidden=comparison||mode==="merge";
+  $("saveRay").disabled=$("saveView").disabled=true;
   const needStored=A.scan?.files.includes("filtered.ply")&&!A.stored&&
       (stored||keys.includes(storedKey()));
   const missing=keys.filter(k=>!cloudFor(k));
@@ -362,7 +362,7 @@ function update(){
   activePoints=cloudFor(keys[0])||null;
   detailView.sync();
   if(automatic())assembly.checkReference();
-  $("saveView").disabled=!activePoints?.length||!!exporting;
+  $("saveRay").disabled=$("saveView").disabled=!activePoints?.length||!!exporting;
   if(!A.fitted&&activePoints?.length){
     radius=Cloud.fit(activePoints);A.fitted=true;
     fitView();
@@ -559,23 +559,23 @@ function download(blob,name){
   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 }
 let exporting=false;
-function saveMerged(single=false){
+function saveMerged(single=false,xray=false){
   if(!activePoints?.length||exporting||(!single&&(!registered||match)))return;
-  const button=$(single?"saveView":"save");
+  const button=$(xray?"saveRay":single?"saveView":"save");
   const label=button.textContent;
   const name=single?"HanzScan-"+(detailView.cropped?"vyrez-":"")+(A.scan?.id||"lokalni")+"-"+$("filter").value+($("flipZ").checked?"-Z":"")+".ply":"HanzScan-spojene.ply";
   const worker=new Worker("/studio/worker.js");
-  exporting=true;$("save").disabled=$("saveView").disabled=true;button.textContent="Ukládám…";
+  exporting=true;$("save").disabled=$("saveRay").disabled=$("saveView").disabled=true;button.textContent="Ukládám…";
   function finish(blob){
     worker.terminate();exporting=false;
     button.textContent=label;$("save").disabled=!registered||!!match;
-    $("saveView").disabled=!activePoints?.length;
-    if(blob)download(blob,name);
+    $("saveRay").disabled=$("saveView").disabled=!activePoints?.length;
+    if(blob)download(blob,xray?"HanzScan-rentgen.html":name);
     else notice("Export se nepodařil. Zkus menší mračno.");
   }
   worker.onmessage=({data})=>finish(data.blob);
   worker.onerror=()=>finish(null);
-  worker.postMessage({merge:single?[detailView.selected()]:[activePoints,registered]});
+  worker.postMessage({xray,merge:single?[detailView.selected()]:[activePoints,registered]});
 }
 const touches=new Map();
 let drag=null;
@@ -654,6 +654,7 @@ $("match").onclick=()=>{
 };
 $("save").onclick=()=>saveMerged();
 $("saveView").onclick=()=>saveMerged(true);
+$("saveRay").onclick=()=>saveMerged(true,true);
 function toggleZ(slot){
   rangeSource=null;
   if(slot===A){detailView.flip();assembly.reset();}

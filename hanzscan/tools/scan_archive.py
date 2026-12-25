@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 STUDIO = Path(__file__).resolve().parents[1] / "web" / "studio"
-ASSETS = {"index.html": "text/html; charset=utf-8", "studio.css": "text/css",
+ASSETS = {"xray.tpl": "text/plain; charset=utf-8", "index.html": "text/html; charset=utf-8", "studio.css": "text/css",
           "three.js": "text/javascript", "THREE-LICENSE.txt": "text/plain",
           **{name + ".js": "text/javascript" for name in ("studio", "points", "worker", "gallery", "icp", "assembly", "surface", "detail")}}
 SCAN_ID = re.compile(r"[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}")

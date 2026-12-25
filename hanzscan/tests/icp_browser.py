@@ -29,6 +29,34 @@ def stations(root):
     return paths, xyz
 
 
+def check_xray(page,root,button,n,layers):
+    with page.expect_download() as dl:
+        page.click(button)
+    path=root/"view.html"
+    dl.value.save_as(path)
+    assert dl.value.suggested_filename.endswith(".html")
+    assert "@@DATA@@" not in path.read_text()
+    view=page.context.browser.new_page(viewport={"width":375,"height":820})
+    errors=[]
+    view.on("pageerror",lambda e: errors.append(str(e)))
+    view.on("request",lambda r: errors.append(r.url) if not r.url.startswith("file:") else None)
+    view.goto(path.as_uri())
+    assert not errors,errors
+    assert view.evaluate("[total,count,layers]")==[n,n,layers]
+    assert view.is_visible("#color")==bool(layers>1)
+    if layers>1:
+        view.click("#color button:last-child")
+        assert view.locator("#key .dot").count()==layers
+    view.click("#mode button:last-child")
+    view.click("#cam button:nth-child(2)")
+    view.click("#play")
+    view.wait_for_function("run && h>start")
+    view.click("#play")
+    assert view.evaluate("mode===2 && !run && document.body.scrollWidth<=innerWidth")
+    assert not errors,errors
+    view.close()
+
+
 def exercise(browser, url, root):
     paths, xyz = stations(root)
     page = browser.new_page(viewport={"width": 375, "height": 820})
@@ -38,6 +66,7 @@ def exercise(browser, url, root):
     page.wait_for_function("activePoints?.length===5202*3")
     page.set_input_files("#file", paths[0])
     page.wait_for_function("A.file && activePoints?.length===1200*3")
+    check_xray(page,root,"#saveRay",1200,1)
     page.click("[data-tab=merge]")
     # A planar history item should be skipped without losing later stations.
     helper_id=page.locator("#addStation option", has_text="Spojovací").get_attribute("value")
@@ -58,6 +87,7 @@ def exercise(browser, url, root):
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     assert page.is_checked(helper)
     assert page.is_checked("input[aria-label='Zobrazit pomocné stanoviště 3']")
+    check_xray(page,root,"#rayICP",2400,2)
     for idx,copies in enumerate([2,3,2]):
         if idx == 1:
             page.uncheck(helper)

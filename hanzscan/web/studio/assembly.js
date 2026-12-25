@@ -85,8 +85,9 @@ function createAssembly(){
     const count=exportIds().length;
     $("icpActions").hidden=busy||count<2;
     $("icpHint").hidden=busy||!items.some(item=>item.result);
-    $("saveICP").disabled=saving||count<2;
-    $("saveICP").textContent=saving?"Ukládám…":"Sloučené PLY · "+count+"×";
+    $("rayICP").disabled=$("saveICP").disabled=saving||count<2;
+    $("rayICP").textContent=saving==="ray"?"Ukládám…":"Uložit rentgen HTML";
+    $("saveICP").textContent=saving==="ply"?"Ukládám…":"Sloučené PLY · "+count+"×";
   }
   function choose(auto){
     active=auto;
@@ -123,9 +124,10 @@ function createAssembly(){
     job.onerror=()=>{if(worker===job)fail("Výpočet selhal. Zkus menší soubory nebo uložené filtry.");};
     job.onmessage=({data})=>{
       if(worker!==job)return;
+      if(data.error&&saving){saving=false;message(data.error);sync();return;}
       if(data.error){fail(data.error);return;}
       if(data.blob){
-        saving=false;download(data.blob,"HanzScan-ICP-"+exportIds().length+".ply");sync();return;
+        saving=false;download(data.blob,"HanzScan-ICP-"+exportIds().length+(data.xray?"-rentgen.html":".ply"));sync();return;
       }
       if(data.complete){
         busy=false;
@@ -147,11 +149,13 @@ function createAssembly(){
     });
     job.postMessage({icp,reference});
   };
-  $("saveICP").onclick=()=>{
+  $("saveICP").onclick=()=>save(false);
+  $("rayICP").onclick=()=>save(true);
+  function save(xray){
     const exportICP=exportIds();
     if(!worker||busy||saving||exportICP.length<2||activePoints!==reference)return;
-    saving=true;sync();
-    worker.postMessage({exportICP});
+    saving=xray?"ray":"ply";sync();
+    worker.postMessage({exportICP,xray});
   };
   return {colors,sync,reset,checkReference,layers,legend,get active(){return active;},get busy(){return busy;}};
 }

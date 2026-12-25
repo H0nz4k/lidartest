@@ -1,4 +1,6 @@
-# HanzScan 2.10.0 · 3D skener S9
+# HanzScan 2.11.0 · 3D skener S9
+
+**[Uložit rentgen HTML](docs/STUDIO.md#rentgen)** vytvoří samostatný interaktivní pohled na sken, výřez nebo vrstvy spojené přes ICP. Soubor otevřeš i bez připojení ke skeneru.
 
 **[Spojovací sken](docs/STUDIO.md#automatické-složení-přes-icp)** doplní mezistanoviště mezi dvěma detailními skeny. Čtyři otáčky zaberou asi 40 sekund. Studio použije jeho body pro zarovnání a ve výchozím nastavení je vynechá ze společného PLY.
 
