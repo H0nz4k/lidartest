@@ -59,14 +59,26 @@ def publish(root,work,state,x):
     summary=dict(key=key,mapped=9+sum(v['status']=='mapped' for v in state.values()),
                  review=[k for k,v in state.items() if v['status']=='review'],
                  errors=[k for k,v in state.items() if v['status']=='error'],updated=int(time.time()))
-    save(old,summary)
+    summary['schema']=2
+    poses=work/'stations.json'
+    summary['stations']=json.loads(poses.read_text()) if poses.is_file() else []
+    latest=None
+    number=9
+    for scan,result in state.items():
+        if result['status']=='mapped':
+            latest=result;number+=1
+            summary['stations'].append([str(number),*[row[3] for row in result['matrix']]])
+    summary['fresh']=[]
+    if latest and 'delta' in latest:
+        delta=work/(latest['delta']+'.json')
+        if delta.is_file():summary['fresh']=json.loads(delta.read_text())
     for prev in before.get('previous',[]):
         if prev not in (key,before.get('key')) and len(prev)==82 and prev.endswith('-ORBIS-Zahrada.ply') and '/' not in prev:
             (maps/prev).unlink(missing_ok=True)
     if 'key' in before:
         summary['previous']=[before['key']] if before['key']!=key else before.get('previous',[])
-        save(old,summary)
-    print(summary,flush=True)
+    save(old,summary)
+    print('Mapa',summary['mapped'],key,flush=True)
 
 def once(root,opts):
     work=root/'.orbis';work.mkdir(exist_ok=True)
@@ -77,6 +89,9 @@ def once(root,opts):
         print(json.dumps(state,indent=2,ensure_ascii=False));return
     dirty=not (work/'live.json').exists()
     if not dirty:dirty=not (root/'maps'/json.loads((work/'live.json').read_text())['key']).is_file()
+    if not dirty:dirty=json.loads((work/'live.json').read_text()).get('schema')!=2
+    poses=work/'stations.json'
+    if not dirty and poses.exists():dirty=poses.stat().st_mtime>(work/'live.json').stat().st_mtime
     if opts.exclude:
         if opts.exclude not in state:raise ValueError('Neznámé ID')
         state[opts.exclude]['status']='excluded';dirty=True
@@ -101,7 +116,13 @@ def once(root,opts):
             if res['status']=='mapped':
                 atomic(work/(k+'.npy'),lambda f:np.save(f,a,allow_pickle=False))
                 mat=np.asarray(res['matrix'])
-                x=voxel(np.vstack((x,(a@mat[:,:3].T+mat[:,3]).astype('f'))))
+                placed=(a@mat[:,:3].T+mat[:,3]).astype('f')
+                def keys(v):return np.floor(v/.055).astype('i8')@np.array([10000000000,100000,1])
+                ids,idx=np.unique(keys(placed),return_index=True)
+                novel=placed[idx[~np.isin(ids,keys(x))]]
+                res['delta']=k+'-fresh'
+                save(work/(res['delta']+'.json'),np.round(sample(novel,2400).astype(float),3).tolist())
+                x=voxel(np.vstack((x,placed)))
         except Exception as e:res=dict(status='error',reason=str(e)[:200])
         state[k]=res
         publish(root,work,state,x)

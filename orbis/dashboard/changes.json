@@ -1,0 +1,190 @@
+{
+ "dashboard_lidar.py": [
+  "5c5b586c06d28022277b35f7fb901a6c66eb38b20e3d297fdd4c4fdcd722e9ac",
+  "cb5e9cc0d879c0edea49c32165d86344a21fc0d4c359ebf254de6523971be173",
+  [
+   [
+    100,
+    101,
+    [
+     "            status=root/'.orbis/live.json'",
+     "            live=None",
+     "            if store.regular(status) and not status.parent.is_symlink():",
+     "                try:live=json.loads(status.read_bytes())",
+     "                except (ValueError,OSError):pass",
+     "            transfer=root/'.orbis-transfer.json'",
+     "            progress={}",
+     "            if store.regular(transfer):",
+     "                try:progress=json.loads(transfer.read_bytes())",
+     "                except (ValueError,OSError):pass",
+     "            data = {'transfer':progress,'orbis':live,'maps':[p.name for p in items], 'scans': list(store.listing(root)),"
+    ]
+   ],
+   [
+    102,
+    102,
+    [
+     "            if live:",
+     "                db=status.with_name('map.json')",
+     "                try:",
+     "                    known=json.loads(db.read_bytes()) if store.regular(db) else {}",
+     "                    live['queued']=sum(r['id'][:16]>'20261225T072652Z' and r['id'] not in known for r in data['scans'])",
+     "                except (ValueError,OSError):pass"
+    ]
+   ]
+  ]
+ ],
+ "dashboard-lidar.js": [
+  "2ea52640486a0f14d81c9d93b99affe776a0bcabb7b833ad69de448054007398",
+  "19ad2868c4d8671f36b34fd6771ba69adbb919df8b49eb6da658d62fadb98184",
+  [
+   [
+    113,
+    113,
+    [
+     " overlay.getContext(\"2d\").resetTransform();overlay.getContext(\"2d\").clearRect(0,0,v.width,v.height);",
+     " if(overlay.width!==v.width||overlay.height!==v.height){overlay.width=v.width;overlay.height=v.height}",
+     "",
+     " if(displayed){",
+     "   const pen=overlay.getContext('2d');",
+     "   pen.setTransform(D,0,0,D,0,0);",
+     "   pen.fillStyle='#56ff87';",
+     "   for(const [x,y,z] of displayed.fresh||[]){",
+     "     const level=z*(flip?-1:1);",
+     "     if(mode===1&&level>h||mode===2&&Math.abs(level-h)>.1)continue;",
+     "     const [a,b]=xy(x,y,level);",
+     "     pen.fillRect(a-1,b-1,2.2,2.2);",
+     "   }",
+     "   pen.textAlign='center';pen.font='bold 11px system-ui';pen.lineWidth=1.5;",
+     "   for(const [label,x,y,z] of displayed.stations||[]){",
+     "     const [a,b]=xy(x,y,z*(flip?-1:1));",
+     "     pen.fillStyle='#092133';pen.strokeStyle='#7ee3ff';",
+     "     pen.beginPath();pen.arc(a,b,11,0,Math.PI*2);pen.fill();pen.stroke();",
+     "     pen.fillStyle='#edfaff';pen.fillText(label,a,b+4);",
+     "   }",
+     " }"
+    ]
+   ],
+   [
+    170,
+    172,
+    [
+     "let following=false,loaded='',loading='',pendingMap=null,latestMap=null;",
+     "let displayed=null;",
+     "const overlay=document.createElement('canvas');",
+     "overlay.setAttribute('aria-hidden','true');",
+     "overlay.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2';",
+     "$('stage').append(overlay);",
+     "const follow=document.createElement('button'),summary=document.createElement('span');",
+     "follow.type='button';follow.className='button';follow.disabled=false;",
+     "follow.textContent='Živá mapa';follow.setAttribute('aria-pressed','false');",
+     "summary.setAttribute('role','status');",
+     "$('actions').prepend(follow);",
+     "$('actions').after(summary);",
+     "summary.style.cssText='display:block;margin:6px 0 12px;font-size:13px;line-height:1.55';",
+     "follow.title='Sledovat poslední složenou mapu zahrady';",
+     "function unfollow(){",
+     " following=false;follow.textContent='Živá mapa';follow.setAttribute('aria-pressed','false');",
+     " pendingMap?.abort();pendingMap=null;loading='';loaded='';",
+     "}",
+     "function liveStatus(a){",
+     " latestMap=a.orbis;",
+     " if(!latestMap||!a.maps.includes(latestMap.key)){",
+     "   summary.textContent='Čekám na výchozí mapu 01–09 na HUB2';return;",
+     " }",
+     " const m=latestMap;",
+     " follow.disabled=false;",
+     " const tr=a.transfer||{},recent=Date.now()/1000-tr.at<150;",
+     " const sync=recent&&tr.wait?'Přenos · '+tr.wait+' ve frontě · '+tr.percent+' %':",
+     "   a.last?'Synchronizace '+new Date(a.last*1000).toLocaleTimeString('cs-CZ'):'Čekám na synchronizaci';",
+     " summary.textContent=[sync,m.mapped+' stanovišť',m.queued?'Skládání · zbývá '+m.queued:'Zpracováno',",
+     "   m.review.length+' ke kontrole',m.errors.length?'Chyby '+m.errors.length:'',",
+     "   following&&m.fresh?.length?'🟢 Nové body posledního skenu':''].filter(Boolean).join('   ·   ');",
+     " if(following&&loaded===m.key){displayed=m;request()}",
+     " if(following&&active()&&loaded!==m.key&&loading!==m.key)loadMap(m);",
+     "}",
+     "async function loadMap(m){",
+     " pendingMap?.abort();const req=pendingMap=new AbortController();",
+     " loading=m.key;",
+     " try{",
+     "  const r=await fetch(api+'archive/maps/'+encodeURIComponent(m.key),{cache:'no-store',signal:req.signal});",
+     "  if(!r.ok)throw Error();",
+     "  const file=new File([await r.blob()],'ORBIS-Zahrada.ply');",
+     "  if(req!==pendingMap||!following)return;",
+     "  load({file},'Zahrada · '+m.mapped+' stanovišť',m.key);",
+     " }catch(e){if(!req.signal.aborted){loading='';note('Mapu se nepodařilo načíst. Opakuji za chvíli.');}}",
+     "}",
+     "follow.onclick=()=>{",
+     " if(following){unfollow();note('');return}",
+     " following=true;follow.textContent='Pozastavit mapu';follow.setAttribute('aria-pressed','true');",
+     " if(latestMap)loadMap(latestMap);else note('Čekám na první mapu…');",
+     " archive();",
+     "};",
+     "",
+     "function load(source,title,key=null){",
+     " if(!key){unfollow();displayed=null;request()}",
+     " worker?.terminate();task?.abort();if(!key||!loaded)run=spin=false;update();"
+    ]
+   ],
+   [
+    175,
+    176,
+    [
+     " reader.onerror=()=>{loading='';note('Čtečku se nepodařilo spustit.');reader.terminate()};"
+    ]
+   ],
+   [
+    180,
+    182,
+    [
+     "  if(data.error){loading=\"\";note(data.error)}",
+     "  else if(!key)show(data,title);",
+     "  else if(following&&key===loading){",
+     "   displayed=latestMap;",
+     "   if(loaded){",
+     "     points=data.points;info=data;",
+     "     if(gl)gl.bufferData(gl.ARRAY_BUFFER,points,gl.STATIC_DRAW);",
+     "     $('title').textContent=title;note('');request();",
+     "   }else show(data,title);",
+     "   loaded=key;loading='';",
+     "  }"
+    ]
+   ],
+   [
+    196,
+    197,
+    [
+     "$('live').onclick=async()=>{unfollow();"
+    ]
+   ],
+   [
+    205,
+    206,
+    [
+     "  displayed=null;show({points:new Float32Array(rows.flat()),lo,hi,total:rows.length},'Náhled z Pi · '+new Date().toLocaleTimeString('cs-CZ'));"
+    ]
+   ],
+   [
+    291,
+    292,
+    [
+     "  const a=await read('archive',signal);scans=a.scans;maps(a.maps||[]);liveStatus(a);"
+    ]
+   ],
+   [
+    297,
+    298,
+    [
+     "  summary.textContent='HUB2 nedostupný';scans=[];$('latest').textContent=$('sync').textContent='Archiv HUBu není dostupný.';"
+    ]
+   ],
+   [
+    301,
+    302,
+    [
+     " if(active())archiveTimer=setTimeout(archive,following?8000:60000);"
+    ]
+   ]
+  ]
+ ]
+}

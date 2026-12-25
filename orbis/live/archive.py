@@ -60,7 +60,9 @@ def line(stream):
     return data[:-1].decode("ascii")
 
 
-def copy_checked(src, dst, size):
+def copy_checked(src, dst, size, report):
+    total=size
+    last=time.monotonic()
     digest = hashlib.sha256()
     while size:
         block = src.read(min(BLOCK, size))
@@ -69,6 +71,9 @@ def copy_checked(src, dst, size):
         digest.update(block)
         dst.write(block)
         size -= len(block)
+        if time.monotonic()-last>1:
+            report(total-size)
+            last=time.monotonic()
     return digest.hexdigest()
 
 
@@ -154,7 +159,13 @@ def receive(root, src, dst):
         if folder.is_symlink():raise IOError('Neplatný adresář')
         if not folder.exists():todo.append(name)
         elif record(folder):send_line(dst,'HAVE '+name)
-    for name in todo:
+    def progress(count,percent):
+        path=root/'.orbis-transfer.json'
+        with tempfile.NamedTemporaryFile(dir=root,delete=False,mode='w') as f:
+            json.dump(dict(wait=count,percent=percent,at=int(time.time())),f)
+        os.replace(f.name,path)
+    progress(len(todo),0)
+    for index,name in enumerate(todo):
         target = root / name
         if target.exists() or target.is_symlink():
             continue
@@ -169,11 +180,14 @@ def receive(root, src, dst):
         with tempfile.TemporaryDirectory(dir=root, prefix=".incoming-") as work:
             folder = Path(work) / name
             folder.mkdir(mode=0o700)
+            done=0
             for key, size in files.items():
                 with (folder/key).open("xb") as f:
-                    digest = copy_checked(src, f, size)
+                    digest = copy_checked(src, f, size,lambda n:progress(len(todo)-index,(done+n)*100//sum(files.values())))
                     f.flush()
                     os.fsync(f.fileno())
+                done+=size
+                progress(len(todo)-index,done*100//sum(files.values()))
                 if digest != line(src):
                     raise IOError("Neshoduje se kontrolní součet")
             if line(src) != "DONE" or not record(folder):
@@ -184,6 +198,7 @@ def receive(root, src, dst):
                 raise ValueError("Počet bodů neodpovídá metadatům")
             folder.rename(target)
             send_line(dst,"ACK "+name)
+            progress(len(todo)-index-1,0)
     send_line(dst, "END")
     return True
 
