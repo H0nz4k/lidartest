@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V2.12.1</title>
+<title>HanzScan V2.12.2</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -107,7 +107,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V2.12.1</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.12.2</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -404,7 +404,7 @@ function driveDefaults(){
  $("passes").value=turning()&&!outdoorFilter()?"1":"2";
  $("arc").value=turning()?"360":String(state.max_angle);
  if(turning()){
-  $("hd").checked=false;$("hdspeed").value="50";$("background").checked=false;
+  $("hd").checked=false;$("hdspeed").value="50";
  }
 }
 // Older browsers use an OS picker. Keep its native tooltips and a visible hint.

@@ -1,4 +1,4 @@
-# HanzScan 2.12.1 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.12.2 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -34,7 +34,7 @@ Pi zaznamenává profil i při povoleném běhu bez prohlížeče. Pokud má pla
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.12.1 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.12.2 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -122,7 +122,7 @@ V režimu **Točna 360°** vyber jeden z dvanácti profilů. Výběr nastaví po
 
 **Zlatý střed** nastaví 20 otáček, základ HD 100 STEP/s a rampu 800 mikrokroků. Zachová vybraný filtr. Počet naměřených bodů závisí na době měření a platných odrazech. Rovnoměrnost pokrytí lze ověřit srovnáním obou profilů ze stejného místa.
 
-**Maximum Indoor** zvolí filtr 3 mm. Ten průměruje body v buňkách s alespoň dvěma měřeními. **Maximum Outdoor** porovná liché a sudé otáčky a shody průměruje v buňkách 10 mm. Obě varianty ukládají původní `scan.ply`. Při změně filtru nebo počtu otáček se zvýraznění profilu upraví podle aktuálních hodnot. Pro téměř hodinový sken předem zkontroluj napájení a prostor na kartě. Pokud budeš zamykat telefon, zapni před potvrzením **Pokračovat i bez prohlížeče**.
+**Maximum Indoor** zvolí filtr 3 mm. Ten průměruje body v buňkách s alespoň dvěma měřeními. **Maximum Outdoor** porovná liché a sudé otáčky a shody průměruje v buňkách 10 mm. Obě varianty ukládají původní `scan.ply`. Při změně filtru nebo počtu otáček se zvýraznění profilu upraví podle aktuálních hodnot. Pro téměř hodinový sken předem zkontroluj napájení a prostor na kartě. Volba **Pokračovat i bez prohlížeče** je při otevření panelu zapnutá. Přepnutí profilu ani režimu pohybu ji nezmění.
 
 Test je při filtru Outdoor nedostupný, protože vyžaduje alespoň dvě otáčky. V běžném režimu proběhne rozjezd na prvních 800 impulsech a brzdění na posledních 800 impulsech celé série. V režimu **High Density (HD)** se rychlost mění mezi otáčkami bez zastavení. HD má vlastní základ a přebírá pole **Rampa**. Předvolby nastaví 800 mikrokroků. Při 3200 STEP na otáčku se rychlost plynule mění od 400 mikrokroků před hranicí otáčky do 400 po ní. Rozjezd a dojezd probíhají jen na krajích celé série. Na začátku a konci je rychlost poloviční oproti cíli příslušné otáčky, nejvýše 100 a nejméně 1 STEP/s. Při základu HD 50 se tedy rozjíždíš z 25 STEP/s. Délka přechodu je omezena na 2 až polovinu počtu mikrokroků na otáčku, aby se rampy nepřekrývaly. STOP přeruší pohyb bez čekání na dojezd.
 
@@ -145,9 +145,9 @@ V nabídce **Filtr mračna** najeď myší na hodnotu. Na telefonu se doporučen
 ## První otáčka
 
 1. Udělej dvě značky proti sobě na otočné a pevné části. Zkus **90° vpravo** při pohledu shora. U přímého pohonu očekávej 800 STEP. Opačný směr oprav spuštěním se stejnými parametry a přidaným `--reverse`. Vrať se o 90° vlevo.
-2. V panelu zvol **Točna 360°**, profil **Test · 1×**. Poprvé ponech **Pokračovat i bez prohlížeče** vypnuté. Ověř LiDAR a potvrď START SCAN. Přibližně 13 sekund pohybu, potom export. Srovnej značky a zkontroluj EN HIGH / STEP LOW.
+2. V panelu zvol **Točna 360°**, profil **Test · 1×**. Pro první zkoušku můžeš **Pokračovat i bez prohlížeče** ručně vypnout. Ověř LiDAR a potvrď START SCAN. Přibližně 13 sekund pohybu, potom export. Srovnej značky a zkontroluj EN HIGH / STEP LOW.
 3. Po ověření zkus 3–4 otáčky a filtr 5 mm. V HD se průběžně vystřídají rychlosti 50, 53, 47, 51, 49 a 52 STEP/s při základu 50. Bez HD se použijí nastavené rychlosti a jedna společná rampa na začátku a na konci. Při stejném minimu a maximu je rychlost konstantní.
-4. Pokud potřebuješ zamknout telefon, před startem zapni **Pokračovat i bez prohlížeče**. Sken běží na Pi. Bez této volby se pohyb po ztrátě spojení původní stránky zhruba po 5 s zastaví. STOP funguje i z nově otevřené stránky. Po odpojení Wi-Fi vzdálený STOP k dispozici není.
+4. Při výchozím nastavení **Pokračovat i bez prohlížeče** běží sken na Pi i po zamknutí telefonu. Bez této volby se pohyb po ztrátě spojení původní stránky zhruba po 5 s zastaví. STOP funguje i z nově otevřené stránky. Po odpojení Wi-Fi vzdálený STOP k dispozici není.
 
 ### Přizpůsobení konstrukci
 

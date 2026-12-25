@@ -36,6 +36,7 @@ def check(browser, base):
     page.goto(base)
     page.wait_for_selector("#drive")
     assert page.input_value("#drive")=="turn"
+    assert page.is_checked("#background")
     assert page.is_checked("#flipZ")
     page.set_viewport_size({"width":1366,"height":800})
     check_filter_help(page)
@@ -55,7 +56,8 @@ def check(browser, base):
         if base:
             assert page.input_value("#hdspeed")==str(base)
             assert str(int(base*1.06)) in page.inner_text("#hdinfo")
-    assert not page.is_checked("#background")
+    assert page.is_checked("#background")
+    page.uncheck("#background")
     assert page.evaluate("document.body.scrollWidth <= innerWidth")
     page.click(".tuning summary")
     for width in [320,360,390,768,1366]:
@@ -95,6 +97,7 @@ def check(browser, base):
     assert page.is_hidden("#turnProfiles")
     assert page.input_value("#arc")=="180" and page.is_enabled("#arc")
     page.select_option("#drive","turn")
+    assert not page.is_checked("#background")
     page.select_option("#sweepdir","left")
     page.select_option("#voxel","outdoor")
     assert page.is_checked("#flipZ")

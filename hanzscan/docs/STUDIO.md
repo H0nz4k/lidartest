@@ -1,4 +1,4 @@
-# HanzScan Studio 2.12.1
+# HanzScan Studio 2.12.2
 
 Studio je součástí webu na Raspberry Pi. Z ovládání otevři **Studio** nebo přidej k adrese serveru cestu `/studio`. Na RPi s V1.2 stačí [aktualizace a start](RPI_V1.md). Studio nevyžaduje internet, instalaci Node.js ani přístup ke cloudu.
 
@@ -96,7 +96,7 @@ Od verze 2.9 Studio pro závěrečné porovnání kandidátů používá až 120
 
 ## Provoz a testování
 
-- Při skenování nech otevřenou kartu ovládání, případně už při spuštění zapni **Pokračovat i bez prohlížeče**. Studio samo neprodlužuje oprávnění k pohybu. STOP potřebuje funkční spojení. Na nedůvěryhodné síti server bez hesla nezpřístupňuj.
+- Volba **Pokračovat i bez prohlížeče** je ve výchozím stavu zapnutá. Pokud ji vypneš, nech při skenování otevřenou kartu ovládání. Studio samo neprodlužuje oprávnění k pohybu. STOP potřebuje funkční spojení. Na nedůvěryhodné síti server bez hesla nezpřístupňuj.
 - Server čte PLY po blocích a nabízí historii pouze ke čtení. Velké porovnání může přenést desítky až stovky MB. Výpočty filtrů a sestavení výsledného PLY běží v samostatných vláknech prohlížeče. Limit jednoho vstupu je osm milionů bodů. Na telefonu s omezenou pamětí preferuj uložený filtr.
 - WebGL 2 používá lokální balíček Three.js 0.180.0 s licencí MIT v `web/studio/THREE-LICENSE.txt`. Bez WebGL se použije Canvas. Vývojáři mohou balíček obnovit příkazem `bash hanzscan/scripts/build-three.sh` v prostředí s npm a gzip.
 - Z kořene repozitáře spusť `bash hanzscan/tests/run.sh`. Pro doplňkový test prohlížeče s nainstalovaným Python Playwright a Chromium spusť `python3 hanzscan/tests/studio_browser.py` a `python3 hanzscan/tests/icp_browser.py`. Cestu k vlastnímu Chromiu lze předat v proměnné `CHROMIUM`. Testuje lokální simulaci na náhodném portu bez přístupu ke GPIO.
