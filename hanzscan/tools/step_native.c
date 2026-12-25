@@ -91,7 +91,8 @@ static int until(struct shared *s,int64_t deadline,uint32_t lease) {
 // Match turntable.hd_rate for both directions, including odd widths.
 static double hd_rate(int i, int spr, const double *rates, unsigned nr, int ramp, double cap) {
     int width = ramp < 2 ? 2 : ramp;
-    if (width > spr/2) width = spr/2;
+    // A soft single segment may mirror just the start of a longer ramp.
+    if (width > spr/2 && (nr!=1 || cap==100.)) width = spr/2;
     int turn = i/spr, offset = i%spr, left = offset < spr/2;
     int distance = left ? offset : spr-1-offset;
     double target = rates[turn];

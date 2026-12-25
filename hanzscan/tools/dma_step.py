@@ -97,7 +97,7 @@ class DmaStep:
         if speeds and (turn_steps <= 0 or count != turn_steps * len(speeds)):
             raise ValueError("Chybný počet otáček DMA")
 
-        width = hd_width(turn_steps, ramp)
+        width = ramp if cap is not None and len(speeds)==1 else hd_width(turn_steps, ramp)
         def period(i):
             rate = hd_rate(i, turn_steps, speeds, width, cap) if speeds else pulse_rate(i, count, ramp, lo, hi)
             if not 1 <= rate <= 3200:

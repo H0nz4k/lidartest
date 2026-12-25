@@ -11,11 +11,13 @@ if grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-hub-uart-hold.sh --ve
     extra=(--defer)
     name=orbis_hub_hold_server.py
     launcher=start-orbis-hub-uart-hold.sh
+    v124=7569f5a250451249eda0650dbe2d3c593652bf1a411e8ab513aabfdf706e4d24
     v123=6556a969f266b260699ce2d0475dd4a2d9195f89159c07429ee7b867fd8f6800
     old=f2e771bc814997efb12f90bf53ad89899b246d8f87b6ef4b3de1c3143f7faa49
 elif grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-uart-hold.sh --verified-360" "$unit"; then
     name=orbis_hold_server.py
     launcher=start-orbis-uart-hold.sh
+    v124=a06147320245342a267158ed8a7a905429f1c9ad690333cc7404ab5aff9f5306
     v123=f5c2b92600609c62b260a56333d16ede31f62ba924dc5481bd009567e6f5b315
     old=048c77aaf0db2ff5e19f939d507bc0f20400e70e663fb8f3a134afad4978fdeb
 else
@@ -26,6 +28,11 @@ tmp=$(mktemp -d "$lib/.hold.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/hanzscan"/{tools,scripts,web}
 files=(rpi_scan_server.py native_step.py dma_step.py turntable.py step_native.c)
+declare -A previous=(
+    [step_native.c]=3daff2d6e86f606ed374e9ca1bffe2a616a4879f79b855ad7539e264853a33ae
+    [dma_step.py]=d991b7277fd8fb73a4672679602eaf7c99114898ec978e33d0ab58e4b67bb73b
+    [rpi_scan_server.py]=3d62d4632898eda6e4959497d7333074a88e5e92627636b367f330437168eec7
+)
 declare -A known=(
     [rpi_scan_server.py]=04f07aad70977a6de686676c609b0f127096508a95ff84aeb214b17a93ced661
     [native_step.py]=69d1eeee2f5ca86fa7c528bfbffbe7be1a11f577ffb246772f49f6d36ec5ac00
@@ -35,7 +42,7 @@ declare -A known=(
 )
 for f in "${files[@]}"; do
     if ! cmp -s "../hanzscan/tools/$f" "$root/tools/$f"; then
-        echo "${known[$f]}  $root/tools/$f" | sha256sum -c - || { echo "Lokálně změněný $f. Nic nezměněno."; exit 1; }
+        echo "${previous[$f]:-none}  $root/tools/$f" | sha256sum -c --status - 2>/dev/null || echo "${known[$f]}  $root/tools/$f" | sha256sum -c - || { echo "Lokálně změněný $f. Nic nezměněno."; exit 1; }
     fi
     cp "../hanzscan/tools/$f" "$tmp/hanzscan/tools/"
 done
@@ -50,7 +57,7 @@ src="$tmp/hanzscan/tools/$name"
 dest="$root/tools/$name"
 python3 -m py_compile "$tmp"/hanzscan/tools/*.py
 if ! cmp -s "$src" "$dest"; then
-    echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
+    echo "$v124  $dest" | sha256sum -c --status - || echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
 fi
 python3 - <<'PY'
 import json,urllib.request
@@ -68,4 +75,4 @@ for f in "${files[@]}"; do
 done
 mv -f "$src" "$dest"
 mv -f "$tmp/panel.pyz" "$lib/panel.pyz"
-echo 'ORBIS 1.2.4 připraven pro příští start.'
+echo 'ORBIS 1.2.5 připraven pro příští start.'

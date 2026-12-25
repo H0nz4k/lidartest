@@ -640,7 +640,7 @@ class Motor:
         if step_engine(self.args) != "Python":
             one_way=getattr(self.args,"one_way",False)
             self.step.run(delta,(minimum,maximum,ramp),history,self.stop_flag,self.beat,shared,WORKER_LEASE_MS,
-                          turn_steps=self.args.steps_per_rev if one_way else 0,
+                          turn_steps=getattr(self.args,"test_steps",self.args.steps_per_rev) if one_way else 0,
                           speeds=getattr(self.args,"turn_rates",self.args.pass_speeds) if one_way else (),
                           **({"cap":self.args.start_cap} if one_way and getattr(self.args,"start_cap",None) else {}))
             self.pulses=shared.value
@@ -1153,7 +1153,7 @@ class Controller:
                         hall=scan.meta.get("hall") if scan else None,
                         hd_pattern=HD_PATTERN,
                         bench=bool(self.motor and getattr(self.args,'bench_test',False)),
-                        operation=self.operation,pulses=getattr(self.motor,'pulses',0),requested_pulses=self.requested_pulses,
+                        operation=self.operation,ramp_mode=getattr(self.settings,"start_mode",None),pulses=getattr(self.motor,'pulses',0),requested_pulses=self.requested_pulses,
                         gpio=getattr(self.motor,"pin_state",None),motor_profile=motor_profile(self.settings),
                         right_dir_high=dir_high(-1,self.args),
                         motor_defaults=motor_profile(self.args),theta_default=getattr(self.args,"theta_zero",0),
@@ -1194,6 +1194,12 @@ class Controller:
             self.state,self.error,self.angle = "ready",None,0
 
     def start(self,session,kind,data):
+        if kind=="ramp_test":
+            # Use only the selected mode. Never take speed, travel or scan settings from a caller.
+            if data.get("confirmed") is not True or not getattr(self.args,"verified_360",False) or self.args.limits or step_engine(self.args)=="Python":
+                raise ValueError("Vyžaduje potvrzenou volnou točnu 360°")
+            data=dict(start_mode=data.get("start_mode"),seq=data.get("seq"),confirmed=True,
+                      min_pps=100,max_pps=350,ramp=800)
         settings=job_settings(self.args,data)
         settings.one_way=data.get("one_way",False)
         if type(settings.one_way) is not bool:
@@ -1204,7 +1210,17 @@ class Controller:
                 raise ValueError("Točna vyžaduje samostatné spuštění s --verified-360")
             if data.get("confirmed") is not True:
                 raise ValueError("Potvrď volnou točnu bez kabelů přes osu")
-        if kind == "jog":
+        if kind=="ramp_test":
+            settings.one_way=True
+            steps=self.args.steps_per_rev
+            count=round(steps/8)
+            if steps<1600 or steps>100000 or count<200:
+                raise ValueError("Test vyžaduje minimálně 1600 kroků na otáčku")
+            sweep_plan(settings,data,1,steps)
+            settings.test_steps=count
+            positions=[-count]
+            gps=None
+        elif kind == "jog":
             if not getattr(self.args,"bench_test",False):
                 raise ValueError("90° test vyžaduje --bench-test")
             if data.get("confirmed") is not True:
@@ -1279,6 +1295,8 @@ class Controller:
             legacy_zero = session == self.zero_owner and time.monotonic() <= self.zero_until
             if kind != "jog" and data.get("confirmed") is not True and not legacy_zero:
                 raise ValueError("Potvrď mechanickou nulu a volnou dráhu")
+            if kind=="ramp_test" and (getattr(self,"hold_token",None) is None or self.state not in ("idle","ready","complete")):
+                raise ValueError("Nejprve zapni HOLD v klidu")
             if not self.motor.safe():
                 raise ValueError(getattr(self.motor,"pin_state",{}).get("summary","Koncový spínač otevřen"))
             if kind in ("scan","sweep") and not self.sensors.status()["lidar"]:
@@ -1342,6 +1360,9 @@ class Controller:
                         self.cloud.extend(rows)
                         if len(self.cloud)>80000:
                             self.cloud=self.cloud[::2]
+                elif kind=="ramp_test":
+                    if self.motor.pulses!=self.requested_pulses:
+                        raise RuntimeError("Nesouhlasí počet kroků testu")
                 elif kind != "jog":
                     until = time.monotonic()+.5  # legacy axis test
                     while time.monotonic()<until:

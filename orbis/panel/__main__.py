@@ -3,7 +3,7 @@ import argparse, queue, json, secrets, shutil, subprocess, signal, urllib.reques
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from math import sin,cos,radians,hypot,atan2,degrees
-VERSION='1.2.4'
+VERSION='1.2.5'
 PANEL='Panel v'+VERSION
 now=time.monotonic
 BG='#05121e';FG='#effaff';M='#60f5cb';B='#63caff';Y='#ffc66a';R='#ff8875';P='#122c40';G='#94b3c9'
@@ -173,8 +173,13 @@ def draw(page,s,t=0):
         dial(120,118,73,True)
         for v,c in [(1,P),(f,M)]:
             if v:d.arc((56,54,184,182),135,135+270*v,c,8)
-        text(120,110,f'{f:.0%}',36);text(120,142,str(s.get('passes',0))+' / '+str(s.get('passes_requested',0)),16,M)
-        text(120,178,f"{s.get('points',0):,} bodů".replace(',',' '),15)
+        text(120,110,f'{f:.0%}',36)
+        if s.get('operation')=='ramp_test':
+            text(120,142,'TEST 45°',16,M)
+            text(120,178,LABELS[MODES.index(s['ramp_mode'])],15)
+        else:
+            text(120,142,str(s.get('passes',0))+' / '+str(s.get('passes_requested',0)),16,M)
+            text(120,178,f"{s.get('points',0):,} bodů".replace(',',' '),15)
         text(120,207,s.get('eta','Měření'),15,B);box(246,'Stiskem zastavit' if s.get('state')=='running' else 'Čekej prosím',R if s.get('state')=='running' else B)
     elif page=='status':
         text(120,91,s['title'],23,s.get('color',M));text(120,145,s['detail'],16);text(120,175,s.get('note',''),14,G);box(242,'Zpět',B)
@@ -328,6 +333,13 @@ class Panel:
             if self.page!='run' and not self.own:self.series=False
             self.page='run';return
         if self.page=='run' or self.own:
+            if s.get('operation')=='ramp_test':
+                self.own=self.series=False;self.page='status'
+                ok=s['state']=='complete' and s.get('hold')
+                self.note=dict(title='Test dokončen' if ok else 'Test zastaven',
+                               detail='45°  ·  HOLD' if ok else s.get('error') or 'Ověř pohon',
+                               note='Bez skenu · bez přenosu',color=M if ok else Y,motor=True)
+                return
             success=self.own and self.series and s['state']=='complete' and s.get('scan_status')=='complete' and s.get('export')
             self.own=False;self.note=result(s);self.page='status'
             if success:
@@ -394,7 +406,7 @@ class Panel:
             i=self.pos[p]
             return 'PROFILY TOČNY',[n for n,_ in self.items]+['Zpět'],desc(self.items[i][1],c['start_mode']) if i<len(self.items) else 'Zpět'
         if p=='settings':
-            return 'NASTAVENÍ',['Terén   '+('zapnutý' if c['field'] else 'vypnutý'),'Odklad   '+str(c['delay'])+' s','Tolerance   '+str(c['tolerance'])+'°','Směr   '+('opačný' if c['reverse'] else 'běžný'),'Kalibrace IMU',('Uvolnit hlavu' if self.s.get('hold') else 'Zapnout HOLD') if 'hold' in self.s else 'HOLD nedostupný','Rozjezd · '+LABELS[MODES.index(c['start_mode'])],'Zpět'],'Stiskem změnit'
+            return 'NASTAVENÍ',['Terén   '+('zapnutý' if c['field'] else 'vypnutý'),'Odklad   '+str(c['delay'])+' s','Tolerance   '+str(c['tolerance'])+'°','Směr   '+('opačný' if c['reverse'] else 'běžný'),'Kalibrace IMU',('Uvolnit hlavu' if self.s.get('hold') else 'Zapnout HOLD') if 'hold' in self.s else 'HOLD nedostupný','Rozjezd · '+LABELS[MODES.index(c['start_mode'])],'Test rozjezdu · 45°','Zpět'],'Stiskem změnit'
         if p=='ramp':
             items=[('●  ' if c['start_mode']==key else '    ')+label for key,label in zip(MODES,LABELS)]
             return 'ROZJEZD',items+['Zpět'],('Původní nastavení','S-křivka · 1 200 µkroků','S-křivka · 1 500 µkroků','Beze změny')[self.pos[p]]
@@ -404,6 +416,8 @@ class Panel:
         self.action=action;self.yes=False;self.page='question'
     def back(self):
         self.series=False;self.down=None
+        if self.page=='status' and self.note.get('motor'):
+            self.page='settings';self.pos['settings']=6;return
         if self.page in ('level','profiles'):
             self.page='scan' if getattr(self,'from_scan',False) else 'home';return
         self.page={'ramp':'settings','record':'archive','about':'system','question':'home','count':'scan','field':'scan','saved':'scan'}.get(self.page,'home')
@@ -448,6 +462,10 @@ class Panel:
             self.from_scan=True;self.pos['profiles']=self.sel;self.page='profiles' if i==1 else 'level'
         elif (p=='scan' and i==3) or (p=='settings' and i==1):
             values=[0,3,5,10];c['delay']=values[(values.index(c['delay'])+1)%4];self.save()
+        elif p=='settings' and i==7:
+            if not self.s.get('ramp_test'):self.notify('Vyžaduje server 1.2.5');return
+            if not self.s.get('hold'):self.notify('Nejdřív zapni HOLD');return
+            self.ask('motor')
         elif p=='settings' and i==6:
             self.pos['ramp']=MODES.index(c['start_mode']);self.page='ramp'
         elif p=='ramp' and i<3:
@@ -472,7 +490,17 @@ class Panel:
         elif p=='system' and i==1:self.ask('restart')
         elif p=='question':
             if not self.yes:
-                self.page={'start':'scan','series':'scan','level':'settings','hold':'settings','free':'settings','restart':'system'}[self.action];return
+                self.page={'start':'scan','series':'scan','level':'settings','hold':'settings','free':'settings','motor':'settings','restart':'system'}[self.action];return
+            if self.action=='motor':
+                self.series=False;self.own=True;self.page='run'
+                try:
+                    self.accept(self.api.call('ramp-test',dict(confirmed=True,start_mode=c['start_mode'])),t)
+                    self.next_poll=0
+                except ValueError as exc:
+                    self.own=False;self.notify(exc)
+                except Exception:
+                    self.stop(t)
+                return
             if self.action in ('hold','free'):
                 self.accept(self.api.call('hold',dict(enabled=self.action=='hold',confirmed=True)),t)
                 if self.page!='run':self.page='settings'
@@ -503,6 +531,8 @@ class Panel:
             if action in ('start','series'):
                 name,b=self.items[self.sel]
                 s.update(title=name,lines=['Volná dráha 360°?','Nula a kabely ověřeny?',desc(b,self.cfg['start_mode'])],action='Přejít na vodováhu' if action=='series' else 'Potvrdit start')
+            elif action=='motor':
+                s.update(title='Test rozjezdu',lines=[LABELS[MODES.index(self.cfg['start_mode'])],'Volná dráha 45° vpravo?','Bez skenu · bez návratu'],action='Spustit test')
             elif action=='hold':s.update(title='Zapnout HOLD?',lines=['Hlava se může pohnout.','Zkontroluj volnou osu.'],action='Držet hlavu')
             elif action=='free':s.update(title='Uvolnit hlavu?',lines=['Podepři hlavu.','Osa se může protočit.'],action='Uvolnit')
             elif action=='level':s.update(title='Kalibrace IMU',lines=['Polož na rovný podklad.','Přepíšeš uloženou nulu.'],action='Uložit nulu')
@@ -519,6 +549,8 @@ class Panel:
         elif p=='run':
             left=(s.get('sweep') or {}).get('remaining_s')
             s['eta']=s.get('processing') or {'saving':'Ukládám','stopping':'Zastavuji'}.get(s.get('state')) or (f'Zbývá {int(left)//60}:{int(left)%60:02}' if left!=None else 'Měření')
+            if s.get('operation')=='ramp_test' and s.get('state')=='running':
+                s['eta']='Rozjezd' if s['pulses']*2<s['requested_pulses'] else 'Zpomaluji'
             if self.failure:s['eta']='STOP nepotvrzen! VMOT!'
         elif p=='status':
             s.update(self.note)
@@ -683,7 +715,7 @@ def add_hold(s):
     edit('    """Job-scoped GPIO worker. Idle/STOP always run pinctrl in the parent."""','    """STOP releases the motor worker and parks GPIO."""')
     edit('class Controller:\n','class Controller:\n'+HOLD_METHODS)
     edit('        self.closing = False','        self.closing = False\n        self.hold_token=None\n        self.hold_wanted=False')
-    edit('info=dict(**self.sensors.status(),','info=dict(**self.sensors.status(),hold=self.hold_token is not None,continuous_hold=True,soft_start=True,')
+    edit('info=dict(**self.sensors.status(),','info=dict(**self.sensors.status(),hold=self.hold_token is not None,continuous_hold=True,soft_start=True,ramp_test=True,')
     edit('                self.motor.en.on()', '                self.begin_motion()',2)
     edit('            self.zero_owner = None\n            self.cancel.set()', '            self.zero_owner = None\n            self.cancel.set()\n            self.hold_wanted=False')
     edit('                    self.motor.off()\n                except Exception as exc:\n                    failure', '                    self.end_hold()\n                except Exception as exc:\n                    failure')
@@ -693,7 +725,11 @@ def add_hold(s):
                     try:self.after_motion("error")
                     except Exception as exc:status,error="error",str(exc)
                 '''+line)
-    edit('                if self.path=="/api/level":','''                if self.path=="/api/hold":
+    edit('                if self.path=="/api/level":','''                if self.path=="/api/ramp-test":
+                    if self.client_address[0]!="127.0.0.1" or type(data.get("seq")) is not int:
+                        raise ValueError("Test je dostupný jen z panelu")
+                    ctrl.start(session,"ramp_test",data)
+                elif self.path=="/api/hold":
                     if self.client_address[0]!="127.0.0.1" or data.get("confirmed") is not True:
                         raise ValueError("Pouze panel na skeneru")
                     try:
