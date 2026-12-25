@@ -1,0 +1,16 @@
+[Unit]
+Description=ORBIS scan transfer
+After=network-online.target
+[Service]
+Type=oneshot
+User=hanz
+UMask=0077
+EnvironmentFile=/etc/orbis-garden.conf
+ExecStart=/usr/bin/python3 -I /home/hanz/.local/lib/orbis-live/archive.py sync
+TimeoutStartSec=45min
+Nice=15
+NoNewPrivileges=yes
+ProtectHome=read-only
+ProtectSystem=strict
+PrivateTmp=yes
+ReadWritePaths=/var/lib/hanzhub/lidar

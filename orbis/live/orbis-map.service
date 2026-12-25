@@ -1,0 +1,17 @@
+[Unit]
+Description=ORBIS garden map and scan processing
+[Service]
+User=hanz
+UMask=0077
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+ExecStart=/usr/bin/python3 -B /home/hanz/.local/lib/orbis-live/map.py --watch
+Restart=on-failure
+RestartSec=20
+Nice=10
+NoNewPrivileges=yes
+ProtectHome=read-only
+ProtectSystem=strict
+PrivateTmp=yes
+ReadWritePaths=/var/lib/hanzhub/lidar
+[Install]
+WantedBy=multi-user.target
