@@ -200,4 +200,7 @@ class DmaStep:
 
 
 if __name__ == "__main__":
-    check_daemon()
+    try:
+        check_daemon()
+    except (RuntimeError, OSError) as exc:
+        raise SystemExit(f"{exc}\nPo dokončení skenu vypni VMOT a spusť bash hanzscan/scripts/setup-dma.sh") from None

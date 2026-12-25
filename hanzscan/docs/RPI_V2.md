@@ -1,4 +1,4 @@
-# HanzScan 2.2.1 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.2.2 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -20,7 +20,7 @@ Počet je vždy konečný. Žádné automatické spuštění po zapnutí nebo ob
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.2.1 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.2.2 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -66,24 +66,17 @@ bash hanzscan/scripts/start-rpi.sh --verified-travel
 
 ## DMA pro GPIO23
 
-Na Pi 3B+ je volitelně dostupné časování STEP přes DMA. Stejné zapojení, EN a DIR zůstávají na GPIO25 a GPIO24. Použij vyhrazený lokální [pigpiod](https://abyz.me.uk/rpi/pigpio/pigpiod.html) s povoleným vzorkováním. Ostatní programy nesmí současně používat generátor vln, hardwarové PWM ani zvuk přes PCM/PWM. Klient potřebuje [wave_create_and_pad](https://abyz.me.uk/rpi/pigpio/python.html#wave_create_and_pad), například z python3-pigpio 1.78. Tento postup je určen pro Raspberry Pi OS s balíčkem pigpio.
+Na Pi 3B+ je volitelně dostupné časování STEP přes DMA. Stejné zapojení, EN a DIR zůstávají na GPIO25 a GPIO24. Použij vyhrazený lokální [pigpiod](https://abyz.me.uk/rpi/pigpio/pigpiod.html) s povoleným vzorkováním. Ostatní programy nesmí současně používat generátor vln, hardwarové PWM ani zvuk přes PCM/PWM. Klient potřebuje [wave_create_and_pad](https://abyz.me.uk/rpi/pigpio/python.html#wave_create_and_pad), například z python3-pigpio 1.78. Na Raspberry Pi OS Trixie instaluj klienta a démona zvlášť. Debian [balí jen klienta](https://packages.debian.org/trixie/python3-pigpio). Samotná dostupnost klienta nezaručuje podporu DMA v jádře.
 
-Po dokončení exportu a aktualizaci větve vypni VMOT. Jednorázově doinstaluj závislosti.
-
-```bash
-sudo apt update && sudo apt install -y pigpio python3-pigpio
-```
-
-Na vyhrazeném Pi bez jiného démona spusť po každém restartu lokální pigpiod. Maska povolí zápis jen na GPIO23. Pokud už démon běží, ověř jeho parametry a výhradní použití před spuštěním HanzScanu.
-
-```bash
-sudo pigpiod -l -x 0x00800000
-```
+Po dokončení exportu a aktualizaci větve vypni VMOT. Na vyhrazeném Raspberry Pi 3B+ spusť jako běžný uživatel následující příkazy. První spuštění vyžaduje internet a sudo pro instalaci závislostí a spuštění démona. Stejné příkazy použij po restartu Pi.
 
 ```bash
 cd /opt/lidar/lidartest &&
+bash hanzscan/scripts/setup-dma.sh &&
 bash hanzscan/scripts/start-rpi.sh --verified-360 --dma
 ```
+
+Skript ověří SHA-256 zdrojového archivu [pigpio v79](https://github.com/joan2937/pigpio/tree/v79), sestaví pouze démona a uloží ho do `/usr/local/libexec/hanzscan/pigpiod`. Python klient pochází z `python3-pigpio`. Démon přijímá místní spojení, má vypnuté FIFO a zápis omezený na GPIO23. Skript nezavádí automatické spouštění po startu systému. Cizí instanci démona nevypne. Při chybě připojení ověř `uname -r` a `pgrep -a pigpiod`. Sestavení bez instalace a přístupu k pinům lze ověřit příkazem `bash hanzscan/scripts/setup-dma.sh --build-only`.
 
 Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné volné dráze. Pro první zkoušku spusť 90° při 100 STEP/s a během pohybu stiskni STOP. Zkontroluj skutečné zastavení, uvolnění motoru a stav GPIO. Při pochybnostech odpoj VMOT. Po zastavení nastav novou výchozí polohu. Pro srovnání s C zkus jednu otáčku vpravo, HD vypnuto, minimum 100 a maximum 200 STEP/s, rampa 200. Při 3200 STEP na otáčku trvá přibližně 16,78 s.
 

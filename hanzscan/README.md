@@ -1,10 +1,10 @@
-# HanzScan 2.2.1 · 3D skener S9
+# HanzScan 2.2.2 · 3D skener S9
 
 [Outdoor a obrácení osy Z](docs/STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
 **[Raspberry Pi a točna 360° – zapojení, start a kalibrace](docs/RPI_V2.md)**
 
-Od verze 2.2 lze na Pi 3B+ zapnout [DMA pro GPIO23](docs/RPI_V2.md#dma-pro-gpio23) pomocí `--verified-360 --dma`. Výchozí zůstává C.
+Od verze 2.2 lze na Pi 3B+ zapnout [DMA pro GPIO23](docs/RPI_V2.md#dma-pro-gpio23) pomocí `--verified-360 --dma`. Na Trixie nejprve spusť `bash hanzscan/scripts/setup-dma.sh` s vypnutým VMOT. Výchozí zůstává C.
 
 Plynulý sken jedním směrem, 1–100 otáček, High Density a volitelný magnetický index.
 Profil `--verified-360` je určen pouze pro mechanicky ověřenou točnu bez kabelů přes osu.
