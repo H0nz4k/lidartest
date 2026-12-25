@@ -141,7 +141,7 @@ class DMA(unittest.TestCase):
         self.assertFalse(self.pi.slots)
 
     def test_turntable_presets(self):
-        for turns,base,seconds in [(1,0,17),(3,0,49),(6,100,191),(12,50,764)]:
+        for turns,base,seconds in [(1,0,17),(3,0,49),(6,100,191),(12,50,764),(50,50,3181)]:
             with self.subTest(turns=turns):
                 cfg=NS(one_way=True)
                 sweep_plan(cfg,dict(high_density=bool(base),hd_speed=base),turns,3200)

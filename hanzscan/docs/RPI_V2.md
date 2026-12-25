@@ -1,4 +1,4 @@
-# HanzScan 2.4.0 · točna 360° s Raspberry Pi 3B+
+# HanzScan 2.5.0 · točna 360° s Raspberry Pi 3B+
 
 [Outdoor a obrácení osy Z](STUDIO.md#outdoor-a-obrácení-osy-z) jsou k dispozici při skenování i ve Studiu. Outdoor potřebuje nejméně dva průjezdy nebo dvě otáčky.
 
@@ -22,7 +22,7 @@ V2.3 ukládá dávky bodů v samostatném vlákně. Pomalý zápis na SD kartu t
 
 Při pohledu na stranu pájení drž USB konektory dole. Pin 1 je vpravo nahoře na liště.
 A4988 dej do patice a nech přístup k trimru. Polaritu ověř podle označení EN a VMOT.
-GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.4.0 ho zatím nečte.
+GPIO27 (fyzický pin 13) je návrh rezervy pro spínací tlačítko proti GND. HanzScan 2.5.0 ho zatím nečte.
 GPIO17 vyhraď pro volitelný Hallův senzor, nepoužívej na něm současně původní Wi-Fi LED.
 
 | Funkce | BCM | Fyzický pin na Pi |
@@ -89,7 +89,7 @@ Ověř **STEP DMA** a **EN HIGH / STEP LOW**. Zapni VMOT až při zajištěné v
 
 ## Nastavení na notebooku a telefonu
 
-V režimu **Točna 360°** vyber jeden ze čtyř profilů. Výběr nastaví počet otáček a rychlost. Zachová směr, filtr, korekce i volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
+V režimu **Točna 360°** vyber jeden ze šesti profilů. Výběr nastaví počet otáček a rychlost. Profily Maximum nastaví i filtr. Všechny profily zachovají směr, korekce, zarovnání, obarvení a volbu pokračovat bez prohlížeče. Pohyb potvrdíš až při START SCAN. Časy odpovídají 3200 STEP na otáčku bez následného zpracování.
 
 | Profil | Otáčky | Rychlost v STEP/s | Čas pohybu |
 |---|---:|---|---:|
@@ -97,6 +97,10 @@ V režimu **Točna 360°** vyber jeden ze čtyř profilů. Výběr nastaví poč
 | Rychlý | 3 | 100 → 200, rampa 200 | 0:49 |
 | Dílna | 6 | HD 100, střídá 94–106 | 3:11 |
 | Detail | 12 | HD 50, střídá 47–53 | 12:44 |
+| Maximum Indoor | 50 | HD 50, střídá 47–53 | 53:01 |
+| Maximum Outdoor | 50 | HD 50, střídá 47–53 | 53:01 |
+
+**Maximum Indoor** zvolí filtr 3 mm. Ten průměruje body v buňkách s alespoň dvěma měřeními. **Maximum Outdoor** porovná liché a sudé otáčky a shody průměruje v buňkách 10 mm. Obě varianty ukládají původní `scan.ply`. Při změně filtru nebo počtu otáček se zvýraznění profilu upraví podle aktuálních hodnot. Pro téměř hodinový sken předem zkontroluj napájení a prostor na kartě. Pokud budeš zamykat telefon, zapni před potvrzením **Pokračovat i bez prohlížeče**.
 
 Test je při filtru Outdoor nedostupný, protože vyžaduje alespoň dvě otáčky. V běžném režimu proběhne rozjezd na prvních 200 impulsech a brzdění na posledních 200 impulsech celé série. V režimu **High Density (HD)** se rychlost mění mezi otáčkami bez zastavení. HD má vlastní základ a nepoužívá rampu. Změny rychlosti mohou pomoci vyplnit mezery mezi stopami LiDARu. Záleží na scéně a stabilitě mechaniky.
 

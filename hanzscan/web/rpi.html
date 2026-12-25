@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>HanzScan V2.4.0</title>
+<title>HanzScan V2.5.0</title>
 <style>
 :root{color-scheme:dark;--bg:#0e151d;--panel:#17232e;--line:#354653;--text:#e3edf3;--muted:#a2b7c7;--green:#4ed6ab;--red:#fc9b9b}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px system-ui,sans-serif}
@@ -76,7 +76,7 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 </head>
 <body>
 <main>
-<header><h1>HanzScan <span class="muted">V2.4.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
+<header><h1>HanzScan <span class="muted">V2.5.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
 <div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
@@ -114,6 +114,8 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
     <button id="quick360" type="button" disabled><span>Rychlý · 3×<small id="quick360Time"></small></span><small>100 → 200 STEP/s</small></button>
     <button id="shop360" type="button" disabled><span>Dílna · 6×<small id="shop360Time"></small></span><small>HD · 100 STEP/s</small></button>
     <button id="fine360" type="button" disabled><span>Detail · 12×<small id="fine360Time"></small></span><small>HD · 50 STEP/s</small></button>
+    <button id="indoor360" type="button" disabled><span>Maximum Indoor<small id="indoor360Time"></small></span><small>50× · HD 50 · 3 mm</small></button>
+    <button id="outdoor360" type="button" disabled><span>Maximum Outdoor<small id="outdoor360Time"></small></span><small>50× · HD 50 · 10 mm</small></button>
   </div>
   <div class="grid" style="align-items:center;margin-bottom:8px">
     <label class="switch"><input id="hd" type="checkbox">High Density</label>
@@ -189,7 +191,11 @@ async function api(path,body){
 }
 let turntable=null;
 function turning(){return !!state?.turntable_available && $("drive").value==="turn";}
-const turnProfiles={test360:[1,0],quick360:[3,0],shop360:[6,100],fine360:[12,50]};
+// Turns, HD base (zero for ramped motion), optional filter override.
+const turnProfiles={
+ test360:[1,0],quick360:[3,0],shop360:[6,100],fine360:[12,50],
+ indoor360:[50,50,"3"],outdoor360:[50,50,"outdoor"]
+};
 function turnSeconds(n,base,lo,hi,ramp){
  const steps=state.steps_per_rev*n,pattern=state.hd_pattern;
  if(base){
@@ -209,10 +215,11 @@ function setStandard(){
  $("minpps").value="100";$("maxpps").value="200";$("ramp").value="200";
  $("hd").checked=false;
 }
-for(const [id,[turns,base]] of Object.entries(turnProfiles)){
+for(const [id,[turns,base,filter]] of Object.entries(turnProfiles)){
  $(id).onclick=()=>{
   if(!turning()||$(id).disabled)return;
   $("passes").value=String(turns);
+  if(filter)$("voxel").value=filter;
   if(base){$("hd").checked=true;$("hdspeed").value=String(base);}
   else setStandard();
   controls();
@@ -238,14 +245,15 @@ function travelInfo(){
      +" Bez rampy · "+rates.join(" → ")+(n>rates.length?" → …":"")+" STEP/s";
  }
  if(turn){
-  for(const [id,[turns,base]] of Object.entries(turnProfiles)){
+  for(const [id,[turns,base,filter]] of Object.entries(turnProfiles)){
    const btn=$(id),sec=Math.round(turnSeconds(turns,base,100,200,200));
-   const selected=n===turns&&(base?hd&&rate===base:!hd&&lo===100&&hi===200&&ramp===200);
+   const selected=n===turns&&(!filter||$("voxel").value===filter)&&(base?hd&&rate===base:!hd&&lo===100&&hi===200&&ramp===200);
    btn.setAttribute("aria-pressed",String(selected));
    const incompatible=turns===1&&$("voxel").value==="outdoor";
    btn.disabled=$("drive").disabled||incompatible;
    btn.title=incompatible?"Outdoor vyžaduje alespoň dvě otáčky":"Použít profil bez spuštění motoru";
-   $(id+"Time").textContent=incompatible?"Min. 2×":Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");
+   const eta=Math.floor(sec/60)+":"+String(sec%60).padStart(2,"0");
+   $(id+"Time").textContent=incompatible?"Min. 2×":eta;
   }
   note=spr+" STEP/otáčku · bez změny směru";
   if(valid&&(!hd||rate>=2)){

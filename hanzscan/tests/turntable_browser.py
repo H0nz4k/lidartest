@@ -72,6 +72,19 @@ def check(browser, base):
     page.click("#start")
     assert "alespoň 2" in page.inner_text("#error")
     assert page.is_disabled("#test360")
+    for profile,voxel in (("indoor360","3"),("outdoor360","outdoor")):
+        page.click("#"+profile)
+        assert page.input_value("#passes")=="50" and page.is_checked("#hd")
+        assert page.input_value("#hdspeed")=="50" and page.input_value("#voxel")==voxel
+        assert page.is_visible("#outdoorNote")==(voxel=="outdoor")
+        assert page.get_attribute("#"+profile,"aria-pressed")=="true"
+        assert page.locator('#turnProfiles [aria-pressed="true"]').count()==1
+        assert page.is_checked("#flipZ") and not page.is_checked("#background")
+        assert page.input_value("#theta")=="103" and page.input_value("#sweepdir")=="left"
+        assert page.evaluate("state.state==='idle' && state.pulses===0")
+    page.select_option("#voxel","5")
+    assert page.locator('#turnProfiles [aria-pressed="true"]').count()==0
+    page.select_option("#voxel","outdoor")
     page.click("#shop360")
     assert page.input_value("#sweepdir")=="left"
     assert page.input_value("#voxel")=="outdoor" and page.is_checked("#flipZ")
@@ -88,6 +101,7 @@ def check(browser, base):
     assert page.input_value("#sweepdir")=="left"
     assert page.is_disabled("#drive") and page.is_checked("#background")
     assert page.is_enabled("#stop")
+    assert page.is_disabled("#indoor360") and page.is_disabled("#outdoor360")
     assert page.is_disabled("#quick360") and page.is_disabled("#shop360")
     assert page.is_disabled("#passes-more") and page.is_disabled("#smooth")
     page.click("#stop")
