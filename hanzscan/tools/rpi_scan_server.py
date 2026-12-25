@@ -719,6 +719,7 @@ class MotorProcess:
         self.lifecycle=threading.RLock()
         self.ipc_lock=threading.Lock()
         self.dma_fault=False
+        self.max_beat_gap_ms=0
         self.pin_state=self.park()
 
     @property
@@ -730,7 +731,10 @@ class MotorProcess:
         self.counter.value=value
 
     def safe(self):
-        self.beat.value=monotonic_ms()
+        now=monotonic_ms()
+        if self.enabled.value:
+            self.max_beat_gap_ms=max(self.max_beat_gap_ms,(now-self.beat.value)&0xffffffff)
+        self.beat.value=now
         process=self.process
         if process is None:
             return bool(self.pin_state["ok"])
@@ -743,6 +747,7 @@ class MotorProcess:
             if not self.pin_state["ok"]:
                 raise RuntimeError(self.pin_state["summary"])
             self.stop_flag.value=0
+            self.max_beat_gap_ms=0
             self.enabled.value=0
             self.fault.value=0
             self.limits_ok.value=1
@@ -1005,14 +1010,14 @@ class Controller:
             self.last_phone = time.monotonic()
             if session == self.owner:
                 self.owner_time = self.last_phone
-            return self.status(session)
+        return self.status(session)
 
     def status(self,session=None):
         with self.lock:
             scan = self.scan
             if self.state == "ready" and time.monotonic() > self.zero_until:
                 self.state,self.zero_owner,self.angle = "idle",None,None
-            return dict(**self.sensors.status(),state=self.state,error=self.error,angle=self.angle,
+            info=dict(**self.sensors.status(),state=self.state,error=self.error,angle=self.angle,
                         motion=self.motor is not None,max_angle=self.args.max_angle,
                         turntable_available=getattr(self.args,"verified_360",False),
                         steps_per_rev=getattr(self.args,"steps_per_rev",3200),hall_enabled=getattr(self.args,"hall_index",False),
@@ -1031,19 +1036,24 @@ class Controller:
                         passes=scan.meta.get("passes",0) if scan else 0,
                         passes_requested=scan.meta.get("passes_requested",0) if scan else 0,
                         captured_frames=scan.meta.get("captured_frames",0) if scan else 0,
-                        scan=scan.meta["id"] if scan else None,export=bool(scan and (scan.path/"scan.ply").exists()),
+                        scan=scan.meta["id"] if scan else None,
                         sweep=sweep_status(self.settings,getattr(self.motor,"pulses",0)) if self.operation=="sweep" else {},
                         step_engine=step_engine(self.args),
-                        color_export=bool(scan and (scan.path/"color.ply").exists()),
                         voxel_mm=scan.meta.get("voxel_mm",10) if scan else 10,
                         filter_mode=scan.meta.get("filter_mode","voxel") if scan else "voxel",
                         flip_z=bool(scan and scan.meta.get("flip_z")),
                         filtered_points=scan.meta.get("filtered_points",0) if scan else 0,
                         processing=scan.meta.get("processing","") if scan else "",
                         aligned_count=scan.meta.get("aligned_count",0) if scan else 0,
-                        filtered=bool(scan and (scan.path/"filtered.ply").exists()),
                         filter_note=scan.meta.get("filter_note","") if scan else "",
                         phone=time.monotonic()-self.last_phone < LEASE and self.last_phone > 0)
+
+        # Status is polled by the web UI and RGB LED. The same lock gates
+        # motor supervision and STOP, so never hold it across filesystem I/O.
+        published=scan is not None and info["state"] not in ("running","stopping")
+        for key,name in (("export","scan.ply"),("color_export","color.ply"),("filtered","filtered.ply")):
+            info[key]=published and (scan.path/name).exists()
+        return info
 
     def zero(self,session,confirmed):
         with self.lock:
@@ -1247,15 +1257,19 @@ class Controller:
                         self.cloud=self.cloud[::2]
             last_flush=time.monotonic()
 
+        def supervise():
+            self.guard()
+            writer.check()
+            if not self.sensors.status()["lidar"]:
+                raise RuntimeError("LiDAR přestal posílat platné rámce")
+            if stream.dropped:
+                raise RuntimeError("Přetečení fronty LiDARu")
+
         def drain(check=True):
             if check:
-                self.guard()
-                writer.check()
-                if not self.sensors.status()["lidar"]:
-                    raise RuntimeError("LiDAR přestal posílat platné rámce")
-                if stream.dropped:
-                    raise RuntimeError("Přetečení fronty LiDARu")
-            while True:
+                supervise()
+            # A burst of UART data must not monopolize the supervisor.
+            for _ in range(stream.queue.maxsize):
                 try:
                     frames.append(stream.queue.get_nowait())
                 except queue.Empty:
@@ -1265,12 +1279,16 @@ class Controller:
             history=self.motor.history
             if dma:
                 stamp=history.time[(history.count.value-1)%history.SIZE]
+            processed=0
             while frames:
+                if check and processed and processed%32==0:
+                    supervise()
                 if dma and end_time is None:
                     ahead=(round(frames[0][0]*1e6)-stamp)&history.MASK
                     if 0 < ahead < 0x80000000:
                         break
                 received,frame=frames.popleft()
+                processed+=1
                 # Ignore new frames during driver parking and GPIO readback.
                 if end_time is not None and received>end_time:
                     continue
@@ -1355,6 +1373,7 @@ class Controller:
                         flush()
                     scan.meta["step_timing"]=self.motor.history.timing()
                     scan.meta["steps_emitted"]=self.motor.pulses
+                    scan.meta["max_beat_gap_ms"]=getattr(self.motor,"max_beat_gap_ms",None)
                     if status=="complete" and self.motor.pulses!=self.requested_pulses:
                         status,error="error","Nesouhlasí počet impulsů STEP"
                     scan.meta["frame_clock_clamps"]=clock.corrections
@@ -1540,8 +1559,9 @@ def handler(ctrl):
             elif self.path=="/api/cloud":
                 with ctrl.lock:
                     sample=ctrl.cloud[::max(1,math.ceil(len(ctrl.cloud)/6000))]
-                    if ctrl.scan and ctrl.scan.meta.get("flip_z"):
-                        sample=[(x,y,-z,q) for x,y,z,q in sample]
+                    flip=ctrl.scan and ctrl.scan.meta.get("flip_z")
+                if flip:
+                    sample=[(x,y,-z,q) for x,y,z,q in sample]
                 self.send(sample)
             elif self.path in ("/api/ply","/api/filtered","/api/color","/api/metadata","/api/preview"):
                 with ctrl.lock:

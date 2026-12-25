@@ -106,8 +106,9 @@ class DmaStep:
             if stop.value:
                 raise InterruptedError("STOP")
             last = beat.value
-            if ((int(time.monotonic() * 1000) - last) & WRAP) > lease:
-                raise InterruptedError("Watchdog DMA: ztráta spojení")
+            age = (int(time.monotonic() * 1000) - last) & WRAP
+            if age > lease:
+                raise InterruptedError(f"Watchdog DMA: řídicí proces na Pi se neohlásil {age} ms (limit {lease} ms)")
 
         def create(start):
             data = []

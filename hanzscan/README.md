@@ -1,4 +1,4 @@
-# HanzScan 2.5.2 · 3D skener S9
+# HanzScan 2.5.3 · 3D skener S9
 
 **[Studio → Přehled](docs/STUDIO.md#přehled)** zobrazí všech šest pohledů z původního PLY. Kliknutím otevřeš detail, který lze přiblížit a uložit do PNG.
 

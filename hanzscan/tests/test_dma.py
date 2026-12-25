@@ -154,6 +154,13 @@ class DMA(unittest.TestCase):
                 self.assertEqual(round(sum(cfg.pass_seconds)),seconds)
                 self.assertFalse(self.pi.slots)
 
+    def test_fifty_turns_at_350(self):
+        self.motion(-160000, (100,350,200))
+        self.assertEqual(self.pulses.value,160000)
+        self.assertEqual(self.pi.log.count("start"),1)
+        self.assertEqual(round(sum(self.pi.periods)/1e6),458)
+        self.assertFalse(self.pi.slots)
+
     def test_thirty_revolutions(self):
         self.motion(-96000)
         self.assertEqual(self.pulses.value,96000)
@@ -185,7 +192,7 @@ class DMA(unittest.TestCase):
 
     def test_watchdog_and_pre_cancel(self):
         self.beat.value -= 1100
-        with self.assertRaisesRegex(InterruptedError, "Watchdog"):
+        with self.assertRaisesRegex(InterruptedError, "Watchdog DMA.*Pi.*ms.*1000 ms"):
             self.motion(3200)
         self.stop.value = 1
         with self.assertRaisesRegex(InterruptedError, "STOP"):
@@ -280,6 +287,53 @@ class Worker(unittest.TestCase):
         self.assertEqual((meta["step_engine"], meta["steps_emitted"], meta["passes"]), ("DMA",400,2))
         self.assertGreater(meta["points"], 0)
         self.assertFalse(self.motor.enabled.value)
+
+    def test_status_does_not_block_supervision_on_slow_storage(self):
+        session="turntable-session"
+        self.c.start(session,"sweep", self.req | dict(background=False, high_density=False,
+                     passes=3,min_pps=100,max_pps=350,ramp=200))
+        job=self.c.job
+        deadline=time.monotonic()+4
+        while self.motor.pulses<10 and time.monotonic()<deadline:
+            time.sleep(.005)
+        self.assertGreaterEqual(self.motor.pulses,10,self.c.error)
+        scan=self.c.scan
+        original=Path.exists
+        probes=[]
+        def slow_exists(path):
+            if path.parent==scan.path and path.suffix==".ply":
+                if not probes:
+                    time.sleep(1.15)  # simulate a slow storage lookup during a heartbeat
+                probes.append(path.name)
+            return original(path)
+        with patch.object(Path,"exists",slow_exists):
+            self.c.heartbeat(session)
+        job.join(6)
+        self.assertEqual(self.c.state,"complete",self.c.error)
+        self.assertEqual(probes,[])
+        self.assertEqual(self.motor.pulses,600)
+        self.assertTrue(0<scan.meta["max_beat_gap_ms"]<=1000)
+        self.assertTrue(self.c.status()["export"])
+        self.assertFalse(self.motor.enabled.value)
+
+    def test_missing_heartbeat_still_aborts_background_motion(self):
+        guard=self.c.guard
+        stalled=False
+        def stall_once():
+            nonlocal stalled
+            guard()
+            if not stalled and self.motor.pulses>=10:
+                stalled=True
+                time.sleep(1.25)
+        with patch.object(self.c,"guard",stall_once):
+            self.c.start("turntable-session","sweep", self.req | dict(passes=3,hd_speed=100))
+            self.c.job.join(7)
+        self.assertTrue(stalled)
+        self.assertEqual(self.c.state,"error",self.c.error)
+        self.assertRegex(self.c.error,"Watchdog DMA.*Pi.*ms.*1000 ms")
+        self.assertLess(self.motor.pulses,600)
+        self.assertFalse(self.motor.enabled.value)
+        self.assertIn("abort",json.loads((self.args.data/"trace").read_text()))
 
     def test_shutdown_mid_rotation(self):
         self.c.start("turntable-session", "sweep", self.req | dict(hd_speed=100))
