@@ -49,5 +49,45 @@ with tempfile.TemporaryDirectory() as d:
     assert get(target+'cloud.js',False)[0]==403
     assert get(target+'../map.json')[0]==404
     assert get(target+'data/r/r.bin')[2]==(dest/'data/r/r.bin').read_bytes()
+    (folder/'status.json').write_bytes(b'{}')
+    assert get(base+'status.json',False)[0]==403 and get(base+'status.json')[2]==b'{}'
     server.shutdown()
     print('PASS: Potree')
+
+    import build
+    from unittest.mock import patch
+    db=folder.parent/'map.json'
+    data=json.loads(db.read_text())
+    matrix=data[k]['matrix']
+    def write(stage):
+        data[k]['status']=stage
+        db.write_text(json.dumps(data))
+    def refresh():
+        return build.refresh(root,seed,root/'cache')
+    def info():
+        return json.loads((folder/'status.json').read_text())
+    with patch.object(build,'assets',lambda *args:None):
+        write('review')
+        first=refresh()
+        assert info()['points']==1 and info()['scans'][0]['result_at'] is None
+        assert refresh()==first
+        write('mapped')
+        second=refresh()
+        row=info()['scans'][0]
+        assert second!=first and row['included'] and row['result_at'] and info()['points']==2
+        assert refresh()==second and row==info()['scans'][0]
+        matrix[0][3]=3
+        write('mapped')
+        third=refresh()
+        assert third!=second
+        write('excluded')
+        with patch.object(build,'assets',lambda *args:write('mapped')):
+            assert refresh()==third and info()['build']=='queued'
+        write('excluded')
+        with patch.object(build,'assets',side_effect=RuntimeError('test')):
+            try:refresh()
+            except RuntimeError:pass
+            else:raise AssertionError
+        assert info()['key']==third and info()['build']=='error'
+        assert refresh()==first and not info()['scans'][0]['included']
+    print('PASS: auto refresh, snapshots, status, failure recovery')

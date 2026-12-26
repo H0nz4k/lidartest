@@ -1,0 +1,17 @@
+[Unit]
+Description=ORBIS refresh private garden Potree
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=hanz
+UMask=0077
+Environment=OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+ExecStart=/usr/bin/python3 -B /home/hanz/.local/lib/orbis-potree/build.py
+TimeoutStartSec=45min
+Nice=15
+NoNewPrivileges=yes
+ProtectHome=read-only
+ProtectSystem=strict
+PrivateTmp=yes
+ReadWritePaths=/var/lib/hanzhub/lidar/.orbis/potree

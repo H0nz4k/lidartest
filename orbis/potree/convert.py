@@ -14,7 +14,7 @@ def header(f):
     if not 0<count<=100_000_000:raise ValueError('PLY count')
     return lines,count
 
-def sources(seed,root):
+def sources(seed,root,state=None):
     with seed.open('rb') as f:
         lines,n=header(f)
         props=[l.split()[1:] for l in lines if l.startswith('property ')]
@@ -22,7 +22,8 @@ def sources(seed,root):
             raise ValueError('Vyžadována původní binární mapa 01–09 (XYZ + RGB)')
         yield seed,n,f.tell(),None
     db=root/'.orbis/map.json'
-    for k,item in sorted((json.loads(db.read_text()) if db.exists() else {}).items()):
+    if state is None:state=json.loads(db.read_text()) if db.exists() else {}
+    for k,item in sorted(state.items()):
         if item.get('status')!='mapped':continue
         if not re.fullmatch(r'\d{8}T\d{6}Z-[a-f0-9]{8}',k) or k[:16]<='20261225T072652Z':raise ValueError(k)
         path=root/k/'scan.ply'
@@ -34,8 +35,8 @@ def sources(seed,root):
             if mat.shape!=(3,4) or not np.isfinite(mat).all():raise ValueError(k)
             yield path,n,f.tell(),mat
 
-def convert(seed,root,dest):
-    files=list(sources(seed,root))
+def convert(seed,root,dest,state=None):
+    files=list(sources(seed,root,state))
     n=sum(x[1] for x in files)
     data=dest/'data/r'
     data.mkdir(parents=True)

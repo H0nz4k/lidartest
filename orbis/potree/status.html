@@ -1,0 +1,72 @@
+<button type="button" class="button" id="ob-open" aria-haspopup="dialog">Stav skenů</button>
+<dialog id="ob-log" aria-labelledby="ob-title">
+<style>
+#ob-log{color:#f3f5f7;background:#101c26;border:1px solid #48616c;border-radius:16px;padding:18px;width:min(860px,92vw);max-height:85dvh;box-sizing:border-box;margin:auto;font:14px/1.5 system-ui;text-align:left;white-space:normal;overflow:auto;color-scheme:dark}
+#ob-log::backdrop{background:#030712ab}
+#ob-log .ob-head,#ob-log article{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#ob-log .ob-head{position:sticky;top:-18px;background:#101c26;padding:8px 0}
+#ob-title{font-size:19px;font-weight:650}
+#ob-log article{border-top:1px solid #344452;padding:12px 0;align-items:flex-start}
+#ob-log small,#ob-log p{display:block;color:#b5c6d3;font-size:13px;margin:4px 0}
+#ob-log article>div:last-child{text-align:right}
+#ob-log b,#ob-summary{color:#71e4cd}
+#ob-log [data-warn],#ob-open[data-warn]{color:#ffca76}
+#ob-log #ob-summary{margin:8px 0}
+@media(max-width:620px){#ob-log article{display:block}#ob-log article>div:last-child{text-align:left}}
+</style>
+<div class="ob-head"><strong id="ob-title">Stav skenů</strong><button class="button" type="button" id="ob-close">Zavřít</button></div>
+<div id="ob-summary"></div><p id="ob-sync" role="status">Načítám stav HUB2…</p>
+<p>Posledních 30 skenů podle začátku měření. Časy platí pro Prahu. Čas u párování označuje první zjištění výsledku. Pomlčka znamená chybějící údaj.</p>
+<div id="ob-list"></div>
+</dialog>
+<script>
+(()=>{
+ const by=id=>document.getElementById('ob-'+id),button=by('open'),dialog=by('log');
+ const clock=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
+ const time=t=>t?clock.format(new Date(t*1000)):'—';
+ const names={pending:'Čeká na párování',review:'Ke kontrole',mapped:'Napárováno',error:'Chyba',excluded:'Vyřazeno',archive:'Archiv'};
+ const builds={ready:'Připraveno',building:'Přepočítávám',queued:'Čeká na přepočet',error:'Přepočet selhal'};
+ function add(parent,tag,text){
+  const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
+ }
+ function draw(s){
+  const stale=Date.now()/1000-s.checked>100;
+  const latest=s.scans[0];
+  const badge=stale?'Starší údaje':s.build==='error'?'Chyba Potree':s.transfer?s.transfer.percent+' %':s.review?s.review+' ke kontrole':latest?names[latest.stage]:'';
+  button.textContent='Stav skenů'+(badge?' · '+badge:'');
+  button.toggleAttribute('data-warn',!!s.review||stale||s.build==='error');
+  by('summary').textContent='Mapa · '+(s.mapped??'—')+' stanovišť  /  '+s.review+' ke kontrole  /  Potree · '+builds[s.build]+' · '+s.stations+' stanovišť · '+s.points.toLocaleString('cs-CZ')+' bodů · vydáno '+time(s.published);
+  by('sync').textContent=(stale?'Starší údaje · ':'')+'Kontrola '+time(s.checked)+' · Poslední úspěšná synchronizace '+time(s.sync)+(s.transfer?' · Přenos '+s.transfer.percent+' %':'');
+  const list=by('list');list.replaceChildren();
+  if(!latest)add(list,'p','HUB2 zatím nemá žádný sken.');
+  for(const r of s.scans){
+   const row=add(list,'article',''),left=add(row,'div',''),right=add(row,'div','');
+   add(left,'strong',r.time+' · '+r.id.slice(-8));
+   add(left,'small',(r.complete?'Dokončeno':'V archivu')+(r.points?' · '+r.points.toLocaleString('cs-CZ')+' bodů':''));
+   add(left,'small','Zápis PLY na HUB2 · '+time(r.written));
+   const b=add(right,'b',(names[r.stage]||r.stage)+(r.result_at?' · '+time(r.result_at):''));
+   b.toggleAttribute('data-warn',['review','error'].includes(r.stage));
+   if(r.reason)add(right,'small',r.reason);
+   add(right,'small',r.included?'Součást Potree':r.stage==='mapped'?'Čeká na Potree':r.stage==='archive'?'Původní archiv':'Mimo Potree');
+  }
+ }
+ let busy=false;
+ async function poll(){
+  if(busy||document.hidden||(!dialog.open&&!button.getClientRects().length))return;
+  busy=true;
+  try{
+   const r=await fetch('/lidar/zahrada/status.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(9000)});
+   if(!r.ok)throw Error();
+   draw(await r.json());
+  }catch{
+   button.textContent='Stav skenů · nedostupný';button.setAttribute('data-warn','');
+   by('sync').textContent='Stav HUB2 nelze obnovit. Zobrazené údaje mohou být starší.';
+  }finally{busy=false}
+ }
+ button.onclick=()=>{dialog.showModal();poll()};
+ by('close').onclick=()=>dialog.close();
+ addEventListener('hashchange',()=>setTimeout(poll,100));
+ document.addEventListener('visibilitychange',poll);
+ setInterval(poll,12000);setTimeout(poll,500);
+})();
+</script>

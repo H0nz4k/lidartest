@@ -49,6 +49,37 @@ async function start(){
  $('fit').click();
  $('fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
  $('budget').selectedIndex=innerWidth<720?0:2;
+ const storage='orbis-camera:'+location.pathname;
+ try{
+  const saved=JSON.parse(sessionStorage.getItem(storage));
+  sessionStorage.removeItem(storage);
+  if(saved && Date.now()-saved.at<90000){
+   camera.position.fromArray(saved.position);controls.target.fromArray(saved.target);controls.update();
+   for(const k of ['budget','color','size'])$(k).value=saved[k];
+   for(const k of ['fit','topview','side'])$(k).setAttribute('aria-pressed',String(k===saved.view));
+  }
+ }catch{}
+ let checking=false;
+ async function check(){
+  if(document.hidden||checking)return;
+  checking=true;
+  try{
+   const s=await (await get('../status.json',{cache:'no-store',signal:AbortSignal.timeout(9000)})).json();
+   $('update').textContent=s.build==='error'?'Přepočet selhal':s.build==='building'?'Přepočítávám…':
+    Date.now()/1000-s.checked>95?'Stav zastaralý':s.review+' ke kontrole';
+   if(/^[a-f0-9]{20}$/.test(s.key)&&s.key!==location.pathname.split('/').at(-2)){
+    const next=new URL('../'+s.key+'/index.html',location.href);
+    try{sessionStorage.setItem('orbis-camera:'+next.pathname,JSON.stringify({
+     at:Date.now(),position:camera.position.toArray(),target:controls.target.toArray(),
+     view:document.querySelector('button[aria-pressed=true]')?.id,
+     budget:$('budget').value,color:$('color').value,size:$('size').value
+    }))}catch{}
+    location.replace(next);
+   }
+  }catch{$('update').textContent='Stav nedostupný'}
+  finally{checking=false}
+ }
+ setInterval(check,15000);document.addEventListener('visibilitychange',check);check();
  function style(){
   potree.pointBudget=Number($('budget').value)||meta.points;
   cloud.minNodePixelSize=$('budget').value==='0'?0:20;

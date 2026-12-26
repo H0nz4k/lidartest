@@ -26,6 +26,11 @@ ROUTES = '''
             if base.resolve()!=base or not (base/'active').is_file():
                 return self.send_content(b'Mapa Potree neni pripravena.','text/plain',404)
             target=calendar_path[len('/lidar/zahrada/'):]
+            if target=='status.json':
+                file=base/target
+                if file.resolve()!=file or not file.is_file():
+                    return self.send_content(b'{}','application/json',404)
+                return self.send_content(file.read_bytes(),'application/json')
             if not target:
                 key=(base/'active').read_text().strip()
                 if not patterns.fullmatch('[a-f0-9]{20}',key):
@@ -89,6 +94,10 @@ RECOVER = """
 """
 
 def patch(source):
+    legacy=ROUTES[:ROUTES.index("            if target=='status.json':")]+ROUTES[ROUTES.index("            if not target:"):]
+    if legacy in source:
+        source=source.replace(legacy,ROUTES,1)
+        compile(source,'dashboard-web.py','exec')
     if '# ORBIS domain 1' in source:
         start='        # ORBIS domain 1'
         end="        if calendar_path == '/api/dashboard/lidar/access'"
@@ -144,6 +153,7 @@ def patch(source):
 def check():
     for path,host,status,marker in [
         ('/lidar','127.0.0.1:4001',302,b'/living-glass/?orbis=1#lidar'),
+        ('/lidar/zahrada/status.json','hanzhub.cz',403,b'{}'),
         ('/lidar/zahrada/','hanzhub.cz',403,b'{}'),
         ('/living-glass/?orbis=1','hanzhub.cz',403,b'Cloudflare Access'),
         ('/living-glass/?orbis=1','127.0.0.1:4001',200,b'view-lidar')]:
@@ -155,6 +165,21 @@ def check():
             if r.status!=status or marker not in body:
                 raise RuntimeError(f'{path} HTTP {r.status} nebo nečekaný obsah')
         finally:conn.close()
+
+def panel(html):
+    import re
+    begin,end='<!-- orbis-status -->','<!-- /orbis-status -->'
+    if begin in html:
+        if html.count(begin)!=1 or html.count(end)!=1:raise ValueError('Neúplný panel')
+        left,rest=html.split(begin)
+        html=left+rest.split(end)[1]
+    anchor=re.search(r'<div\b[^>]*\bid="ls-actions"[^>]*>',html)
+    if not anchor:raise ValueError('Chybí nabídka LiDAR ls-actions')
+    at=anchor.end()
+    if '/lidar/zahrada/' not in html:
+        html=html[:at]+'<a class="button" href="/lidar/zahrada/">Potree · Zahrada</a>'+html[at:]
+    block=Path(__file__).with_name('potree').joinpath('status.html').read_text()
+    return html[:at]+begin+block+end+html[at:]
 
 def main():
     parser=argparse.ArgumentParser()
@@ -170,13 +195,7 @@ def main():
     view=SERVER.with_name('lidar-view.html')
     if view.is_symlink():raise SystemExit('Nečekaný odkaz na šablonu')
     old_view=view.read_text()
-    new_view=old_view
-    if (Path('/var/lib/hanzhub/lidar/.orbis/potree/active').is_file()
-            and '/lidar/zahrada/' not in old_view):
-        import re
-        new_view,n=re.subn(r'(<div\b[^>]*\bid="ls-actions"[^>]*>)',
-            r'\1<a class="button" href="/lidar/zahrada/">Potree · Zahrada</a>',old_view,count=1)
-        if not n:print('Vlastní menu, použij přímou adresu /lidar/zahrada/')
+    new_view=panel(old_view) if Path('/var/lib/hanzhub/lidar/.orbis/potree/active').is_file() else old_view
     if original==result and old_view==new_view:
         check()
         print('Adresa je již nainstalovaná.')
