@@ -12,6 +12,18 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Propojení Studií od 4.5.0
+
+V hlavičce skeneru otevře Studio místní historii, ORBIS archiv HUB2. Obě tlačítka používají ID skenu ze stavu skeneru. Lokálně otevřený soubor PLY z disku se neodesílá. V ORBISu přepneš sken seznamem vedle názvu nebo otevřeš Studio · RPi. Neuložené výběry a měření se nepřenášejí. Po aktualizaci obnov stránku skeneru i HUB2 přes Ctrl+F5.
+
+Instalátor odvodí adresu dashboardu z cíle SSH na portu 4001 v místní síti. Použij IP nebo název dostupný i telefonu. Návrat na skener předpokládá lidar.local:8768. Přechod z 4.4.x vyžádá jedno potvrzení pro novou verzi instalačního programu. Starý program se pozná podle SHA-256.
+
+### Co umí obě Studia
+
+- HanzScan na RPi umožňuje práci s historií i PLY z disku, srovnání filtrů, hustotu, povrchy, složení více skenů a export sloučeného PLY.
+- ORBIS na HUB2 má body, otáčky, EDL, výřezy, povrchy a terén s vrstevnicemi, export PLY a GLB, rozdělení objektů a návrhy CLIP přes MSI. Měří délku, výšku, obvod a plochu. Objem je odhad z půdorysu a výšky. Lokální ICP dopasuje skupiny otáček v jednom skenu.
+- Další kroky jsou přenést skládání více samostatných skenů do ORBISu, sdílet výřezy a měření mezi zařízeními a umožnit ruční opravy rozdělení a názvů objektů.
+
 ## HUB2 od 4.4.0
 
 První běh přes SSH s přiděleným terminálem požádá účet hanz o sudo pro jednorázovou instalaci. Předem musí být dostupné SSH bez hesla. Stačí jednou pro HUB2, každý notebook potřebuje vlastní funkční SSH přístup a pro plný běh prostředí Compute. Skener má samostatná oprávnění.
