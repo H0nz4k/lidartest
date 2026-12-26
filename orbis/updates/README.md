@@ -12,6 +12,14 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## HUB2 od 4.4.0
+
+První běh přes SSH s přiděleným terminálem požádá účet hanz o sudo pro jednorázovou instalaci. Předem musí být dostupné SSH bez hesla. Stačí jednou pro HUB2, každý notebook potřebuje vlastní funkční SSH přístup a pro plný běh prostředí Compute. Skener má samostatná oprávnění.
+
+Instalátor zavede rootem vlastněný /etc/orbis-hub-update.py a /etc/sudoers.d/99-orbis-hub. Po kontrole visudo se bez hesla povolí jen `sudo -kn /usr/bin/python3 -I -S /etc/orbis-hub-update.py` pro hanz. Program nepřijímá parametry, spouští pouze zabudované aktualizace dashboard_lidar.py a dashboard-lidar.js, používá zálohy /var/backups/orbis-backup-* a při změně restartuje hanzhub-dashboard2.service. Vyžaduje důvěryhodnou cestu k dashboardu pod /opt/hanzhub/dashboard ve vlastnictví roota bez zápisu pro skupinu a ostatní. Odlišné cesty nebo cizí soubory nastavení způsobí zastavení.
+
+Pokud budoucí vydání změní schválený program, bude potřeba nové potvrzení správce. Zrušení přístupu nebo příprava nového schválení na HUB2 po ověření, že jde o soubory ORBISu, se provede přes `sudo rm /etc/sudoers.d/99-orbis-hub /etc/orbis-hub-update.py`. Další instalace nabídne nastavení znovu.
+
 ## Volitelné přihlášení bez hesla od 4.2.1
 
 Na každém notebooku jednou spusť v Git Bash při dostupném skeneru
