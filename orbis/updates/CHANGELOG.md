@@ -1,5 +1,18 @@
 # Historie ORBIS
 
+## 4.3.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `d618c94b14aaaf58fb0b932b5a1cf4ae596bb28e ORBIS-All-4.3.0.sh 73740ba24b9e7e5599ef184b04c012d27d3929ff08a6a11eb23bfb247710ee1b`
+- Web skeneru na portu 8768. Na šířku od 1220 px jsou vedle sebe nastavení, motor s vodováhou a mračno bodů. Od 820 px dva sloupce, na výšku nebo v užším okně jeden. Pevná hlavička seskupuje připojení a čidla, Studio a STOP jsou vpravo. Zachovává profily a verzi původního ovládání V2.13.0.
+- Obsahuje i opravu 4.2.2. Stejné požadavky jako 4.2.1, po instalaci obnov stránku Ctrl+F5. API zůstává 4.2.0.
+- Ověřeno stažení, simulace instalace včetně chyb a opakování, Chromium s náhradními daty v 10 rozměrech od 320 do 1920 px, STOP při rolování. Publikováno, fyzický skener a živý HUB2 neověřeny.
+
+## 4.2.2 · 27. 12. 2026 · meziverze bez přepnutí latest
+
+- Commit, balíček a SHA-256 · `eb18a377fff129163de2b51c28cf689e87dbc388 ORBIS-All-4.2.2.sh 630dca01939b169099f96cfdf6d8d08a9670c276171bb28a00a124679097211f`
+- Instalátor HUB2 rozpoznává autorizaci v upload_map podle struktury Pythonu. Zachová kontrolu controls=True i návrat 403, odmítne neznámou strukturu a vypíše důvod a hash souboru. Vyžaduje původní modul dashboard_birds_access.
+- Ověřeno stažení, čtyři varianty adaptéru včetně rozdílného formátování, opakování, 403 bez volání AI a šest odmítnutých variant. Přesná odchylka na živém HUB2 dosud neověřena.
+
 ## 4.2.1 · 26. 12. 2026
 
 - Instalátor 907f20a1533c28e340cbe1d5e472eb77d215994b · SHA-256 `69ee3459a9f4b7ab8ae5d8062940dd105c6c7984f2205ca300cff499d2914fac`. Při přítomnosti pravidla 99-orbis-reboot vynechá sudo -v. Samotný restart nadále vynucuje sudo -n. Server API zůstává 4.2.0. HUB2 beze změny.
