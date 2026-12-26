@@ -61,20 +61,37 @@ python3 -m py_compile "$tmp"/hanzscan/tools/*.py
 if ! cmp -s "$src" "$dest"; then
     echo "$v125  $dest" | sha256sum -c --status - || echo "$v124  $dest" | sha256sum -c --status - || echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
 fi
-python3 - <<'PY'
-import json,urllib.request
-with urllib.request.urlopen('http://127.0.0.1:8768/api/status',timeout=3) as r:
-    s=json.load(r)
-if not (s.get('state') in ('idle','complete','ready') and s.get('hold') and s.get('turntable_available') and not s.get('error')):
-    raise SystemExit('Vyžadován klidový stav s aktivním HOLD. Nic nezměněno.')
+python3 status-web.py "$root/web/rpi.html" "$tmp/rpi.html"
+python3 - "${1:-}" <<'PY'
+import json,sys,time,urllib.request
+wait=sys.argv[1]=='--wait'
+deadline=time.monotonic()+1800
+while True:
+    with urllib.request.urlopen('http://127.0.0.1:8768/api/status',timeout=4) as r:
+        s=json.load(r)
+    state=s.get('state')
+    phase=s.get('processing')
+    print(time.strftime('%H:%M:%S'), 'Stav:',state,'| Zpracování:',phase or '—',
+          '| HOLD:',s.get('hold'),'| 360°:',s.get('turntable_available'),'| Chyba:',s.get('error') or '—',flush=True)
+    if s.get('error'):raise SystemExit('Server hlásí chybu. Nic nezměněno.')
+    if state=='saving' or (phase and state in ('idle','ready','complete')):
+        if wait and time.monotonic()<deadline:
+            time.sleep(10)
+            continue
+        raise SystemExit('Probíhá ukládání nebo zpracování. Nic nezměněno.')
+    if state not in ('idle','complete','ready'):raise SystemExit('Server není v klidu. Nic nezměněno.')
+    if not s.get('turntable_available'):raise SystemExit('Není dostupný režim 360°. Nic nezměněno.')
+    if not s.get('hold'):raise SystemExit('HOLD není aktivní. Nic nezměněno.')
+    break
 PY
 backup=$(mktemp -d "$HOME/orbis-backup.XXXXXXXX")
-cp -p "$dest" "$lib/panel.pyz" "$backup/"
+cp -p "$dest" "$root/web/rpi.html" "$lib/panel.pyz" "$backup/"
 for f in "${files[@]}"; do cp -p "$root/tools/$f" "$backup/"; done
 echo "Záloha $backup"
 for f in "${files[@]}"; do
     mv -f "$tmp/hanzscan/tools/$f" "$root/tools/$f"
 done
+mv -f "$tmp/rpi.html" "$root/web/rpi.html"
 mv -f "$src" "$dest"
 mv -f "$tmp/panel.pyz" "$lib/panel.pyz"
 echo 'ORBIS 1.3.0 připraven pro příští start.'

@@ -103,13 +103,21 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
  #pitch,#roll{font-size:16px}.levelvalues .muted{font-size:12px}
 }
 @media(max-width:355px){.levelvalues .grid{grid-template-columns:1fr}.levelvalues .grid>div{display:flex;justify-content:space-between;align-items:center}}
+/* ORBIS status 1 */
+#state[data-phase]{display:inline-flex;align-items:center;gap:9px;padding:7px 13px;border-radius:10px;font-size:18px;font-weight:750;line-height:1.35}
+#state[data-phase="work"]{background:#ffbf47;color:#231708}
+#state[data-phase="work"]::before{content:"";flex:none;width:14px;height:14px;border:3px solid #81510c;border-top-color:transparent;border-radius:50%;animation:ob-spin 1s linear infinite}
+#state[data-phase="complete"]{color:#05281e;background:#64eac0}
+#state[data-phase="error"]{background:#ff9797;color:#390407}
+@keyframes ob-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#state[data-phase="work"]::before{animation:none}}
 </style>
 </head>
 <body>
 <main>
 <header><h1>HanzScan <span class="muted">V2.13.0</span></h1><span id="link" class="chip">Odpojeno</span><a class="studio-link" target="_blank" rel="noopener" href="/studio">Studio</a><button class="stop" id="stop" disabled>STOP</button></header>
 
-<div class="statusbar readout"><span id="state" class="big">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
+<div class="statusbar readout"><span id="state" class="big" role="status">Čeká na připojení</span><span id="lidar" class="chip">LiDAR —</span><span id="mpu" class="chip">MPU —</span></div>
 <p id="error" role="alert"></p>
 <section id="partial" style="grid-column:1/-1" hidden>
  <div class="readout"><strong id="savedPoints"></strong>
@@ -509,7 +517,7 @@ function turnLevel(t,total,running){
 }
 function show(s){
  if(!state)localError="";
- state=s;const names={idle:"Připraveno",ready:"Připraveno",running:s.operation==="sweep"?"Plynulé skenování":s.operation==="scan"?"Skenování":"Test motoru",stopping:"Zastavuji…",saving:"Motor vypnutý · ukládám data…",complete:"Hotovo",stopped:"Zastaveno",error:"Chyba"};
+ state=s;const names={idle:"Připraveno",ready:"Připraveno",running:s.operation==="sweep"?"Plynulé skenování":s.operation==="scan"?"Skenování":"Test motoru",stopping:"Zastavuji…",saving:"Ukládám data…",complete:"Hotovo",stopped:"Zastaveno",error:"Chyba"};
  $("link").textContent="Připojeno";$("link").classList.add("ok");$("state").textContent=names[s.state]||s.state;
  $("lidar").textContent=s.lidar?"LiDAR OK · "+s.frames+" rámců":"LiDAR bez dat";$("lidar").classList.toggle("ok",!!s.lidar);
  $("mpu").textContent=s.level?"MPU OK":"MPU —";$("mpu").classList.toggle("ok",!!s.level);
@@ -523,7 +531,12 @@ function show(s){
  $("dir-map").textContent=typeof s.right_dir_high==="boolean"?"GPIO24 · "+(s.right_dir_high?"vpravo HIGH, vlevo LOW":"vpravo LOW, vlevo HIGH"):"";
  $("calstate").textContent=s.level?.calibrated?"Vlastní nula · uložená na Pi":"Bez korekce uchycení";
  if(s.step_engine)$("dir-map").textContent+=" · STEP "+s.step_engine;
- if(s.processing)$("state").textContent=s.processing+"…";
+ const badge=$("state");
+ if(s.processing||s.state==="saving"){
+  badge.dataset.phase="work";
+  badge.textContent=(s.processing||"Ukládám data")+"… · Nevypínej";
+ }else if(s.state==="complete"||s.state==="error")badge.dataset.phase=s.state;
+ else delete badge.dataset.phase;
  const profile=s.motor_profile;
  if(profile)$("profile").textContent=(active()?"Běží":s.requested_pulses?"Poslední pohyb":"Výchozí profil")+" · "+(profile[0]===profile[1]?profile[0]+" STEP/s bez rampy":profile[0]+"–"+profile[1]+" STEP/s · rampa "+profile[2]);
  const plan=s.sweep;
@@ -587,7 +600,7 @@ async function poll(){
    if(rev===revision){updateCloud(data,label);lastCloud=marker;
     if(ready&&window.scanGallery)window.scanGallery(s.scan,data);}
   }
- }catch(e){if(rev===revision&&!pending){state=null;localError=e.message;$("gpio").textContent="GPIO — odpojeno";$("link").textContent="Odpojeno";$("link").classList.remove("ok");$("state").textContent="Odpojeno";level(null);turnLevel(null);error();controls();}}
+ }catch(e){if(rev===revision&&!pending){state=null;localError=e.message;$("gpio").textContent="GPIO — odpojeno";$("link").textContent="Odpojeno";$("link").classList.remove("ok");delete $("state").dataset.phase;$("state").textContent="Odpojeno";level(null);turnLevel(null);error();controls();}}
  finally{polling=false;}
 }
 
