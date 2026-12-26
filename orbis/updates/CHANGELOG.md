@@ -1,5 +1,12 @@
 # Historie ORBIS
 
+## 4.2.0 · 26. 12. 2026
+
+- [Instalátor MSI + HUB2 + RPi](https://github.com/H0nz4k/lidartest/commit/ced57bf51e711a03402f52fb51f8f77ace93c044) přes aktualizátor 1.1.0. SHA-256 je `a7c95346d7f2d0e21a6db681ba2c943bf13f4ac4347f32b2439158c93f38607c`.
+- Automatický restart skeneru po instalaci, dvojí kontrola klidu, zámek nových skenů na serveru od 4.2.0. Při první migraci ponech skener v klidu. Vyžaduje sudo na RPi, linger a automatický start služeb.
+- MSI ověří nový boot, soubory, procesy serveru a panelu, API, HOLD 360° a živá data LiDARu. Výsledek se zapisuje na MSI i RPi. Při neúspěchu se restart neopakuje.
+- Publikováno na GitHubu, ověřeno stažení a SHA-256. Simulace obou variant HOLD zahrnula úspěch, opakování, chybu SSH, návrat souborů při chybě a aktivní sken včetně pozdního startu. Samostatně ověřeno odmítnutí stejného bootu, nestabilní služby, jiné verze a chybějících dat. Instalace ani restart na fyzickém RPi zatím neověřeny.
+
 ## 4.1.0 · 26. 12. 2026
 
 - [Společný instalátor](https://github.com/H0nz4k/lidartest/commit/658355f536ba8426cf2b0386a4d74dfe9a472635) přes stávající aktualizátor 1.1.0 zahrnuje MSI, dashboard HUB2 a software RPi. Instalátor AI a Studia vychází z 4.0.1. Adresa aktualizačního příkazu se nemění.
