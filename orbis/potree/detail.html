@@ -22,7 +22,7 @@ body{height:100dvh;display:flex;flex-direction:column}main{flex:1;min-height:320
 </style>
 <header><div class=row><b>3D STUDIO</b><h1 id=title>3D detail</h1></div>
 <nav id=views><button>Celý sken</button></nav>
-<nav id=modes><button>Body</button><button>Otáčky</button><button>Povrchy</button></nav><button id=local aria-pressed=false>Lokální ICP</button><button id=measure aria-pressed=false>Měření</button>
+<nav id=modes><button>Body</button><button>Otáčky</button><button>Povrchy</button><button>Terén</button></nav><button id=local aria-pressed=false>Lokální ICP</button><button id=measure aria-pressed=false>Měření</button>
 <div class=row><button id=edl aria-pressed=false title="Eye-Dome Lighting">Hloubka · EDL</button><label><input id=power type=range aria-label="Síla stínování" min=5 max=200 step=5 value=100><span id=gain></span></label></div>
 <div class=row><select id=versions aria-label="Uložená dopasování na HUB2"><option value="">Uložená ICP…</option></select><button id=raw>Celý originál</button></div><button id=close>Zavřít ×</button></header>
 <main><canvas></canvas><svg id=marks hidden></svg><div id=box hidden></div><aside aria-live=polite id=stats></aside><div id=bar><span></span><div id=rule></div></div><div class=legend></div>
@@ -38,6 +38,8 @@ body{height:100dvh;display:flex;flex-direction:column}main{flex:1;min-height:320
 <button id=applyPlane hidden>Použít rovinu</button><button id=level disabled>Svislice Z</button><button id=back>Vrátit bod</button><button id=clear>Smazat míry</button><strong id=result aria-live=polite></strong></div>
 <div id=surfnav class=row hidden><label>Max. hrana <select id=edge><option value="0.03">3 cm</option><option value="0.06">6 cm</option><option selected value="0.12">12 cm</option><option value="0.25">25 cm</option></select></label>
 <label>Hloubkový skok <select id=jump><option value=".02">2 cm</option><option selected value=".04">4 cm</option><option value=".08">8 cm</option><option value=".15">15 cm</option></select></label>
+<label hidden>Buňka <select id=grid><option value=".025">2,5 cm</option><option selected value=".05">5 cm</option><option value=".1">10 cm</option><option value=".25">25 cm</option></select></label>
+<label hidden>Vrstevnice <select id=iso><option value="0">Vypnout</option><option value=".05">5 cm</option><option selected value=".1">10 cm</option><option value=".25">25 cm</option><option value=".5">50 cm</option></select></label>
 <button id=meshFile>Uložit síť PLY</button></div>
 <nav id=cams><button>Zepředu</button><button>Šikmo</button><button>Z boku</button><button>Shora</button></nav>
 <div class=row><select aria-label="Otáčka" id=pass><option value="-1">Všechny otáčky</option></select><label>Bod<input type=range id=sz min=1 max=13 step=.25 value=4></label></div>
@@ -46,6 +48,7 @@ body{height:100dvh;display:flex;flex-direction:column}main{flex:1;min-height:320
 <small id=tip></small></footer>
 <section><details><summary>Ovládání a zpracování</summary>
 <p><b>Uložit ICP na HUB2</b> přidá novou pojmenovanou verzi. V seznamu Uložená ICP ji otevřeš i na jiném zařízení. Před ukáže srovnávané body bez posunu. Vrátit výřez obnoví celý původní výřez. Celý originál otevře všechny body skenu. Ani jedna z těchto voleb uložené verze nemaže.</p>
+<p><b>Terén</b> odhaduje spodní povrch v buňkách XY z alespoň tří bodů (20. percentil Z). Výšky jsou v metrech vůči nule skenu. Zkontroluj orientaci Z. Vrstevnice jsou jen v náhledu, PLY obsahuje síť bez barev. Větší buňka pomůže u řídkých dat.</p>
 <p><b>Lokální ICP</b> vyžaduje rozpis otáček. Výřezem izoluj objekt, otoč pohled a podle potřeby výřez zopakuj. Vyber rozsah a klikni na Dopasovat. Poloviny dělí každou otáčku podle počtu bodů, nikoli přesného úhlu. Skupiny dělí rozsah na dřívější a pozdější otáčky. Zelená A zůstává na místě, růžová B se posune a pootočí kolem Z. Před a Po ukazují jen zvolený rozsah. Medián vzdáleností nejbližších sousedů se počítá oběma směry na vzorku použitém pro výpočet. I lepší skóre může znamenat chybnou polohu. Export PLY uloží zobrazený výběr při aktuální poloze posuvníku. Mezistavy jsou ilustrativní. Zavřením režimu se zahodí neuložené změny.</p>
 <p><b>Měření</b> přepne povrchy na body. Klikni na nejbližší viditelný bod, tažením otáčej. Značky zůstávají vidět i přes překážky. Přesnost závisí na hustotě, poloze skeneru a výběru bodů. Výchozí svislice je osa Z. Při náklonu zvol Rovinu podlahy a klikni na tři vzdálené body stejné rovné podlahy mimo jednu přímku. Potvrď, změř Výšku od podlahy ke stropu a přepni na Půdorys. Označ rohy po obvodu bez opakování prvního. Plocha a obvod jsou průmětem do roviny podlahy. Objem předpokládá stejnou výšku v celé místnosti. Změna výřezu nebo osy měření vynuluje.</p>
 <p><b>Povrchy</b> spojují sousední vzorky v úhlové mřížce. Sniž limit hrany a skoku pro oddělení blízkých objektů. Uložit síť PLY exportuje celý povrch výřezu včetně částí skrytých řezem.</p>
@@ -127,21 +130,32 @@ const $=q=>document.querySelector(q),v=$('canvas'),gl=v.getContext('webgl2',{ant
 if(!gl){stats.textContent='Pro zobrazení zapni WebGL 2.';throw Error('Pro zobrazení zapni WebGL 2.')}
 const pr=gl.createProgram();
 function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,'#version 300 es\n'+src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(pr,s)}
-shader(gl.VERTEX_SHADER,`layout(location=0) in vec3 p;layout(location=1) in vec3 attr;uniform vec4 view,opt;uniform vec3 center;uniform vec2 pan;out float depth;out vec3 normal;out float turn;
+shader(gl.VERTEX_SHADER,`layout(location=0) in vec3 p;layout(location=1) in vec3 attr;uniform vec4 view,opt;uniform vec3 center;uniform vec2 pan;out float elevation;out float depth;out vec3 normal;out float turn;
 void main(){
 vec3 q=p-center;float x=q.x*cos(view.x)+q.y*sin(view.x),y=q.y*cos(view.x)-q.x*sin(view.x);
 float z=q.z*cos(view.y)+y*sin(view.y);depth=y*cos(view.y)-q.z*sin(view.y);
-normal=attr;turn=attr.x;
+elevation=p.z;normal=attr;turn=attr.x;
 gl_Position=vec4((vec2(x,z)+pan)*view.zw,depth/256.,1.);gl_PointSize=opt.x;
 if(opt.y<1.5 && opt.z>=0. && abs(turn-opt.z)>.1)gl_Position=vec4(3.,3.,3.,1.);
 }`);
-shader(gl.FRAGMENT_SHADER,`precision highp float;in float depth;in float turn;in vec3 normal;uniform vec4 opt;uniform vec2 span;uniform bool showGroups;out vec4 frag;
+shader(gl.FRAGMENT_SHADER,`precision highp float;in float elevation;uniform vec3 levels;in float depth;in float turn;in vec3 normal;uniform vec4 opt;uniform vec2 span;uniform bool showGroups;out vec4 frag;
 void main(){
 if(depth>opt.w)discard;
 float b=smoothstep(span.x,span.y,depth);
 vec3 c=mix(vec3(1.,.74,.44),vec3(.39,.92,.84),smoothstep(.0,.48,b));
 c=mix(c,vec3(.24,.48,.84),smoothstep(.46,1.,b));
 if(opt.y>1.5){
+ if(opt.y>2.5){
+  float t=smoothstep(levels.x,levels.y,elevation);
+  c=mix(vec3(.09,.34,.54),vec3(.27,.78,.62),smoothstep(.0,.52,t));
+  c=mix(c,vec3(1.,.79,.46),smoothstep(.52,1.,t));
+  if(levels.z>0.){
+   float h=elevation/levels.z;
+   float width=max(fwidth(h),.00001);
+   float line=1.-smoothstep(.25,1.15,abs(fract(h+.5)-.5)/width);
+   c*=1.-.62*line*(1.-smoothstep(.18,.48,width))*smoothstep(.0,.0001,width);
+  }
+ }
  vec3 n=normalize(normal);
  float l=max(0.,dot(n,normalize(vec3(-.6,-.65,.85))));
  c*=.42+.74*l+.13*abs(n.y);
@@ -295,7 +309,7 @@ function overlay(){
 }
 function measureMode(on){
  measuring=on;picking=false;tap=null;
- if(on&&m===2)m=0;
+ if(on&&m>=2)m=0;
  guide.hidden=marks.hidden=!on;tape.classList.toggle('on',on);tape.setAttribute('aria-pressed',String(on));
  v.style.cursor=on?'crosshair':'';sync();draw()
 }
@@ -658,8 +672,8 @@ function draw(){
   }
  }
  gl.viewport(0,0,W,H);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
- const k=m===2?6:4,count=m===2?mesh.length/6:current.length/4;
- gl.bindBuffer(gl.ARRAY_BUFFER,m===2?surface:pts);
+ const k=m>=2?6:4,count=m>=2?mesh.length/6:current.length/4;
+ gl.bindBuffer(gl.ARRAY_BUFFER,m>=2?surface:pts);
  gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);
  gl.vertexAttribPointer(0,3,gl.FLOAT,false,k*4,0);gl.vertexAttribPointer(1,k-3,gl.FLOAT,false,k*4,12);
  gl.uniform4f(U('view'),a,e,s/W,s/H);gl.uniform3f(U('center'),...center);gl.uniform2f(U('pan'),dx,dy);
@@ -667,25 +681,30 @@ function draw(){
  limit=cut.value==100?1e4:range*(cut.value/50-1);
  const palette=office&&!filters.length?[1.02,.61,.29,.142][region]:Math.max(.01,range*.8);
  gl.uniform1i(U('showGroups'),preview&&tint?1:0);
+ gl.uniform3f(U('levels'),low,Math.max(high,low+.001),+el('iso').value);
  gl.uniform4f(U('opt'),sz.value*r,m,+pass.value,limit);gl.uniform2f(U('span'),-palette,palette);
- gl.drawArrays(m===2?gl.TRIANGLES:gl.POINTS,0,count);
- if(enabled)edl.finish(Math.max(2,Math.round(r*(m===2?2:Math.max(2,sz.value*.8)))),s/2);
- stats.textContent=(m===2?'Odhad · '+fmt(count/3)+' trojúhelníků':fmt(+pass.value<0?count:selected)+' bodů')+(cut.value<100?' před řezem':'');
+ gl.drawArrays(m>=2?gl.TRIANGLES:gl.POINTS,0,count);
+ if(enabled)edl.finish(Math.max(2,Math.round(r*(m>=2?2:Math.max(2,sz.value*.8)))),s/2);
+ stats.textContent=(m>=2?'Odhad · '+fmt(count/3)+' trojúhelníků':fmt(+pass.value<0?count:selected)+' bodů')+(cut.value<100?' před řezem':'');
  const meters=[.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5,10,20,50].filter(x=>x/pixel<104).pop()||.001;
  $('#bar span').textContent=meters>=1?meters+' m':(meters*100).toLocaleString('cs')+' cm';$('#rule').style.width=meters/pixel+'px';
  $('output').textContent=cut.value+' %';overlay();
 }
 function sync(){
- el('surfnav').hidden=m!==2;el('meshFile').disabled=m!==2;
+ el('surfnav').hidden=m<2;el('meshFile').disabled=m<2;
+ for(const id of ['edge','jump'])el(id).parentElement.hidden=m===3;
+ for(const id of ['grid','iso'])el(id).parentElement.hidden=m!==3;
  mark('#views',filters.length?-1:region);mark('#modes',m);mark('#cams',cam);
  for(const sel of ['#modes button','#measure','#pick','#undo','#flip','#save','#names','#del','#views button'])for(const ctrl of document.querySelectorAll(sel))ctrl.disabled=fitting;
- pass.disabled=fitting||!available||m===2;sz.disabled=m===2;$('#modes button:nth-child(2)').disabled=!available;
+ pass.disabled=fitting||!available||m>=2;sz.disabled=m>=2;$('#modes button:nth-child(2)').disabled=!available;
  el('undo').disabled=fitting||!filters.length;el('pick').classList.toggle('on',picking);
  $('.legend').innerHTML=m===1?'Barva podle otáčky':'Blízko<span id="grad"></span>Daleko';
+ if(m===3)$('.legend').innerHTML='Z '+low.toFixed(2)+' m <span style="display:inline-block;width:52px;height:7px;background:linear-gradient(90deg,#17578a,#45c79e,#ffca75)"></span> '+high.toFixed(2)+' m';
  if(preview)$('.legend').textContent=tint?'A · zelená   /   B · růžová':'Barva podle hloubky';
- tip(fitting?'Pouze náhled výřezu · archiv se nemění · ukončíš kliknutím na Lokální ICP.':measuring?'Klikni na bod · tažením otoč pohled · rozměry jsou orientační.':picking?'Táhni obdélník kolem objektu. Výběr zahrne všechny otáčky až po nastavenou hloubku.':m===2?'Odhad povrchu · všechny otáčky. Mezery označují chybějící nebo nesouvislá data.':'Otočení tažením · kolečko přibližuje · Shift + tah posouvá · Výřez izoluje detail.')
+ tip(fitting?'Pouze náhled výřezu · archiv se nemění · ukončíš kliknutím na Lokální ICP.':measuring?'Klikni na bod · tažením otoč pohled · rozměry jsou orientační.':picking?'Táhni obdélník kolem objektu. Výběr zahrne všechny otáčky až po nastavenou hloubku.':m===3?'Odhad spodního povrchu v ose Z · překážky mohou zůstat. Pro detail použij výřez.':m>=2?'Odhad povrchu · všechny otáčky. Mezery označují chybějící nebo nesouvislá data.':'Otočení tažením · kolečko přibližuje · Shift + tah posouvá · Výřez izoluje detail.')
 }
 // Polar range map. Median per ray cell, then edge-aware smoothing.
+let meshMode=0,low=0,high=0;
 let vertexCount=0,vertices,faces;
 async function relief(){
  const maxEdge=+el('edge').value,maxJump=+el('jump').value;
@@ -717,11 +736,41 @@ async function relief(){
   const theta=i%cols*g,phi=(Math.floor(i/cols)+.5)*g,d=s/w;
   coord[i*3]=d*Math.sin(theta)*Math.sin(phi);coord[i*3+1]=d*Math.cos(theta)*Math.sin(phi);coord[i*3+2]=d*Math.cos(phi)
  }
+ return triangulate(cols,coord,radius,maxEdge,maxJump,false)
+}
+async function terrain(){
+ const step=+el('grid').value;
+ const x0=Math.floor((center[0]-extent[0]/2)/step),y0=Math.floor((center[1]-extent[1]/2)/step);
+ const cols=Math.floor((center[0]+extent[0]/2)/step)-x0+1;
+ const rows=Math.floor((center[1]+extent[1]/2)/step)-y0+1,N=cols*rows;
+ if(!Number.isSafeInteger(N)||N>400000)throw Error('Příliš velká mřížka. Zvětši buňku nebo vyber menší výřez.');
+ const heads=new Int32Array(N).fill(-1),next=new Int32Array(current.length/4);
+ for(let j=0;j<next.length;j++){
+  const i=(Math.floor(current[j*4+1]/step)-y0)*cols+Math.floor(current[j*4]/step)-x0;
+  next[j]=heads[i];heads[i]=j;
+  if(j%524288===0){message('Třídím body podle polohy…',.5*j/next.length);await pause()}
+ }
+ // Lower quintile suppresses isolated low returns in densely sampled cells.
+ const coord=new Float32Array(N*3),height=new Float32Array(N).fill(NaN),values=[];
+ for(let i=0;i<N;i++){
+  if(i%32768===0){message('Odhaduji výšky…',.5+.5*i/N);await pause()}
+  values.length=0;
+  for(let j=heads[i];j>=0;j=next[j])values.push(current[j*4+2]);
+  if(values.length<3)continue;
+  values.sort((a,b)=>a-b);
+  coord[3*i]=(x0+i%cols+.5)*step;
+  coord[3*i+1]=(y0+Math.floor(i/cols)+.5)*step;
+  coord[3*i+2]=height[i]=values[Math.floor(values.length*.2)];
+ }
+ return triangulate(cols,coord,height,Infinity,step*1.5,true)
+}
+function triangulate(cols,coord,radius,maxEdge,maxJump,flat){
+ const N=radius.length,valid=i=>flat?Number.isFinite(radius[i]):!!radius[i];
  const out=new Float32Array(N*36);let k=0;
  vertexCount=0;vertices=new Float32Array(N*3);faces=new Uint32Array(N*6);
  const ids=new Int32Array(N).fill(-1);
  function triangle(i,j,l){
-  if(!radius[i]||!radius[j]||!radius[l])return;
+  if(!valid(i)||!valid(j)||!valid(l))return;
   if(Math.max(radius[i],radius[j],radius[l])-Math.min(radius[i],radius[j],radius[l])>maxJump)return;
   i*=3;j*=3;l*=3;
   const ax=coord[j]-coord[i],ay=coord[j+1]-coord[i+1],az=coord[j+2]-coord[i+2];
@@ -729,7 +778,7 @@ async function relief(){
   if(Math.max(Math.hypot(ax,ay,az),Math.hypot(bx,by,bz),Math.hypot(ax-bx,ay-by,az-bz))>maxEdge)return;
   let x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx,n=Math.hypot(x,y,z);
   if(!n)return;
-  if(x*coord[i]+y*coord[i+1]+z*coord[i+2]>0)n=-n;
+  if(!flat&&x*coord[i]+y*coord[i+1]+z*coord[i+2]>0)n=-n;
   for(const off of n<0?[i,l,j]:[i,j,l]){
    if(ids[off/3]<0){
     ids[off/3]=vertexCount;vertices.set(coord.subarray(off,off+3),vertexCount++*3)
@@ -740,12 +789,17 @@ async function relief(){
   }
  }
  for(let i=0;i<N-cols;i++){
-  const r=neighbor(i,1,0),b=i+cols,d=r+cols;
-  if(radius[i]&&radius[d]&&(!radius[b]||!radius[r]||Math.abs(radius[i]-radius[d])<Math.abs(radius[b]-radius[r]))){
+  if(flat&&i%cols===cols-1)continue;
+  const r=i%cols===cols-1?i+1-cols:i+1,b=i+cols,d=r+cols;
+  if(valid(i)&&valid(d)&&(!valid(b)||!valid(r)||Math.abs(radius[i]-radius[d])<Math.abs(radius[b]-radius[r]))){
    triangle(i,r,d);triangle(i,d,b)
   }else{triangle(i,r,b);triangle(b,r,d)}
  }
  if(!k)return false;
+ if(flat){
+  low=Infinity;high=-Infinity;
+  for(let i=2;i<vertexCount*3;i+=3){low=Math.min(low,vertices[i]);high=Math.max(high,vertices[i])}
+ }
  mesh=out.subarray(0,k);
  gl.bindBuffer(gl.ARRAY_BUFFER,surface);gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);return true
 }
@@ -759,20 +813,28 @@ if(office)for(const text of ['Stůl','Postava','Hlava']){
 function flipTo(value){if(value!==sign){for(let i=2;i<all.length;i+=4)all[i]*=-1;sign=value}}
 group('#views',i=>{if(office||deskScan)flipTo(deskScan&&!i&&meta.flip_z?-1:1);region=i;filters=[];book.value='';cam=i===3?0:1;picking=false;rebuild()});
 group('#cams',i=>{cam=i;home()});
-async function surfaceMode(){
+async function surfaceMode(mode=2){
  if(building)return;
  building=true;$('header').inert=$('footer').inert=true;
  try{
-  if(!mesh){
-   message('Počítám povrchy…');await pause();
-   if(!await relief()){
+  if(!mesh||meshMode!==mode){
+   m=0;mesh=null;meshMode=mode;
+   message(mode===3?'Počítám terén…':'Počítám povrchy…');await pause();
+   if(!await (mode===3?terrain():relief())){
+    if(mode===3)throw Error('Málo souvislých bodů. Zvětši buňku nebo výřez.');
     m=0;sync();draw();el('surfnav').hidden=false;el('meshFile').disabled=true;
     tip('Chybí spojité body. Zvětši limit hrany, hloubkový skok nebo výřez.');return
    }
   }
-  pass.value=-1;m=2;sync();draw()
+  pass.value=-1;m=mode;sync();draw()
+ }catch(err){
+  m=0;mesh=null;sync();draw();tip(err.message);
+  el('surfnav').hidden=false;
+  for(const id of ['edge','jump','grid','iso'])el(id).parentElement.hidden=(mode===3)===(id==='edge'||id==='jump');
  }finally{building=false;$('header').inert=$('footer').inert=false;el('wait').hidden=true}
 }
+el('grid').onchange=()=>{mesh=null;surfaceMode(3)};
+el('iso').onchange=draw;
 el('edge').onchange=el('jump').onchange=()=>{m=0;mesh=null;surfaceMode()};
 el('meshFile').onclick=()=>{
  if(!mesh||building)return;
@@ -785,12 +847,12 @@ el('meshFile').onclick=()=>{
   data.setUint8(off++,3);
   for(let j=0;j<3;j++,off+=4)data.setInt32(off,faces[3*i+j],true)
  }
- const link=document.createElement('a');link.download=scanId+'-povrch.ply';
+ const link=document.createElement('a');link.download=scanId+(m===3?'-teren.ply':'-povrch.ply');
  link.href=URL.createObjectURL(new Blob([head,data.buffer]));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
 };
 group('#modes',i=>{
  if(building)return;
- if(i===2){if(measuring)measureMode(false);surfaceMode();return}
+ if(i>=2){if(measuring)measureMode(false);surfaceMode(i);return}
  m=i;sync();draw()
 });
 pass.onchange=()=>{
