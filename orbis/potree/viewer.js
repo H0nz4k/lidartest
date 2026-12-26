@@ -3,9 +3,61 @@ import {OrbitControls} from './orbit.js';
 import {Potree,PointColorType,PointSizeType,PointShape} from './potree.js';
 const $=id=>document.getElementById(id);
 const msg=$('msg'), fmt=n=>n.toLocaleString('cs-CZ');
+clearTimeout(window.bootWait);
+const arrived=new Map(),mb=b=>(b/1e6).toLocaleString('cs-CZ',{maximumFractionDigits:1});
+let total=0,bytes=0,active=0,shown=false,failed=false,changed=performance.now(),stage='Načítám údaje o mapě…';
 function error(e){
- console.error(e);msg.hidden=false;
- msg.textContent='Mapu nelze načíst. Ověř přihlášení a WebGL, potom obnov stránku.';
+ if(failed)return;
+ failed=true;console.error(e);msg.hidden=false;msg.classList.add('failed');
+ $('phase').textContent='Načítání se nezdařilo';
+ $('detail').textContent=shown?'Část mapy chybí. Zkus načíst mapu znovu.':'Ověř připojení, přihlášení a podporu WebGL.';
+ $('meter').hidden=true;$('retry').hidden=false;$('percent').textContent='';
+}
+function progress(){
+ if(failed||msg.hidden)return;
+ const idle=Math.floor((performance.now()-changed)/1000);
+ $('phase').textContent=idle>=12?'Čekám na data · '+idle+' s':stage;
+ $('retry').hidden=idle<12;
+ if(total){
+  const pct=Math.min(100,Math.floor(100*bytes/total));
+  $('percent').textContent=pct+' %';
+  $('meter').setAttribute('aria-valuenow',pct);
+  $('bar').style.setProperty('--progress',pct+'%');
+  $('detail').textContent=mb(bytes)+' / '+mb(total)+' MB celé mapy';
+ }
+}
+setInterval(progress,250);progress();
+function updateStage(text){
+ if(failed)return;
+ stage=text;changed=performance.now();msg.hidden=false;
+}
+async function tracked(url,options){
+ const pointFile=/[.]bin$/.test(url);
+ if(pointFile){active++;updateStage(shown?'Dočítám detail…':'Stahuji první body…')}
+ try{
+  const r=await fetch(url,{...options,redirect:'error'});
+  if(!r.ok||r.headers.get('content-type')?.includes('html'))throw Error(url);
+  if(!pointFile)return r;
+  const reader=r.body.getReader();
+  let count=0;
+  return new Response(new ReadableStream({
+   async pull(controller){
+    try{
+     const {value,done}=await reader.read();
+     if(done){
+      active--;controller.close();
+      if(!active)updateStage('Vykresluji body…');
+      return;
+     }
+     count+=value.byteLength;
+     const prior=arrived.get(url)||0;
+     if(count>prior){bytes+=count-prior;arrived.set(url,count)}
+     changed=performance.now();controller.enqueue(value);
+    }catch(e){active--;controller.error(e);error(e)}
+   },
+   cancel(reason){active--;return reader.cancel(reason)}
+  }),{headers:r.headers});
+ }catch(e){if(pointFile){active--;error(e)}throw e}
 }
 async function start(){
  const canvas=document.querySelector('canvas'),renderer=new T.WebGLRenderer({canvas,antialias:false});
@@ -15,12 +67,11 @@ async function start(){
  const controls=new OrbitControls(camera,canvas);
  controls.minDistance=.12;controls.maxDistance=160;
  const potree=new Potree();
- const get=async(url,options)=>{
-   const r=await fetch(url,{...options,redirect:'error'});
-   if(!r.ok||r.headers.get('content-type')?.includes('html'))throw Error(url);
-   return r;
- };
+ const get=tracked;
  const meta=await (await get('./cloud.js',{cache:'no-store'})).json();
+ // ORBIS 1.7 nodes use 12 bytes for XYZ and 4 for packed color.
+ total=meta.points*16;
+ updateStage('Načítám strukturu mapy…');progress();
  const cloud=await potree.loadPointCloud('cloud.js',{getUrl:async p=>'./'+p,fetch:get});
  scene.add(cloud);
  const m=cloud.material;
@@ -106,10 +157,13 @@ async function start(){
   const n=renderer.info.render.points;
   if(n!==last){
    $('counts').textContent=fmt(n)+' / '+fmt(meta.points)+' bodů';
-   if(n)msg.hidden=true;
+   if(n&&!shown){
+    shown=true;msg.classList.add('mini');updateStage('Dočítám detail…');progress();
+   }
    last=n;
   }
   dirty=loading;
+  if(shown&&!loading&&!active&&!failed){progress();msg.hidden=true;}
   if(status.nodeLoadFailed){error('node');dirty=false}
  }
  loop();

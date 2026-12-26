@@ -16,16 +16,50 @@ label,span{padding:0 6px}label,small{color:#add0df}input{width:90px;accent-color
 #msg{top:45%;margin:auto;width:fit-content;padding:14px 22px}
 #counts{font-variant-numeric:tabular-nums}
 @media(max-width:720px){header,footer{left:8px;right:8px;gap:4px}header{top:6px}footer{bottom:7px}.tools{top:auto;bottom:60px;right:8px}button,a,select{padding:8px;font-size:13px}small{display:none}.group{gap:4px}#counts{font-size:12px}input{width:66px}}
+#msg{top:50%;transform:translateY(-50%);width:min(390px,calc(100% - 24px));padding:16px 18px;font-variant-numeric:tabular-nums;pointer-events:none}
+#msg .line{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#phase,#percent{color:#ffc464;font-weight:700}
+#detail{color:#bdd1df;font-size:13px}
+#meter{height:7px;overflow:hidden;background:#223b4c;border-radius:6px;margin:10px 0}
+#bar{height:100%;background:#ffbc53;width:var(--progress,32%);border-radius:6px;transition:width .2s}
+#meter:not([aria-valuenow]) #bar{animation:move 1.4s ease-in-out infinite alternate}
+@keyframes move{to{transform:translateX(215%)}}
+@media(prefers-reduced-motion:reduce){#bar{animation:none!important;transition:none}}
+#msg.mini{top:auto;bottom:58px;transform:none;left:16px;right:auto;margin:0;padding:10px 14px;font-size:13px}
+#msg.mini #meter{height:4px;margin:6px 0}
+#retry{pointer-events:auto;font-size:12px;padding:4px 8px;white-space:nowrap}
+#msg.failed #phase{color:#ff9797}
+@media(max-width:720px){#msg.mini{left:8px;bottom:116px;width:min(365px,calc(100% - 16px))}}
+@media(max-height:460px){#msg.mini{bottom:6px;left:auto;right:8px;width:50%}#msg.mini #detail{display:none}}
 </style>
-<canvas aria-label="3D mračno bodů zahrady"></canvas>
+<canvas aria-label="3D mračno bodů"></canvas>
 <header><div class="group"><a id="back" href="/living-glass/#lidar">‹ LiDAR</a><span><b>ORBIS</b>　<strong id="project">Mapa</strong></span><span id="stations"></span></div>
 <div class="group"><button id="fit">Celá mapa</button><button id="topview">Shora</button><button id="side">Z boku</button><button id="fs" title="Celá obrazovka">⛶</button></div></header>
 <div class="tools"><div class="group">
 <select id="color" aria-label="Barva"><option>Výška</option><option>Stanoviště</option></select>
 <select id="budget" aria-label="Limit bodů"><option value="900000">Úsporně</option><option value="2800000">Detail</option><option value="0">Plné rozlišení</option></select>
 <label>Bod <input type="range" min="1" max="6" step=".5" value="1" id="size"></label></div></div>
-<footer><div class="group"><span id="counts">Načítám mapu…</span></div><small id="update"></small></footer>
-<div id="msg" role="status">Načítám zahradu…</div>
+<footer><div class="group"><span id="counts">Čekám na první body…</span></div><small id="update"></small></footer>
+<div id="msg">
+<div class="line"><div id="phase" role="status">Spouštím 3D prohlížeč…</div><div id="percent"></div></div>
+<div id="meter" role="progressbar" aria-label="Stažený podíl celé mapy"><div id="bar"></div></div>
+<div class="line"><div id="detail">Načítám knihovny Potree a Three.js</div><button hidden id="retry">Obnovit</button></div>
+</div>
+<script>
+document.getElementById('retry').onclick=()=>location.reload();
+window.bootWait=setTimeout(()=>{
+ document.getElementById('detail').textContent='Čekám na knihovny déle než 12 s.';
+ document.getElementById('retry').hidden=false;
+},12000);
+</script>
 <script type="importmap">{"imports":{"three":"./three.js"}}</script>
-<script type="module" src="./viewer.js"></script>
+<script type="module">
+import('./viewer.js').catch(()=>{
+ clearTimeout(window.bootWait);
+ document.getElementById('phase').textContent='Prohlížeč se nespustil';
+ document.getElementById('detail').textContent='Zkontroluj připojení a přihlášení k HUB2.';
+ document.getElementById('meter').hidden=true;
+ document.getElementById('retry').hidden=false;
+});
+</script>
 </html>
