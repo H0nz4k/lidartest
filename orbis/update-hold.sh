@@ -8,6 +8,7 @@ root="$lib/scanner-v120/hanzscan"
 unit="$HOME/.config/systemd/user/orbis-scan.service"
 extra=()
 if grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-hub-uart-hold.sh --verified-360" "$unit"; then
+    v130=eb65774aa247cc25023c66620b30f6f106eb03ab38fde650cc15e50e3c192754
     extra=(--defer)
     name=orbis_hub_hold_server.py
     launcher=start-orbis-hub-uart-hold.sh
@@ -16,6 +17,7 @@ if grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-hub-uart-hold.sh --ve
     v123=6556a969f266b260699ce2d0475dd4a2d9195f89159c07429ee7b867fd8f6800
     old=f2e771bc814997efb12f90bf53ad89899b246d8f87b6ef4b3de1c3143f7faa49
 elif grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-uart-hold.sh --verified-360" "$unit"; then
+    v130=d4811c93c82db48d89e959496953b84e4b179a2f55812161eae88d73fcfcd471
     name=orbis_hold_server.py
     launcher=start-orbis-uart-hold.sh
     v125=6cf77e5e45748e056edb8254517f9768451ca7dc6cf482842655925a5cbec91c
@@ -59,9 +61,12 @@ src="$tmp/hanzscan/tools/$name"
 dest="$root/tools/$name"
 python3 -m py_compile "$tmp"/hanzscan/tools/*.py
 if ! cmp -s "$src" "$dest"; then
-    echo "$v125  $dest" | sha256sum -c --status - || echo "$v124  $dest" | sha256sum -c --status - || echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
+    echo "$v130  $dest" | sha256sum -c --status - || echo "$v125  $dest" | sha256sum -c --status - || echo "$v124  $dest" | sha256sum -c --status - || echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
 fi
-python3 status-web.py "$root/web/rpi.html" "$tmp/rpi.html"
+python3 status-web.py "$root/web/rpi.html" "$tmp/status.html"
+python3 project-web.py "$tmp/status.html" "$tmp/rpi.html"
+python3 -m py_compile live/archive.py
+transfer="$HOME/.local/lib/orbis-live/archive.py"
 python3 - "${1:-}" <<'PY'
 import json,sys,time,urllib.request
 wait=sys.argv[1]=='--wait'
@@ -87,6 +92,11 @@ PY
 backup=$(mktemp -d "$HOME/orbis-backup.XXXXXXXX")
 cp -p "$dest" "$root/web/rpi.html" "$lib/panel.pyz" "$backup/"
 for f in "${files[@]}"; do cp -p "$root/tools/$f" "$backup/"; done
+if [[ -f $transfer ]]; then
+    cp -p "$transfer" "$backup/archive.py"
+    install -m600 live/archive.py "$transfer.tmp"
+    mv "$transfer.tmp" "$transfer"
+fi
 echo "Záloha $backup"
 for f in "${files[@]}"; do
     mv -f "$tmp/hanzscan/tools/$f" "$root/tools/$f"
@@ -94,4 +104,4 @@ done
 mv -f "$tmp/rpi.html" "$root/web/rpi.html"
 mv -f "$src" "$dest"
 mv -f "$tmp/panel.pyz" "$lib/panel.pyz"
-echo 'ORBIS 1.3.0 připraven pro příští start.'
+echo 'ORBIS · Webové projekty připraveny pro příští start.'

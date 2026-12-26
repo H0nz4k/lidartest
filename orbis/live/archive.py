@@ -89,6 +89,46 @@ def current():
     except Exception:return False
     finally:conn.close()
 
+def import_folders(root, db, ids):
+    """Apply each scanner move once. Later HUB edits win until a new move."""
+    import fcntl,tempfile
+    if not isinstance(db,dict):raise ValueError('Projekt')
+    names,moves=db.get('names'),db.get('moves')
+    if not isinstance(names,dict) or len(names)>256 or not isinstance(moves,dict) or len(moves)>50000:
+        raise ValueError('Počet projektů')
+    for key,label in names.items():
+        if not re.fullmatch('p[a-f0-9]{8}',key) or not isinstance(label,str) or not 1<=len(label)<=40 or not label.isprintable():
+            raise ValueError('Název projektu')
+    for sid,pair in moves.items():
+        if (not ID.fullmatch(sid) or sid[:16]<='20261225T072652Z' or not isinstance(pair,list) or len(pair)!=2
+            or not all(isinstance(v,str) for v in pair) or not re.fullmatch('garden|les|dum|dilna|solo|p[a-f0-9]{8}',pair[0])
+            or not re.fullmatch('[a-f0-9]{24}',pair[1])):raise ValueError('Přesun')
+    base=root/'.orbis'
+    base.mkdir(exist_ok=True)
+    if base.resolve()!=base:raise ValueError('Archiv')
+    def read(name):
+        p=base/name
+        return json.loads(p.read_bytes()) if regular(p) else {}
+    def write(name,data):
+        if read(name)==data:return
+        with tempfile.NamedTemporaryFile('w',dir=base,delete=False) as f:
+            json.dump(data,f)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(f.name,base/name)
+    with (base/'assign.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        state=read('scanner-folders.json')
+        assigned=read('assignments.json')
+        seen=state.setdefault('seen',{})
+        state.setdefault('names',{}).update(names)
+        for sid,(target,token) in moves.items():
+            if sid in ids and seen.get(sid)!=token:
+                assigned[sid]=target
+                seen[sid]=token
+        write('assignments.json',assigned)
+        write('scanner-folders.json',state)
+
 def export2(root,src,dst):
     import tempfile
     os.umask(0o077)
@@ -97,6 +137,13 @@ def export2(root,src,dst):
     if active is False:
         send_line(dst,'BUSY');return
     rows={r['id']:r for r in listing(root,stable=True) if r['id']!=active}
+    # Legacy clients request orbis-export and receive the unchanged wire format.
+    folders=root/'.orbis-folders.json'
+    if os.getenv('SSH_ORIGINAL_COMMAND')=='orbis-export-folders' and regular(folders):
+        payload=folders.read_bytes()
+        if len(payload)>5_000_000:raise ValueError('Velký katalog')
+        send_line(dst,'FOLDERS '+str(len(payload)))
+        dst.write(payload)
     for key in sorted(rows):send_line(dst,key)
     send_line(dst,'END')
     info=dict(received=0,mapped=0,review=0,errors=0)
@@ -143,13 +190,22 @@ def export2(root,src,dst):
 
 def receive(root, src, dst):
     import tempfile
+    folders=None
     names = []
     while (name := line(src)) != "END":
+        if not names and folders is None and re.fullmatch('FOLDERS [0-9]{1,7}',name):
+            size=int(name.split()[1])
+            if not 0<size<=5_000_000:raise ValueError('Katalog')
+            payload=src.read(size)
+            if len(payload)!=size:raise IOError('Neúplný katalog')
+            folders=json.loads(payload)
+            continue
         if name == "BUSY" and not names:
             return False
         if not ID.fullmatch(name) or len(names) >= 50000:
             raise ValueError("Chybné ID skenu")
         names.append(name)
+    if folders is not None:import_folders(root,folders,set(names))
     live=root/'.orbis/live.json'
     stats=json.loads(live.read_bytes()) if regular(live) else {}
     send_line(dst,'STATE %d %d %d'%(stats.get('mapped',0),len(stats.get('review',[])),len(stats.get('errors',[]))))
@@ -212,7 +268,7 @@ def sync():
         ssh = ['ssh', '-T', '-oBatchMode=yes', '-oIdentitiesOnly=yes', '-oStrictHostKeyChecking=yes',
                '-oConnectTimeout=5', '-oServerAliveInterval=10', '-oServerAliveCountMax=3',
                '-i', str(Path.home()/'.ssh/orbis-transfer'), 'bird@' + os.getenv("HANZSCAN_HOST","lidar.local"),
-               'orbis-export']
+               'orbis-export-folders']
         with subprocess.Popen(ssh, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as proc:
             try:
                 checked = receive(ROOT, proc.stdout, proc.stdin)

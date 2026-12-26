@@ -9,16 +9,16 @@ lib=$HOME/.local/lib/orbis-live
 [[ -s $lib/garden.npy && -d $root/.orbis && -w $root/.orbis ]] || { echo 'Chybí původní instalace zahrady.';exit 1; }
 python3 -I install-domain.py
 python3 -c 'import numpy,scipy'
-python3 -m py_compile live/{map,align}.py potree/{build,convert,status}.py
+python3 -m py_compile live/{map,align,archive}.py potree/{build,convert,status}.py
 systemctl is-active --quiet orbis-pull.timer
 sudo -v
 backup=$(mktemp -d "$HOME/orbis-backup.XXXXXXXX")
-cp -p "$lib/"{map,align}.py "$backup/"
+cp -p "$lib/"{map,align,archive}.py "$backup/"
 echo "Záloha $backup"
 sudo systemctl stop orbis-map.service
 restore(){
     trap - ERR
-    cp -p "$backup/"{map,align}.py "$lib/"
+    cp -p "$backup/"{map,align,archive}.py "$lib/"
     sudo systemctl restart orbis-map.service
     echo "Instalace mapování selhala, původní kód obnoven."
     exit 1
@@ -27,7 +27,7 @@ trap restore ERR
 for f in map.json live.json assignments.json projects.json; do
     if [[ -f $root/.orbis/$f ]];then cp -p "$root/.orbis/$f" "$backup/";fi
 done
-for file in map.py align.py; do
+for file in map.py align.py archive.py; do
     install -m600 "live/$file" "$lib/$file.new"
     mv "$lib/$file.new" "$lib/$file"
 done

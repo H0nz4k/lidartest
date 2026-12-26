@@ -61,7 +61,7 @@ def report(root,project='garden'):
                           reason=str(item.get('reason') or '')[:160]))
     sync=root/'.last-sync'
     transfer=read(root/'.orbis-transfer.json')
-    return dict(project=project,projects=list(index) or ['garden'],key=key,published=int((out/'active').stat().st_mtime) if key else None,
+    return dict(project=project,projectNames=read(root/'.orbis/scanner-folders.json').get('names',{}),projects=list(index) or ['garden'],key=key,published=int((out/'active').stat().st_mtime) if key else None,
                 review=sum(v.get('status')=='review' for v in state.values()),points=meta.get('points',0),stations=meta.get('stations',0),
                 mapped=(9 if project=='garden' else 0)+sum(v.get('status')=='mapped' for v in state.values()) if (work/'map.json').exists() else (None if project=='garden' else 0),
                 scans=scans,checked=int(time.time()),sync=int(sync.stat().st_mtime) if sync.exists() else None,

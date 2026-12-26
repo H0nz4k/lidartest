@@ -31,3 +31,25 @@ Po startu ověř v Systém → Informace panel 1.3.0.
   Skeny bez označení projektu se počítají do Zahrady, neplatná ID do archivu.
   .orbis/projects.json obsahuje příslušnost, .orbis/projects/<id> stav mapy
   mimo zahradu a .orbis/potree/p/<id> samostatné převody.
+
+## Web skeneru – složky projektů
+
+Na HUB2 aktualizuj přes `bash orbis/install-projects.sh`, pak na skeneru
+v klidu s aktivním HOLD přes `bash orbis/update-hold.sh --wait && sudo reboot`.
+Obnov stránku na portu 8768. V části Plynulý 3D sken zvol **+ Složka**,
+napiš název a stiskni **Vytvořit**. Web si pamatuje výběr pro konkrétní
+prohlížeč a adresu. **Podle LCD** vrací původní chování. Vlastní webová
+složka nemění volbu ani seznam projektů na LCD.
+
+V **Zařadit hotový sken** vyber čas a ID, cílový projekt a potvrď přesun.
+Jde o logické složky. Původní cesty a metadata hotových skenů zůstávají.
+Časy jsou v pásmu Europe/Prague. Na HUB2 se projekt objeví po přenosu
+prvního záznamu, aktualizaci indexu a stavu Potree. Zařazení do projektu
+samo o sobě nepotvrzuje úspěšné geometrické napárování.
+
+Skener drží názvy a přesuny v ~/hanzscan-data/.orbis-folders.json.
+Při požadavku orbis-export-folders předá katalog před seznamem skenů.
+Původní orbis-export zůstává kompatibilní. HUB2 ukládá názvy a poslední
+použité identifikátory přesunů v .orbis/scanner-folders.json. Nový pokyn
+ze skeneru přepíše cílový projekt jednou. Pozdější přesun na HUB2
+se zpátky na skener nepřenáší. Základní série 01–09 je uzamčená.

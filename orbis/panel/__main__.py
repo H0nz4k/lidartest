@@ -830,7 +830,82 @@ def add_hold(s):
             if not isinstance(project,str) or not project_re.fullmatch('garden|dum|dilna|les|solo|p[a-f0-9]{8}',project):project='solo'
         except FileNotFoundError:project='garden'
         except (ValueError,OSError,AttributeError):project='solo'
-        self.meta['orbis_project']=project""")
+        self.meta['orbis_project']=meta.get('orbis_project') or project""")
+    edit('class ScanFile:',r'''
+def web_projects(root, request):
+    """Logical folders. Neither the archive paths nor completed metadata change."""
+    import json, os, re, secrets, tempfile, unicodedata, fcntl
+    from pathlib import Path
+    root=Path(root)
+    config=Path.home()/'.config/orbis/panel.json'
+    panel=json.loads(config.read_text()) if config.exists() else {}
+    names={'garden':'Zahrada','dum':'Dům','dilna':'Dílna','les':'Les','solo':'Samostatný sken'}
+    path=root/'.orbis-folders.json'
+    def known(key):
+        if isinstance(key,str) and re.fullmatch('p[a-f0-9]{8}',key):
+            names.setdefault(key,'Projekt '+key[1:].upper())
+        return key if isinstance(key,str) and key in names else 'solo'
+    for key in panel.get('custom',[]):known(key)
+    default=known(panel.get('project','garden'))
+    with (root/'.orbis-folders.lock').open('a') as lock:
+        fcntl.flock(lock,fcntl.LOCK_EX)
+        db=json.loads(path.read_text()) if path.exists() else {'names':{},'moves':{}}
+        names.update(db['names'])
+        op=request.get('action','list')
+        key=request.get('project')
+        if op=='start':
+            if not isinstance(key,str) or key not in names:raise ValueError('Vyber platný projekt')
+            return key
+        records=[]
+        for folder in sorted(root.iterdir(),reverse=True):
+            sid=folder.name
+            if not re.fullmatch(r'[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}',sid) or folder.is_symlink():continue
+            meta=folder/'metadata.json'
+            if meta.is_symlink() or not (folder/'scan.ply').is_file():continue
+            try:row=json.loads(meta.read_text())
+            except (OSError,ValueError):continue
+            if not isinstance(row,dict) or row.get('id')!=sid or row.get('status')!='complete' or row.get('processing'):continue
+            fixed=sid[:16]<='20261225T072652Z'
+            src=known(db['moves'].get(sid,[row.get('orbis_project','garden')])[0])
+            records.append(dict(id=sid,project='garden' if fixed else src,fixed=fixed))
+        if op=='create':
+            label=request.get('name')
+            if not isinstance(label,str):raise ValueError('Vyplň název')
+            label=unicodedata.normalize('NFC',' '.join(label.split()))
+            if not 1<=len(label)<=40 or not label.isprintable() or label in ('.','..') or any(ch in label for ch in '/\\<>'):
+                raise ValueError('Zadej 1–40 znaků bez lomítek a závorek < >')
+            if label.casefold() in {v.casefold() for v in names.values()}:raise ValueError('Projekt už existuje')
+            if len(db['names'])>=256:raise ValueError('Dosažen limit 256 složek')
+            key='p'+secrets.token_hex(4)
+            while key in names:key='p'+secrets.token_hex(4)
+            names[key]=db['names'][key]=label
+        elif op=='move':
+            item=next((r for r in records if r['id']==request.get('id')),None)
+            if not item or item['fixed'] or item['project']!=request.get('source') or not isinstance(key,str) or key not in names or key==item['project']:
+                raise ValueError('Záznam nelze přesunout. Obnov archiv.')
+            item['project']=key
+            db['moves'][item['id']]=[key,secrets.token_hex(12)]
+        elif op!='list':raise ValueError('Neznámá akce')
+        if op!='list':
+            with tempfile.NamedTemporaryFile('w',dir=root,delete=False) as out:
+                json.dump(db,out)
+                out.flush()
+                os.fsync(out.fileno())
+            os.replace(out.name,path)
+        return dict(names=names,records=records,default=default,selected=key)
+
+class ScanFile:''')
+    edit('        settings=job_settings(self.args,data)',"""        settings=job_settings(self.args,data)
+        settings.web_project=None
+        if kind in ('scan','sweep') and data.get('orbis_project') is not None:
+            settings.web_project=web_projects(self.args.data,dict(action='start',project=data['orbis_project']))""")
+    edit('dict(gps=gps,level=self.sensors.status()["level"],',
+         'dict(orbis_project=getattr(self.settings,"web_project",None),gps=gps,level=self.sensors.status()["level"],',2)
+    edit('                if self.path=="/api/heartbeat":',"""                if self.path=="/api/projects":
+                    if data.get('action')=='start':raise ValueError('Neznámá akce')
+                    self.send(web_projects(ctrl.args.data,data))
+                    return
+                if self.path=="/api/heartbeat":""")
     return s
 
 def prepare(root,defer,serial,hold=False):

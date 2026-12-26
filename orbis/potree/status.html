@@ -34,7 +34,8 @@
  function add(parent,tag,text){
   const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
  }
- const title=k=>({garden:'Zahrada',dum:'Dům',dilna:'Dílna',les:'Les',solo:'Samostatné'})[k]||'Projekt '+k.slice(1).toUpperCase();
+ let folderNames={};
+ const title=k=>folderNames[k]||({garden:'Zahrada',dum:'Dům',dilna:'Dílna',les:'Les',solo:'Samostatné'})[k]||'Projekt '+k.slice(1).toUpperCase();
  const url=k=>'/lidar/zahrada/'+(k==='garden'?'':'p/'+k+'/');
  let project='garden',catalog=[],moving=null;
  try{project=localStorage.getItem('orbis-project')||'garden'}catch{}
@@ -112,9 +113,10 @@
    }
    const main=await load('garden');
    if(ticket!==seq)return;
+   folderNames=main.projectNames||{};
    catalog=main.projects||['garden'];
    if(!catalog.includes(project))project='garden';
-   if(Array.from(select.options,o=>o.value).join()!==catalog.join()){
+   if(Array.from(select.options,o=>o.value).join()!==catalog.join()||catalog.some((k,i)=>select.options[i]?.text!==title(k))){
     select.replaceChildren(...catalog.map(k=>new Option(title(k),k)));
    }
    select.value=project;
