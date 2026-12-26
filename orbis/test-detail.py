@@ -10,5 +10,5 @@ updated = panel(page)
 assert panel(updated) == updated
 assert updated.count(b64encode((root / 'potree/detail.html').read_bytes()).decode()) == 1
 assert 'ORBIS_DETAIL_BASE64' not in updated
-assert '3D detail' in updated
+assert '3D Studio' in updated
 print('PASS: embedded scan viewer upgrade')

@@ -47,15 +47,15 @@
   by('message').textContent='';poll();
  };
  function detail(row,r){
-  const btn=add(row,'button','3D detail');
+  const btn=add(row,'button','3D Studio');
   btn.type='button';btn.className='ob-link';btn.style.cssText='color:#7df1d0;margin:6px 12px 0 0';
   btn.onclick=()=>{
    if(!/^\d{8}T\d{6}Z-[a-f0-9]{8}$/.test(r.id))return;
    const box=document.createElement('dialog'),frame=document.createElement('iframe');
    box.style.cssText='padding:0;border:0;margin:auto;background:#07121d;width:100vw;height:100dvh;max-width:100vw;max-height:100dvh';
-   box.setAttribute('aria-label','3D detail skenu');
+   box.setAttribute('aria-label','3D Studio skenu');
    frame.style.cssText='display:block;width:100%;height:100%;border:0';
-   frame.title='ORBIS · 3D detail';
+   frame.title='ORBIS · 3D Studio';
    frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob('ORBIS_DETAIL_BASE64'),c=>c.charCodeAt(0))).replace('SCAN_IDENTIFIER',r.id);
    box.append(frame);document.body.append(box);
    box.onclose=()=>box.remove();box.showModal();

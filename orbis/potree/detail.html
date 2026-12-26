@@ -1,4 +1,4 @@
-<!doctype html><html lang="cs"><meta charset=utf-8><title>ORBIS | 3D detail</title><meta name="viewport" content="width=device-width, initial-scale=1">
+<!doctype html><html lang="cs"><meta charset=utf-8><title>ORBIS | 3D Studio</title><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
 *{box-sizing:border-box}body{margin:0;background:#07121d;color:#e3eff4;font:14px/1.45 system-ui,sans-serif;--mint:#78ebce;--dim:#a1bccd;--gold:#ffce85}
 header,footer,.row,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -14,22 +14,24 @@ body{height:100dvh;display:flex;flex-direction:column}main{flex:1;min-height:320
 #wait{position:absolute;inset:0;display:grid;place-content:center;background:#061521;z-index:2;padding:20px;text-align:center;color:#ffce85}
 #wait[hidden],[hidden]{display:none!important}progress{width:100%;accent-color:var(--mint);margin-top:12px}
 #cutbox{position:relative}section{margin:0 auto;padding:6px 2%}#names{max-width:180px}
-#close{border-color:#628094}#title{font-size:13px;font-weight:500;color:#bbd2df}
+#gain{min-width:44px;color:var(--gold)}#power{width:82px}#close{border-color:#628094}#title{font-size:13px;font-weight:500;color:#bbd2df}
 @media(max-width:750px){header,footer{padding:7px;gap:6px}#title{max-width:172px}nav,.row{gap:4px}button,select{font-size:12px;padding:7px}#tip{font-size:12px}main{min-height:315px}#names{max-width:130px}}
 </style>
-<header><div class=row><b>ORBIS</b><h1 id=title>3D detail</h1></div>
+<header><div class=row><b>3D STUDIO</b><h1 id=title>3D detail</h1></div>
 <nav id=views><button>Celý sken</button></nav>
 <nav id=modes><button>Body</button><button>Otáčky</button><button>Reliéf</button></nav>
+<div class=row><button id=edl aria-pressed=false title="Eye-Dome Lighting">Hloubka · EDL</button><label><input id=power type=range aria-label="Síla stínování" min=5 max=200 step=5 value=100><span id=gain></span></label></div>
 <button id=close>Zavřít ×</button></header>
 <main><canvas></canvas><div id=box hidden></div><aside aria-live=polite id=stats></aside><div id=bar><span></span><div id=rule></div></div><div class=legend></div>
 <div id=wait role=status><div id=msg>Otevírám archiv…</div><progress></progress></div></main>
 <footer><nav id=cams><button>Zepředu</button><button>Šikmo</button><button>Z boku</button><button>Shora</button></nav>
 <div class=row><select aria-label="Otáčka" id=pass><option value="-1">Všechny otáčky</option></select><label>Bod<input type=range id=sz min=1 max=13 step=.25 value=4></label></div>
-<div class=row><label>Hloubka<input id=cut type=range min=1 max=100 value=100><output>100 %</output></label><button id=flip>Obrátit Z</button><button id=reset>Obnovit</button></div>
+<div class=row><label>Řez<input id=cut type=range min=1 max=100 value=100><output>100 %</output></label><button id=flip>Obrátit Z</button><button id=reset>Obnovit</button></div>
 <nav><button id=pick>▣ Výřez</button><button id=undo>Zpět</button><button id=save>Uložit výřez</button><select id=names aria-label="Uložené výřezy"><option value="">Moje výřezy</option></select><button id=del>Smazat výřez</button><button id=export>Export PLY</button></nav>
 <small id=tip></small></footer>
 <section><details><summary>Ovládání a zpracování</summary>
-<p>Táhni pro otočení, kolečkem nebo dvěma prsty přibližuj, Shift + tah posouvá. Zvol Výřez a táhni obdélník. Potom otoč pohled a zopakuj výběr pro odříznutí pozadí. Posuvník hloubky odebírá vzdálené body. Výřezy se ukládají do tohoto prohlížeče podle ID skenu.</p>
+<p><b>Hloubka · EDL</b> ztmaví vzdálenější body podél hran. Posuvníkem nastav sílu stínování. Dalším kliknutím se vrátíš k původnímu zobrazení. Stínování se do PLY neukládá.</p>
+<p>Táhni pro otočení, kolečkem nebo dvěma prsty přibližuj, Shift + tah posouvá. Zvol Výřez a táhni obdélník. Potom otoč pohled a zopakuj výběr pro odříznutí pozadí. Posuvník řezu odebírá vzdálené body. Výřezy se ukládají do tohoto prohlížeče podle ID skenu.</p>
 <p>Vstupem je plný ASCII scan.ply. Jsou-li počty bodů v průjezdech úplné, použijí se korekce úhlů podle metadat. Export obsahuje body výběru v aktuální orientaci dat v metrech, bez natočení kamery. Reliéf je lokální odhad ze všech otáček, větší díry zůstávají otevřené. Změna velikosti bodu ovlivňuje jen vzhled.</p>
 <p id=info></p></details></section>
 <script>
@@ -193,12 +195,101 @@ function home(){
  }
  sync();draw()
 }
+// Orthographic depth in this viewer is linear. Compare in screen pixels so
+// the same slope has the same contrast at different zoom levels and DPRs.
+const edlButton=el('edl'),power=el('power');
+let edl=null,enabled=false;
+function edlControls(){
+ edlButton.classList.toggle('on',enabled);
+ edlButton.setAttribute('aria-pressed',String(enabled));
+ power.disabled=!enabled;
+ el('gain').textContent=enabled?power.value+' %':'Vyp.';
+}
+function initEDL(){
+ const post=gl.createProgram();
+ function attach(type,src){
+  const sh=gl.createShader(type);
+  gl.shaderSource(sh,'#version 300 es\n'+src);gl.compileShader(sh);
+  if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));
+  gl.attachShader(post,sh);gl.deleteShader(sh)
+ }
+ attach(gl.VERTEX_SHADER,`void main(){
+  vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+  gl_Position=vec4(p*2.-1.,0.,1.);
+ }`);
+ attach(gl.FRAGMENT_SHADER,`precision highp float;
+ uniform highp sampler2D imageTex,depthTex;
+ uniform vec3 params;
+ out vec4 result;
+ const vec2 dirs[8]=vec2[](vec2(1,0),vec2(.707,.707),vec2(0,1),vec2(-.707,.707),
+    vec2(-1,0),vec2(-.707,-.707),vec2(0,-1),vec2(.707,-.707));
+ void main(){
+  ivec2 p=ivec2(gl_FragCoord.xy),last=textureSize(depthTex,0)-1;
+  vec4 c=texelFetch(imageTex,p,0);
+  if(c.a==0.){result=c;return;}
+  float d=texelFetch(depthTex,p,0).r,response=0.;
+  for(int i=0;i<8;i++){
+   ivec2 q=clamp(p+ivec2(round(dirs[i]*params.x)),ivec2(0),last);
+   float delta=(d-texelFetch(depthTex,q,0).r)*params.y;
+   response+=log2(1.+clamp(delta-.18,0.,12.));
+  }
+  result=vec4(c.rgb*exp(-response*params.z/16.),c.a);
+ }`);
+ gl.linkProgram(post);
+ if(!gl.getProgramParameter(post,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(post));
+ const fb=gl.createFramebuffer(),color=gl.createTexture(),depth=gl.createTexture(),vao=gl.createVertexArray();
+ if(!fb||!color||!depth||!vao)throw Error('EDL allocation');
+ let width=0,height=0;
+ function allocate(tex,internal,format,type,attachment){
+  gl.bindTexture(gl.TEXTURE_2D,tex);
+  for(const param of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,param,gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D,0,internal,width,height,0,format,type,null);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,attachment,gl.TEXTURE_2D,tex,0);
+  gl.bindTexture(gl.TEXTURE_2D,null)
+ }
+ return {
+  begin(W,H){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,fb);
+   if(width===W&&height===H)return;
+   width=W;height=H;
+   allocate(color,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,gl.COLOR_ATTACHMENT0);
+   allocate(depth,gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,gl.DEPTH_ATTACHMENT);
+   if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('EDL framebuffer')
+  },
+  finish(radius,scale){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.useProgram(post);gl.bindVertexArray(vao);gl.disable(gl.DEPTH_TEST);
+   gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,color);
+   gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,depth);
+   gl.uniform1i(gl.getUniformLocation(post,'imageTex'),0);
+   gl.uniform1i(gl.getUniformLocation(post,'depthTex'),1);
+   // gl_Position.z = depth / 256, viewport depth spans 512 world units.
+   gl.uniform3f(gl.getUniformLocation(post,'params'),radius,512*scale/radius,power.value/100);
+   gl.drawArrays(gl.TRIANGLES,0,3);
+   gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);
+   gl.bindVertexArray(null);gl.enable(gl.DEPTH_TEST);gl.useProgram(pr)
+  },
+  release(){gl.deleteFramebuffer(fb);gl.deleteTexture(color);gl.deleteTexture(depth);gl.deleteProgram(post);gl.deleteVertexArray(vao)}
+ }
+}
+function toggleEDL(){
+ enabled=!enabled;edlControls();draw()
+}
+edlButton.onclick=toggleEDL;
+power.oninput=()=>{edlControls();draw()};
+edlControls();
 function draw(){
  if(!current)return;
  const r=Math.min(devicePixelRatio,2),W=Math.round(v.clientWidth*r),H=Math.round(v.clientHeight*r);
  if(!W||!H)return;
  if(v.width!==W||v.height!==H){v.width=W;v.height=H}
  const s=1.9*Math.min(W,H*(office&&!filters.length&&region<2?1.38:1))/w;pixel=2*r/s;
+ if(enabled){
+  try{edl??=initEDL();edl.begin(W,H)}
+  catch(err){
+   gl.bindFramebuffer(gl.FRAMEBUFFER,null);edl?.release();edl=null;
+   enabled=false;edlControls();edlButton.disabled=true;edlButton.textContent='EDL nedostupné';console.warn(err)
+  }
+ }
  gl.viewport(0,0,W,H);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const k=m===2?6:4,count=m===2?mesh.length/6:current.length/4;
  gl.bindBuffer(gl.ARRAY_BUFFER,m===2?surface:pts);
@@ -210,6 +301,7 @@ function draw(){
  const palette=office&&!filters.length?[1.02,.61,.29,.142][region]:Math.max(.01,range*.8);
  gl.uniform4f(U('opt'),sz.value*r,m,+pass.value,limit);gl.uniform2f(U('span'),-palette,palette);
  gl.drawArrays(m===2?gl.TRIANGLES:gl.POINTS,0,count);
+ if(enabled)edl.finish(Math.max(2,Math.round(r*(m===2?2:Math.max(2,sz.value*.8)))),s/2);
  stats.textContent=(m===2?'Odhad · '+fmt(count/3)+' trojúhelníků':fmt(+pass.value<0?count:selected)+' bodů')+(cut.value<100?' před řezem':'');
  const meters=[.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5,10,20,50].filter(x=>x/pixel<104).pop()||.001;
  $('#bar span').textContent=meters>=1?meters+' m':(meters*100).toLocaleString('cs')+' cm';$('#rule').style.width=meters/pixel+'px';
