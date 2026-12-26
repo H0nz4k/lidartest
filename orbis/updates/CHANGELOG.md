@@ -1,5 +1,11 @@
 # Historie ORBIS
 
+## 4.4.1 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `867316000be48984a817f8dc04699d71906c23e7 ORBIS-All-4.4.1.sh 16998ea3353b64cf5e7e5b83eb644f151ea15e6cb34bc14ecbe6ca364f74fe02`
+- Web RPi ukazuje verzi balíčku ORBIS z instalátoru v hlavičce na notebooku i telefonu a v názvu karty. Původní pevný údaj V2.13.0 patřil HanzScanu. Verze API a LCD zůstávají samostatné. Oprávnění, požadavky a program pro HUB2 jsou stejné jako u 4.4.0.
+- Publikováno, ověřeno stažení a SHA-256, simulovaná instalace i chybové stavy, změna čísla při dalším vydání a zobrazení v Chromiu při deseti velikostech okna. Na fyzickém RPi zatím neověřeno.
+
 ## 4.4.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `c3dc44eb57dd4437559a063bd9e38cfc9dcfae98 ORBIS-All-4.4.0.sh cf9e61c7b2982decb99359f55d808581bf29af6cdcc6a9ca49fd211570ec7848`
