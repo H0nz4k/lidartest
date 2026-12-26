@@ -1,5 +1,12 @@
 # Historie ORBIS
 
+## 4.4.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `c3dc44eb57dd4437559a063bd9e38cfc9dcfae98 ORBIS-All-4.4.0.sh cf9e61c7b2982decb99359f55d808581bf29af6cdcc6a9ca49fd211570ec7848`
+- HUB2 nasadí při prvním běhu po potvrzení sudo omezený program 1.0.0. Opakování používá sudo -kn pro přesný příkaz. SSH na HUB2 vyžaduje funkční klíč. Skener, model a Studio zůstávají na dosavadních verzích.
+- Instalaci schválených změn dvou souborů dashboardu provádí program vlastněný rootem. Ověří cesty, při změně uloží zálohu do /var/backups, restartuje službu a při chybě zkusí obnovu. Nový obsah programu vyžaduje schválení správce. Podrobnosti viz README.
+- Publikováno a ověřeno stažení. Izolovaně ověřena první instalace a opakovaný běh bez výzvy, odmítnutí symlinku, úklid při chybě pravidla, HTTP rollback a simulace aktualizace včetně chyb. Sudo, visudo, služby a síť zařízení simulovány. Skutečné nasazení nepotvrzeno.
+
 ## 4.3.1 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `780e0b3d8dc8dc452c6c22ea8c14e18e5dba5d50 ORBIS-All-4.3.1.sh 67ebd282fa26f0b895cd3c97f4f9dd8d00befa94906acad1627d2f9bf182535a`
