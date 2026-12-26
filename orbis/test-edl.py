@@ -48,5 +48,42 @@ with sync_playwright() as pw:
     baseline,low,high,restored,error = result
     assert not errors and not error, (errors,error)
     assert baseline == restored and baseline > low > high, result
+    # Known 4 x 3 x 2.5 m room. Pick real vertices via the same pointer handlers.
+    points = [f'{x} {y} {z}' for x,y,z in [(0,0,0),(4,0,0),(4,3,0),(0,3,0),(0,0,2.5)]]
+    ply = ply.split('element vertex')[0]+'element vertex 5\nproperty float x\nproperty float y\nproperty float z\nend_header\n'+'\n'.join(points)
+    page.reload()
+    page.locator('#wait').wait_for(state='hidden')
+    page.locator('#measure').click()
+    kind = page.locator('#kind')
+    def camera(text):
+        page.get_by_text(text,exact=True).click()
+        page.wait_for_timeout(120)
+    def pick(x,y):
+        r = page.locator('canvas').bounding_box()
+        scale = .95*min(r['width'],r['height'])/(4*1.28)
+        page.mouse.click(r['x']+r['width']/2+x*scale,r['y']+r['height']/2-y*scale)
+    def check(text):
+        actual = page.locator('#result').inner_text()
+        assert text in actual, actual
+    camera('Shora')
+    pick(-2,-1.5);pick(2,1.5)
+    check('5,59 m')
+    kind.select_option('plane')
+    pick(2,-1.5);pick(2,1.5);pick(-2,1.5)
+    page.locator('#applyPlane').click()
+    camera('Zepředu')
+    pick(-2,-1.25);pick(-2,1.25)
+    check('2,50 m')
+    kind.select_option('plan')
+    camera('Shora')
+    for corner in [(-2,-1.5),(2,-1.5),(2,1.5),(-2,1.5)]:
+        pick(*corner)
+    check('12,00 m²');check('14,00 m');check('30,00 m³')
+    page.locator('#clear').click()
+    for corner in [(-2,-1.5),(2,1.5),(2,-1.5),(-2,1.5)]:
+        pick(*corner)
+    check('překřížené')
+    assert not errors, errors
+    print('PASS: selected points, plane, height, area, perimeter, volume and crossed edges')
     browser.close()
     print('PASS: EDL strength, depth edges and original render')

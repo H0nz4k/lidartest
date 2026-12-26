@@ -46,7 +46,7 @@ odpovídající metadata.
 
 Vyber Výřez a táhni obdélník. Otoč pohled a zopakuj výběr pro omezení hloubky.
 Uložené výřezy zůstávají v daném prohlížeči. Export PLY stáhne body výběru.
-Reliéf odhaduje povrch z pohledu skeneru. Překryté části mohou chybět.
+Povrch odhaduje povrch z pohledu skeneru. Překryté části mohou chybět.
 Předvolby Stůl, Postava a Hlava mají souřadnice konkrétního kancelářského skenu.
 
 ### Hloubka · EDL
@@ -54,7 +54,7 @@ Předvolby Stůl, Postava a Hlava mají souřadnice konkrétního kancelářské
 V Projektech otevři 3D Studio a zapni Hloubka · EDL. Zkus 70–100 %,
 přibliž roh místnosti a přepnutím porovnej stejný pohled bez stínování.
 Při velmi řídkém skenu zvětši Bod. Posuvník Řez odkrývá vrstvy.
-Stínování funguje také pro Otáčky, výřezy a Reliéf.
+Stínování funguje také pro Otáčky, výřezy a Povrch.
 
 WebGL 2 ukládá barvu a hloubku nejbližšího vzorku v každém pixelu.
 Druhý průchod porovná osm sousedních hloubek. Ortografická kamera má
@@ -64,15 +64,35 @@ přesnost, počet bodů, export ani živou Potree mapu. Při nedostupném
 hloubkovém framebufferu zůstává standardní vykreslení.
 Volitelný test vyžaduje Python Playwright a Chromium (`python3 orbis/test-edl.py`).
 
+### Měření místností
+
+1. V Měření zvol Délka a vyber dva body. Kliknutí vybere přední bod
+   v místě kurzoru nebo nejbližší tečku do přibližně šesti pixelů od jejího okraje.
+   Tažením otáčej. Přibliž hrany a ověř značky z více úhlů.
+2. Pokud skener nebyl vodorovně, zvol Rovina podlahy. Označ tři vzdálené
+   body na stejné podlaze mimo přímku a potvrď Použít rovinu.
+3. Ve Výšce označ podlahu a strop. Měří se kolmo na zvolenou rovinu,
+   ve výchozím stavu podél Z. Přepni na Půdorys, zvol Shora a Řezem odkryj
+   stěny. Klikni na vnitřní rohy postupně po obvodu, první bod neopakuj.
+   Výsledek zahrnuje délky stran, obvod a plochu projekce. Pokud jsi změřil
+   výšku, také odhad objemu jako plochu krát výšku. U šikmých stropů tento
+   odhad neodpovídá skutečnému objemu. Míry jsou dočasné a orientační.
+   Změna výřezu nebo osy je smaže.
+
+### Povrchy
+
+Povrchy vytvoří síť ze všech otáček výřezu. Max. hrana omezuje délku
+každého spojení ve 3D, Hloubkový skok rozdíl vzdáleností od skeneru.
+Na detail stolu vyzkoušej 3 cm a 2 cm, v místnosti začni s 12 cm a 4 cm.
+Menší limity mohou otevřít díry, větší mohou spojit oddělené předměty.
+Uložit síť PLY uloží celý povrch výřezu v metrech včetně částí skrytých
+posuvníkem Řez. Export PLY nadále stahuje body. Měření přepíná na body.
+
 ### Další etapy 3D Studia
 
-- Měření. Výběr skutečného bodu pod kurzorem, vzdálenost v metrech,
-  plocha v určené rovině a objem jen s vymezenou základnou nebo uzavřenou sítí.
-- Povrchy. Rozšířit dnešní lokální Reliéf o nastavitelný limit délky hran
-  a kontrolu mezer. Zachovat přepnutí na původní body.
 - Objekty. Pojmenované prostorové výběry uložené na HUB2, vlastní viditelnost
   a export každého objektu. Dnes jsou výřezy uložené v prohlížeči.
 - Terén. Oddělit zem od vegetace, ověřit svislou osu, vytvořit výškový rastr
   a vrstevnice s maskou pro neproměřené oblasti.
 - Model. Doplnit síťový export GLB pro Blender s jednotkami, osami a původem.
-  Současný export PLY obsahuje jen body.
+  Export PLY už podporuje body i síť.
