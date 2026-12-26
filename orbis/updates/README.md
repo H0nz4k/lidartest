@@ -1,16 +1,24 @@
-# Jedním příkazem aktualizovat ORBIS Studio a AI
+# Jedním příkazem aktualizovat ORBIS na MSI, HUB2 a skeneru RPi
 
 V Git Bash na MSI ukonči předchozí ORBIS AI klávesami Ctrl+C. Spusť stejný příkaz při první instalaci i při každé aktualizaci. Pokud HUB2.local nefunguje, nahraď ho adresou HUB2.
 
 ```bash
-curl -fsSL "https://raw.githubusercontent.com/H0nz4k/lidartest/orbis-1.2.0/orbis/updates/update.sh?t=$(date +%s)" -o ~/orbis-update.sh && bash ~/orbis-update.sh hanz@HUB2.local
+curl -fsSL --retry 3 "https://raw.githubusercontent.com/H0nz4k/lidartest/orbis-1.2.0/orbis/updates/update.sh?t=$(date +%s)" -o ~/orbis-update.sh && bash ~/orbis-update.sh hanz@HUB2.local
 ```
 
 Po prvním stažení stačí `bash ~/orbis-update.sh hanz@HUB2.local`. Kontrolu dostupného balíčku bez instalace spustíš přes `bash ~/orbis-update.sh --check`.
 
 Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný balíček z konkrétního commitu a zkontroluje SHA-256 a syntaxi Bash. Při chybě se instalace zastaví. Číslo v adrese je název stálé větve pro aktualizace. Verze balíčku se mění nezávisle.
 
-Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Software skeneru Raspberry Pi má vlastní postup aktualizace.
+Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
+
+## Skener RPi
+
+Před spuštěním nech skener zapnutý v klidu s aktivním HOLD 360°. Během instalace nezačínej sken. MSI se připojuje přímo přes SSH na `bird@lidar.local`. Jinou adresu lze nastavit proměnnou `ORBIS_SCANNER=bird@HOST` před spuštěním Bash. Potřebná je stávající instalace ORBIS UART HOLD 360°, Python 3, Pillow, gcc a flock. Přenos obsahu skenu není součástí aktualizace.
+
+Instalátor na MSI ověří soubory skeneru podle kontrolních součtů, na RPi provede předběžnou přípravu bez instalace a zkontroluje službu a stav. Ukládání nebo zpracování může vyčkat až 30 minut. Při aktivním skenu, chybě nebo neznámé verzi skončí. Po aktualizaci HUB2 zkontroluje RPi znovu a uloží zálohu do ~/orbis-backup.* na RPi. Stav zapisuje do ~/orbis-update.log na RPi. Při chybě výměny zkusí vrátit soubory skeneru ze zálohy. Změny na HUB2 se tím nevracejí. Po vyřešení problému zopakuj stejný příkaz.
+
+Nový panel a server se aktivují při dalším startu RPi. Instalátor nespouští motor, nerestartuje skener a nemění operační systém. Režim --check ověří dostupnost a integritu balíčku bez připojení k zařízením. Při dalších vydáních zkontroluj také revizi zdrojů skeneru a její seznam SHA-256 v balíčku.
 
 ## Publikování dalšího vydání
 
