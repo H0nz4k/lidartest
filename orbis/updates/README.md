@@ -18,7 +18,9 @@ Před spuštěním nech skener zapnutý v klidu s aktivním HOLD 360°. Během i
 
 Instalátor na MSI ověří soubory skeneru podle kontrolních součtů, na RPi provede předběžnou přípravu bez instalace a zkontroluje službu a stav. Ukládání nebo zpracování může vyčkat až 30 minut. Při aktivním skenu, chybě nebo neznámé verzi skončí. Po aktualizaci HUB2 zkontroluje RPi znovu a uloží zálohu do ~/orbis-backup.* na RPi. Stav zapisuje do ~/orbis-update.log na RPi. Při chybě výměny zkusí vrátit soubory skeneru ze zálohy. Změny na HUB2 se tím nevracejí. Po vyřešení problému zopakuj stejný příkaz.
 
-Nový panel a server se aktivují při dalším startu RPi. Instalátor nespouští motor, nerestartuje skener a nemění operační systém. Režim --check ověří dostupnost a integritu balíčku bez připojení k zařízením. Při dalších vydáních zkontroluj také revizi zdrojů skeneru a její seznam SHA-256 v balíčku.
+Od 4.2.0 po každé úspěšné instalaci včetně opakované proběhne restart samotného skeneru. Vyžaduje automatický start obou uživatelských služeb, linger a oprávnění sudo na RPi. Heslo může být vyžádáno v terminálu. Před restartem se dvakrát kontroluje klidový stav. Při prvním přechodu ze starší verze nespouštěj sken ani během poslední kontroly. Až server 4.2.0 umí v této fázi dočasně zablokovat nový sken.
+
+Po restartu se MSI přes SSH pokouší asi 210 s ověřit změnu ID startu, kontrolní součty, stabilní procesy serveru a panelu a třikrát stav API včetně verze, HOLD 360° a čerstvých rámců LiDARu. Fyzický obraz LCD se nekontroluje. Pokud kontrola neprojde, instalace se neoznačí jako dokončená a další restart se automaticky nezkouší. Zkontroluj napájení, síť a na RPi spusť `systemctl --user status orbis-scan.service orbis-panel.service`. Instalátor nezahajuje sken ani neaktualizuje systém RPi. Režim --check ověří dostupnost a integritu balíčku bez připojení k zařízením. Při dalších vydáních zkontroluj také revizi zdrojů skeneru a její seznam SHA-256 v balíčku.
 
 ## Publikování dalšího vydání
 
