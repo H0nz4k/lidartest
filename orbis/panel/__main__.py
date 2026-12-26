@@ -973,6 +973,43 @@ class ScanFile:''')
                     self.send(web_projects(ctrl.args.data,data))
                     return
                 if self.path=="/api/heartbeat":""")
+    edit('class ScanFile:',"""
+def compute_available(scan):
+    # The status request carries no scan data.
+    from http.client import HTTPConnection
+    from ipaddress import IPv4Address
+    conn=None
+    try:
+        host=IPv4Address((Path.home()/'.config/orbis/compute-ip').read_text().strip())
+        if not host.is_private or host.is_loopback or host.is_link_local:
+            return False
+        if not 20<=scan.meta["points"]<=25000000 or not 1<=scan.meta["passes"]<=100:
+            return False
+        if any(not 0<p.stat().st_size<=2*1024**3 for p in (scan.csv,scan.path/'scan.ply')):
+            return False
+        conn=HTTPConnection(str(host),4001,timeout=1.5)
+        conn.request('GET','/api/dashboard/compute/status',headers={'Cache-Control':'no-cache'})
+        response=conn.getresponse()
+        if response.status!=200:
+            return False
+        d=json.loads(response.read(4096))
+        return (d.get('ready') is True and d.get('backend') in ('CUDA · AUTO','CPU · AUTO')
+                and d.get('waiting')==0 and d.get('step') in ('volno','hotovo','chyba'))
+    except Exception:
+        return False
+    finally:
+        if conn:
+            conn.close()
+
+
+class ScanFile:""")
+    edit('                        for phase in ["Zarovnávám","Barvím",filtering]:',"""
+                        phases=["Zarovnávám","Barvím",filtering]
+                        if not self.cancel.is_set() and compute_available(scan):
+                            scan.meta["compute_post"]="msi-v1"
+                            notes.append("Barvení a filtraci převezme MSI po přenosu na HUB2.")
+                            phases=[]
+                        for phase in phases:""")
     return s
 
 def prepare(root,defer,serial,hold=False):
