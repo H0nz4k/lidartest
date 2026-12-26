@@ -111,6 +111,16 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 #state[data-phase="error"]{background:#ff9797;color:#390407}
 @keyframes ob-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#state[data-phase="work"]::before{animation:none}}
+/* ORBIS progress 2 */
+#ob-steps[hidden],#ob-motion[hidden],#ob-meter[hidden]{display:none!important}
+#ob-steps{color:#ffbf47;font-weight:700;line-height:1.45}
+#ob-track{display:flex;gap:5px;margin:6px 0}
+#ob-track i{height:9px;flex:1;background:#374655;border-radius:4px}
+#ob-track i.done{background:#ffbf47}
+#ob-track i.current{background:repeating-linear-gradient(115deg,#ffbf47 0 8px,#94520b 8px 16px);background-size:35.31px 100%;animation:ob-work 1s linear infinite}
+@keyframes ob-work{to{background-position:35.31px 0}}
+@media(prefers-reduced-motion:reduce){#ob-track i.current{animation:none}}
+#ob-meter[data-stop] #progress{background:#ff9797}
 </style>
 </head>
 <body>
@@ -128,8 +138,12 @@ input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-
 <section class="motor">
   <div class="motorhead"><h2>Motor • test pohybu</h2></div>
   <div class="motorbuttons"><button id="left" disabled>← 90°</button><button id="right" disabled>90° →</button><button id="roundtrip" disabled>90° ↔</button></div>
-  <div class="readout"><span id="pulses" class="big">0 impulsů</span><span id="angle" class="muted">Poloha neměřena</span></div>
-  <div class="meter" aria-label="Průběh impulsů"><div id="progress"></div></div>
+  <div id="ob-steps" hidden>
+   <div class="readout"><strong id="ob-phase"></strong><span id="ob-stage"></span></div>
+   <div id="ob-track" role="progressbar" aria-label="Dokončené fáze zpracování" aria-valuemin="0" aria-valuemax="4"><i></i><i></i><i></i><i></i></div>
+  </div>
+  <div class="readout" id="ob-motion"><span id="pulses" class="big">0 impulsů</span><span id="angle" class="muted">Poloha neměřena</span></div>
+  <div class="meter" id="ob-meter" aria-label="Průběh impulsů"><div id="progress"></div></div>
   <p id="motion" class="muted">Připojuji ovladač…</p><p id="gpio" class="muted">GPIO —</p><p id="profile" class="muted"></p>
   <p id="timing" class="muted"></p>
   <details class="tuning"><summary>Rychlost a rampa</summary>
@@ -476,7 +490,7 @@ function controls(){
 }
 $("hd").onchange=controls;
 function duration(sec){return Math.floor(sec/60)+" min "+String(sec%60).padStart(2,"0")+" s";}
-function error(){ $("error").textContent=localError||state?.error||""; }
+function error(){ $("error").textContent=localError||(state?.error==="HOLD přerušen"?"Držení hlavy vypnuto. Před dalším skenem zkontroluj polohu.":state?.error)||""; }
 function level(v){
  const b=$("bubble");
  if(!v){b.style.display="none";$("roll").textContent=$("pitch").textContent="—";$("levelstatus").textContent="Senzor nedostupný • neblokuje sken";return;}
@@ -515,6 +529,25 @@ function turnLevel(t,total,running){
    $(axis?"pitchSpan":"rollSpan").textContent=(axis?"Podélný ":"Příčný ")+(a.length>1?deg(Math.max(...a)-Math.min(...a)):"—");
  });
 }
+function scannerProgress(s){
+ const working=s&&(!!s.processing||s.state==="saving");
+ $("ob-steps").hidden=!working;
+ $("ob-motion").hidden=$("ob-meter").hidden=!s||working;
+ $("ob-meter").toggleAttribute("data-stop",!!s&&["error","stopped","stopping"].includes(s.state));
+ if(!working)return;
+ const phase=s.processing||"Ukládám data";
+ const index=phase.startsWith("Filtruji")?3:phase==="Barvím"?2:phase==="Zarovnávám"?1:0;
+ const stage="Fáze "+(index+1)+" ze 4";
+ $("ob-phase").textContent=phase+"…";
+ $("ob-stage").textContent=stage;
+ const track=$("ob-track");
+ track.setAttribute("aria-valuenow",String(index));
+ track.setAttribute("aria-valuetext",stage+" · "+phase);
+ Array.from(track.children).forEach((el,i)=>{
+  const cls=i<index?"done":i===index?"current":"";
+  if(el.className!==cls)el.className=cls;
+ });
+}
 function show(s){
  if(!state)localError="";
  state=s;const names={idle:"Připraveno",ready:"Připraveno",running:s.operation==="sweep"?"Plynulé skenování":s.operation==="scan"?"Skenování":"Test motoru",stopping:"Zastavuji…",saving:"Ukládám data…",complete:"Hotovo",stopped:"Zastaveno",error:"Chyba"};
@@ -532,7 +565,11 @@ function show(s){
  $("calstate").textContent=s.level?.calibrated?"Vlastní nula · uložená na Pi":"Bez korekce uchycení";
  if(s.step_engine)$("dir-map").textContent+=" · STEP "+s.step_engine;
  const badge=$("state");
- if(s.processing||s.state==="saving"){
+ scannerProgress(s);
+ if(s.error){
+  badge.dataset.phase="error";
+  badge.textContent=s.error==="HOLD přerušen"?"HOLD přerušen":"Chyba";
+ }else if(!$("ob-steps").hidden){
   badge.dataset.phase="work";
   badge.textContent=(s.processing||"Ukládám data")+"… · Nevypínej";
  }else if(s.state==="complete"||s.state==="error")badge.dataset.phase=s.state;
@@ -600,7 +637,7 @@ async function poll(){
    if(rev===revision){updateCloud(data,label);lastCloud=marker;
     if(ready&&window.scanGallery)window.scanGallery(s.scan,data);}
   }
- }catch(e){if(rev===revision&&!pending){state=null;localError=e.message;$("gpio").textContent="GPIO — odpojeno";$("link").textContent="Odpojeno";$("link").classList.remove("ok");delete $("state").dataset.phase;$("state").textContent="Odpojeno";level(null);turnLevel(null);error();controls();}}
+ }catch(e){if(rev===revision&&!pending){state=null;localError=e.message;$("gpio").textContent="GPIO — odpojeno";$("link").textContent="Odpojeno";$("link").classList.remove("ok");scannerProgress(null);delete $("state").dataset.phase;$("state").textContent="Odpojeno";level(null);turnLevel(null);error();controls();}}
  finally{polling=false;}
 }
 
