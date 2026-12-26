@@ -10,7 +10,7 @@ aside,.legend,#bar{position:absolute;pointer-events:none;background:#07121de6;pa
 </style>
 <style>
 body{height:100dvh;display:flex;flex-direction:column}main{flex:1;min-height:320px;height:auto}
-#fitPanel select{max-width:185px}#quality{color:var(--gold)}#marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#versions{max-width:215px}#saveFit{color:#ffce85}#fitPanel select{max-width:185px}#quality{color:var(--gold)}#marks{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
 #marks text{fill:white;stroke:#05101c;stroke-width:4;paint-order:stroke;font-weight:600;font-size:13px}
 #result{color:var(--gold);font-size:14px}#guide,#surfnav,#fitPanel{width:100%;padding-bottom:6px;border-bottom:1px solid #264254}
 #box{position:absolute;border:1px solid #78ebce;background:#78ebce22;pointer-events:none}
@@ -24,14 +24,14 @@ body{height:100dvh;display:flex;flex-direction:column}main{flex:1;min-height:320
 <nav id=views><button>Celý sken</button></nav>
 <nav id=modes><button>Body</button><button>Otáčky</button><button>Povrchy</button></nav><button id=local aria-pressed=false>Lokální ICP</button><button id=measure aria-pressed=false>Měření</button>
 <div class=row><button id=edl aria-pressed=false title="Eye-Dome Lighting">Hloubka · EDL</button><label><input id=power type=range aria-label="Síla stínování" min=5 max=200 step=5 value=100><span id=gain></span></label></div>
-<button id=close>Zavřít ×</button></header>
+<div class=row><select id=versions aria-label="Uložená dopasování na HUB2"><option value="">Uložená ICP…</option></select><button id=raw>Celý originál</button></div><button id=close>Zavřít ×</button></header>
 <main><canvas></canvas><svg id=marks hidden></svg><div id=box hidden></div><aside aria-live=polite id=stats></aside><div id=bar><span></span><div id=rule></div></div><div class=legend></div>
 <div id=wait role=status><div id=msg>Otevírám archiv…</div><progress></progress></div></main>
 <footer><div id=fitPanel class=row hidden>
 <select id=split aria-label="Rozdělení bodů"><option value=half>Poloviny otáček</option><option value=turn>Skupiny otáček</option></select>
 <label>Od <select id=first></select></label><label>Do <select id=last></select></label>
 <button id=solve>Dopasovat</button>
-<div id=compare class=row hidden><button id=before>Před</button><input id=mix type=range min=0 max=100 value=100 aria-label="Dopasování"><button id=after>Po</button><button id=tint>Skupiny</button><button id=restore>Vrátit originál</button></div>
+<div id=compare class=row hidden><button id=before>Před</button><input id=mix type=range min=0 max=100 value=100 aria-label="Dopasování"><button id=after>Po</button><button id=tint>Skupiny</button><button id=saveFit>Uložit ICP na HUB2</button><button id=restore>Vrátit výřez</button></div>
 <small id=quality role=status></small></div>
 <div id=guide class=row hidden>
 <select id=kind aria-label="Typ měření"><option value=distance>Délka</option><option value=plane>Rovina podlahy</option><option value=height>Výška</option><option value=plan>Půdorys</option></select>
@@ -45,7 +45,8 @@ body{height:100dvh;display:flex;flex-direction:column}main{flex:1;min-height:320
 <nav><button id=pick>▣ Výřez</button><button id=undo>Zpět</button><button id=save>Uložit výřez</button><select id=names aria-label="Uložené výřezy"><option value="">Moje výřezy</option></select><button id=del>Smazat výřez</button><button id=export>Export PLY</button></nav>
 <small id=tip></small></footer>
 <section><details><summary>Ovládání a zpracování</summary>
-<p><b>Lokální ICP</b> vyžaduje rozpis otáček. Výřezem izoluj objekt, otoč pohled a podle potřeby výřez zopakuj. Vyber rozsah a klikni na Dopasovat. Poloviny dělí každou otáčku podle počtu bodů, nikoli přesného úhlu. Skupiny dělí rozsah na dřívější a pozdější otáčky. Zelená A zůstává na místě, růžová B se posune a pootočí kolem Z. Před a Po ukazují jen zvolený rozsah. Medián vzdáleností nejbližších sousedů se počítá oběma směry na vzorku použitém pro výpočet. I lepší skóre může znamenat chybnou polohu. Export PLY uloží zobrazený výběr při aktuální poloze posuvníku. Mezistavy jsou ilustrativní. Zavřením režimu se změny zahodí.</p>
+<p><b>Uložit ICP na HUB2</b> přidá novou pojmenovanou verzi. V seznamu Uložená ICP ji otevřeš i na jiném zařízení. Před ukáže srovnávané body bez posunu. Vrátit výřez obnoví celý původní výřez. Celý originál otevře všechny body skenu. Ani jedna z těchto voleb uložené verze nemaže.</p>
+<p><b>Lokální ICP</b> vyžaduje rozpis otáček. Výřezem izoluj objekt, otoč pohled a podle potřeby výřez zopakuj. Vyber rozsah a klikni na Dopasovat. Poloviny dělí každou otáčku podle počtu bodů, nikoli přesného úhlu. Skupiny dělí rozsah na dřívější a pozdější otáčky. Zelená A zůstává na místě, růžová B se posune a pootočí kolem Z. Před a Po ukazují jen zvolený rozsah. Medián vzdáleností nejbližších sousedů se počítá oběma směry na vzorku použitém pro výpočet. I lepší skóre může znamenat chybnou polohu. Export PLY uloží zobrazený výběr při aktuální poloze posuvníku. Mezistavy jsou ilustrativní. Zavřením režimu se zahodí neuložené změny.</p>
 <p><b>Měření</b> přepne povrchy na body. Klikni na nejbližší viditelný bod, tažením otáčej. Značky zůstávají vidět i přes překážky. Přesnost závisí na hustotě, poloze skeneru a výběru bodů. Výchozí svislice je osa Z. Při náklonu zvol Rovinu podlahy a klikni na tři vzdálené body stejné rovné podlahy mimo jednu přímku. Potvrď, změř Výšku od podlahy ke stropu a přepni na Půdorys. Označ rohy po obvodu bez opakování prvního. Plocha a obvod jsou průmětem do roviny podlahy. Objem předpokládá stejnou výšku v celé místnosti. Změna výřezu nebo osy měření vynuluje.</p>
 <p><b>Povrchy</b> spojují sousední vzorky v úhlové mřížce. Sniž limit hrany a skoku pro oddělení blízkých objektů. Uložit síť PLY exportuje celý povrch výřezu včetně částí skrytých řezem.</p>
 <p><b>Hloubka · EDL</b> ztmaví vzdálenější body podél hran. Posuvníkem nastav sílu stínování. Dalším kliknutím se vrátíš k původnímu zobrazení. Stínování se do PLY neukládá.</p>
@@ -336,6 +337,76 @@ const local=el('local'),first=el('first'),lastTurn=el('last'),split=el('split'),
 const starts=[0];
 turns.forEach((n,i)=>{starts.push(starts[i]+n);for(const select of [first,lastTurn])select.add(new Option(i+1,i))});
 first.value=0;lastTurn.value=turns.length-1;
+// Identify the decoded coordinates and turn labels before any interactive flip.
+// A change detector only; access control lives in the dashboard handler.
+const sourceKey=(()=>{
+ const words=new Uint32Array(all.buffer);
+ let x=2166136261,y=5381;
+ for(let i=0;i<words.length;i++){
+  x=Math.imul(x^words[i],16777619);
+  y=(Math.imul(y,33)+words[i])|0
+ }
+ return n+'-'+[x,y].map(v=>(v>>>0).toString(16).padStart(8,'0')).join('')
+})();
+const versions=el('versions'),saveFit=el('saveFit');
+let stored=[],fetching=false;
+async function hubFits(fit){
+ if(fetching)return;
+ fetching=true;saveFit.disabled=true;versions.disabled=true;
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);
+ try{
+  const r=await fetch('/lidar/zahrada/fits',{method:'POST',redirect:'error',cache:'no-store',
+   signal:controller.signal,headers:{'Content-Type':'application/json','X-Orbis':'fits'},
+   body:JSON.stringify({id:scanId,op:fit?'save':'list',fit})});
+  if(!r.ok)throw Error(r.status===507?'Limit 100 verzí.':'HUB2 · HTTP '+r.status);
+  const data=await r.json();
+  if(!Array.isArray(data.items))throw Error('Chybí aktualizace HUB2.');
+  stored=data.items;
+  versions.length=1;
+  stored.forEach((s,i)=>{
+   const date=new Date(s.saved*1000).toLocaleString('cs-CZ',{timeZone:'Europe/Prague',hour12:false});
+   const changed=s.source!==sourceKey;
+   const o=new Option('v'+s.version+' · '+s.name+' · '+date+(changed?' · změněný sken':''),i);
+   o.disabled=changed;versions.add(o)
+  });
+  versions.options[0].text='Uložená ICP ('+stored.length+')';
+  if(fit){versions.value='0';quality.textContent='Uloženo na HUB2 · v'+stored[0].version+' · '+fit.name}
+ }catch(err){
+  if(fit)quality.textContent='Uložení nepotvrzeno. '+err.message;
+  else versions.options[0].text='ICP · nedostupné'
+ }finally{clearTimeout(timer);fetching=false;saveFit.disabled=false;versions.disabled=false}
+}
+saveFit.onclick=async()=>{
+ if(!preview||fetching)return;
+ const name=prompt('Název nové verze na HUB2','Výřez '+(stored.length+1))?.trim();
+ if(!name)return;
+ if(name.length>64){quality.textContent='Zkrať název na 64 znaků.';return}
+ if(filters.length>40){quality.textContent='Nejvýše 40 navazujících výřezů.';return}
+ const fit={name,source:sourceKey,region,sign,filters,lo:+first.value,hi:+lastTurn.value,split:split.value,
+  T:preview.T,score:preview.score,view:[a,e,w,dx,dy,+sz.value,+cut.value],amount:+mix.value,tint};
+ $('header').inert=$('footer').inert=true;
+ try{quality.textContent='Ukládám na HUB2…';await hubFits(fit)}
+ finally{$('header').inert=$('footer').inert=false}
+};
+function wholeScan(){
+ if(measuring)measureMode(false);
+ flipTo(office?1:meta.flip_z?-1:1);region=0;filters=[];book.value='';cam=1;picking=false;rebuild()
+}
+el('raw').onclick=wholeScan;
+versions.onchange=async()=>{
+ if(versions.value===''){wholeScan();return}
+ const i=+versions.value,s=stored[i];
+ if(!s||s.source!==sourceKey||s.hi>=turns.length||s.region>(office?3:deskScan?1:0)){
+  versions.value='';tip('Uložená verze neodpovídá tomuto skenu.');return
+ }
+ if(measuring)measureMode(false);
+ flipTo(s.sign);region=s.region;filters=structuredClone(s.filters);book.value='';picking=false;cam=1;
+ if(!rebuild()){wholeScan();tip('Výřez už neobsahuje body.');return}
+ fitMode(true);first.value=s.lo;lastTurn.value=s.hi;split.value=s.split;
+ [a,e,w,dx,dy,sz.value,cut.value]=s.view;
+ await runFit(s);
+ if(preview){versions.value=String(i);mark('#cams',-1)}
+};
 function uploadFit(){
  const {original,shift}=preview;
  const t=+mix.value/100;
@@ -350,6 +421,7 @@ function uploadFit(){
  draw()
 }
 function restoreFit(){
+ versions.value='';
  if(preview){
   current=preview.full;preview=null;
   gl.bindBuffer(gl.ARRAY_BUFFER,pts);gl.bufferData(gl.ARRAY_BUFFER,current,gl.STATIC_DRAW)
@@ -380,7 +452,8 @@ mix.oninput=uploadFit;
 el('before').onclick=()=>{mix.value=0;uploadFit()};
 el('after').onclick=()=>{mix.value=100;uploadFit()};
 el('tint').onclick=()=>{tint=!tint;uploadFit()};
-el('solve').onclick=async()=>{
+el('solve').onclick=()=>runFit(null);
+async function runFit(savedFit){
  restoreFit();
  const lo=+first.value,hi=+lastTurn.value;
  if(hi<lo||lo===hi&&split.value==='turn'){quality.textContent='Zkontroluj rozsah otáček.';return}
@@ -396,14 +469,19 @@ el('solve').onclick=async()=>{
    if(ids.length>600000)throw Error('Vyber menší část nebo méně otáček (max. 600 000 bodů).')
   }
   if(groups.some(g=>g.length<50))throw Error('Každá skupina potřebuje alespoň 50 bodů. Změň výřez nebo rozdělení.');
+  let T,before,after;
+  if(savedFit){
+   T=savedFit.T;[before,after]=savedFit.score
+  }else{
   const [A,B]=groups.map(g=>{
    const n=Math.min(g.length,5000);
    return Array.from({length:n},(_,j)=>{
     const i=g[Math.floor(j*g.length/n)];return [current[i],current[i+1],current[i+2]]
    })
   });
-  const T=await icpSolve(A,B,async it=>{message('Dopasování · '+(it+1)+' / 50',it/52);await pause()});
-  const before=icpScore(A,B),after=icpScore(A,B.map(p=>icpPoint(p,T)));
+  T=await icpSolve(A,B,async it=>{message('Dopasování · '+(it+1)+' / 50',it/52);await pause()});
+  before=icpScore(A,B);after=icpScore(A,B.map(p=>icpPoint(p,T)));
+  }
   const mm=d=>(1000*d).toLocaleString('cs-CZ',{maximumFractionDigits:1})+' mm';
   if(!Number.isFinite(after)||after>=before)throw Error('Shoda se nezlepšila. Původní body ponechány.');
   const original=new Float32Array(ids.length*4),shift=new Float32Array(original.length);
@@ -412,7 +490,7 @@ el('solve').onclick=async()=>{
    original.set(p,j*4);original[j*4+3]=labels[j];
    for(let k=0;k<3;k++)shift[j*4+k]=q[k]-p[k]
   });
-  preview={full:current,original,shift};current=original.slice();mix.value=100;tint=true;
+  preview={full:current,original,shift,T,score:[before,after]};current=original.slice();mix.value=savedFit?.amount??100;tint=savedFit?.tint??true;
   quality.textContent='Medián na vzorku A ↔ B · '+mm(before)+' → '+mm(after)+(after>.03?' · slabá shoda':'');
   el('compare').hidden=false;sync();uploadFit()
  }catch(err){quality.textContent=err.message}
@@ -460,7 +538,7 @@ function rebuild(){
   if(crop)arr[j+3]=all[i+3];j+=4;
  }
  if(!j)return false;
- sourceIds=indices;preview=null;fitting=false;local.classList.remove('on');local.setAttribute('aria-pressed','false');
+ versions.value='';sourceIds=indices;preview=null;fitting=false;local.classList.remove('on');local.setAttribute('aria-pressed','false');
  el('fitPanel').hidden=el('compare').hidden=true;el('export').textContent='Export PLY';
  if(indices&&turns.length){first.value=arr[3];lastTurn.value=arr[j-1]}
  clearMeasures();current=arr.subarray(0,j);mesh=null;m=0;pass.value=-1;
@@ -801,7 +879,7 @@ v.onpointermove=o=>{
  draw()
 };
 v.onwheel=o=>{o.preventDefault();zoom(Math.exp(o.deltaY*.001))};
-el('wait').hidden=true;rebuild();new ResizeObserver(draw).observe(v);
+el('wait').hidden=true;rebuild();new ResizeObserver(draw).observe(v);hubFits();
 }
 start().catch(fail)
 </script></html>

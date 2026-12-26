@@ -149,6 +149,77 @@ POST="""
             except OSError:return reject(503)
 """
 
+ICP_POST="""
+        # ORBIS stored fits 1
+        if self.path=='/lidar/zahrada/fits':
+            from dashboard_birds_access import authorized
+            import fcntl as flockmod, re as fitrx, json as fitjson, tempfile as fittemp
+            import math as fitmath, os as fitos, time as fittime
+            from pathlib import Path as FitFile
+            def reply(code,obj=None):
+                return self.send_content(fitjson.dumps(obj or {}).encode(),'application/json',code)
+            fh=self.headers
+            host=fh.get('Host')
+            if (not authorized(self,controls=True) or not host or fh.get_all('Host')!=[host]
+                or fh.get_all('Origin') not in (['https://'+host],['http://'+host])
+                or fh.get('Sec-Fetch-Site') not in (None,'same-origin')
+                or fh.get_all('Content-Type')!=['application/json'] or fh.get_all('X-Orbis')!=['fits']
+                or fh.get_all('Transfer-Encoding')):
+                return reply(403)
+            def valid(f):
+                def num(v):return type(v) in (float,int) and fitmath.isfinite(v) and abs(v)<=1000000
+                def vec(v,n):return isinstance(v,list) and len(v)==n and all(map(num,v))
+                def crop(c):
+                    return (isinstance(c,dict) and set(c)=={'lo','hi','basis'} and vec(c['lo'],3)
+                        and vec(c['hi'],3) and isinstance(c['basis'],list) and len(c['basis'])==3
+                        and all(vec(row,3) for row in c['basis']))
+                if not isinstance(f,dict) or set(f)!=set('name source region sign filters lo hi split T score view amount tint'.split()):return False
+                t=f['T']
+                return (isinstance(f['name'],str) and 1<=len(f['name'].strip())<=64 and f['name'].isprintable()
+                    and fitrx.fullmatch('[0-9]{1,8}-[0-9a-f]{16}',f['source'])
+                    and type(f['region']) is int and f['region'] in range(4) and f['sign'] in (-1,1)
+                    and isinstance(f['filters'],list) and len(f['filters'])<=40 and all(map(crop,f['filters']))
+                    and (f['region'] or f['filters']) and f['split'] in ('half','turn')
+                    and type(f['lo']) is int and type(f['hi']) is int and 0<=f['lo']<=f['hi']<10000
+                    and isinstance(t,dict) and set(t)==set('csxyz') and all(map(num,t.values()))
+                    and abs(t['c']**2+t['s']**2-1)<1e-6 and vec(f['score'],2)
+                    and vec(f['view'],7) and f['view'][2]>0 and 1<=f['view'][5]<=13 and 1<=f['view'][6]<=100
+                    and type(f['amount']) is int and 0<=f['amount']<=100 and type(f['tint']) is bool)
+            try:
+                sizes=fh.get_all('Content-Length') or []
+                if len(sizes)!=1 or not 1<=int(sizes[0])<=24576:return reply(400)
+                request=fitjson.loads(self.rfile.read(int(sizes[0])))
+                scan=request['id']
+                if not fitrx.fullmatch('[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}',scan):return reply(400)
+                save=request['op']=='save'
+                if not save and request['op']!='list':return reply(400)
+                if save and not valid(request['fit']):return reply(400)
+                root=FitFile('/var/lib/hanzhub/lidar')
+                ply=root/scan/'scan.ply'
+                if ply.resolve()!=ply or not ply.is_file():return reply(404)
+                folder=root/'.orbis'/'fits'
+                if folder.resolve()!=folder:return reply(403)
+                path=folder/(scan+'.json')
+                if not save and not path.exists():return reply(200,{'items':[]})
+                folder.mkdir(mode=0o700,exist_ok=True)
+                with (folder/'.lock').open('a') as lock:
+                    flockmod.flock(lock,flockmod.LOCK_EX)
+                    if path.is_symlink():return reply(403)
+                    items=fitjson.loads(path.read_text()) if path.exists() else []
+                    if not isinstance(items,list):return reply(409)
+                    if save:
+                        if len(items)>=100:return reply(507)
+                        items.insert(0,dict(request['fit'],saved=int(fittime.time()),version=len(items)+1))
+                        with fittemp.NamedTemporaryFile('w',dir=folder,delete=False) as tmp:
+                            fitjson.dump(items,tmp,allow_nan=False)
+                            tmp.flush()
+                            fitos.fsync(tmp.fileno())
+                        fitos.replace(tmp.name,path)
+                return reply(201 if save else 200,{'items':items})
+            except (TypeError,KeyError,ValueError,OverflowError,RecursionError):return reply(400)
+            except OSError:return reply(503)
+"""
+
 def patch(source):
     result=patch_get(source)
     if POST not in result:
@@ -156,6 +227,9 @@ def patch(source):
         if result.count(anchor)==1:
             result=result.replace(anchor,anchor+POST,1)
         elif 'do_POST' in result:raise ValueError('Odlišný POST')
+    if POST in result and ICP_POST not in result:
+        if '# ORBIS stored fits' in result:raise ValueError('Odlišná verze uložených dopasování')
+        result=result.replace(POST,ICP_POST+POST,1)
     compile(result,'dashboard-web.py','exec')
     return result
 

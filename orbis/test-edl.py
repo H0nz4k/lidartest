@@ -29,6 +29,14 @@ with sync_playwright() as pw:
         else:
             route.fulfill(body=html,content_type='text/html')
     page.route('**/*',reply)
+    stored=[]
+    def fits(route):
+        req=route.request.post_data_json
+        if req['op']=='save':
+            stored.insert(0,dict(req['fit'],saved=1,version=len(stored)+1))
+        route.fulfill(json={'items':stored})
+    page.route('**/lidar/zahrada/fits',fits)
+    page.on('dialog',lambda dialog:dialog.accept('Test'))
     page.goto('http://localhost/studio')
     page.locator('#wait').wait_for(state='hidden',timeout=8000)
     page.get_by_text('Zepředu',exact=True).click()
@@ -114,6 +122,12 @@ with sync_playwright() as pw:
     new=export()
     assert len(old)==len(new)<12*len(pts)
     assert old[:len(old)//2]==new[:len(new)//2] and old!=new
+    page.locator('#saveFit').click()
+    page.get_by_text('Uloženo na HUB2',exact=False).wait_for(timeout=4000)
+    page.reload()
+    page.locator('#versions').select_option('0',timeout=8000)
+    page.locator('#compare').wait_for(state='visible',timeout=4000)
+    assert export()==new
     page.locator('#restore').click()
     assert old==export()
     page.locator('#local').click()

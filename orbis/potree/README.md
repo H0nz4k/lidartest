@@ -111,8 +111,8 @@ posuvníkem Řez. Export PLY nadále stahuje body. Měření přepíná na body.
    Medián je obousměrná vzdálenost k nejbližšímu sousedu na stejném vzorku,
    na kterém se poloha hledala. I nesprávná poloha může skóre zlepšit.
 4. Export PLY stáhne aktuální stav zvoleného rozsahu s aktivním řezem.
-   Pro konečný výsledek zvol Po a Řez 100 %. Vrátit originál obnoví celý
-   výřez. Vypnutím Lokálního ICP nebo zavřením Studia náhled zanikne.
+   Pro konečný výsledek zvol Po a Řez 100 %. Vrátit výřez obnoví celý
+   výřez. Zavřením Studia zanikne pouze neuložený náhled.
    V archivu ani v projektu se souřadnice nemění.
 
 Výpočet probíhá lokálně v prohlížeči. Limit je 600 000 bodů ve zvoleném
@@ -121,3 +121,22 @@ rozsahu výřezu a nejméně 50 bodů v každé skupině. Z každé se vybere a�
 ponechá 84 % nejbližších párů a odhadne posun XYZ a otočení kolem osy Z.
 Výsledná transformace se použije na všechny vybrané body B. Neřeší změny
 tvaru, nezávislý pohyb více částí ani kalibraci přístroje.
+
+### Uložená dopasování na HUB2
+
+Klikni na **Uložit ICP na HUB2** a napiš název (1 až 64 znaků). Každé
+uložení vytvoří samostatnou verzi i při stejném názvu. Při dalším otevření
+Studia zvol **Uložená ICP** v záhlaví. Verze se řadí od nejnovější, s časem
+v pásmu Europe/Prague. Studio obnoví výřez, rozsah, transformaci, nastavení
+posuvníku a pohled bez opakování ICP. **Celý originál** vrací celý sken
+bez lokálních úprav. Před/Po porovnává body jen ve zvoleném rozsahu.
+Existující možnost Uložit výřez nadále ukládá samotný výřez v prohlížeči.
+
+Verze patří ID skenu i po změně projektu. Jsou dostupné po přihlášení
+z dalších zařízení. Ukládají se odděleně v souboru
+`/var/lib/hanzhub/lidar/.orbis/fits/<id>.json` pod zámkem a atomickou
+výměnou. Do zálohy zahrň tento adresář i zdrojové skeny. Nepřepisují se
+PLY, metadata ani mapy. Při změně kontrolního součtu souřadnic či rozdělení
+otáček se stará verze nenabídne k použití. Limit je 100 verzí na sken
+a 40 navazujících výřezů na verzi. Server vyžaduje oprávnění k ovládání
+a stejný původ požadavku jako při přesunu skenu.
