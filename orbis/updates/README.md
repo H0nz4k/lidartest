@@ -12,6 +12,16 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Volitelné přihlášení bez hesla od 4.2.1
+
+Na každém notebooku jednou spusť v Git Bash při dostupném skeneru
+
+```bash
+curl -fsSL --retry 3 https://raw.githubusercontent.com/H0nz4k/lidartest/6883c04b8e342d9b96c4c17e531e13ea8678faa2/orbis/updates/setup-scanner-1.0.0.sh -o ~/orbis-ssh.sh && bash ~/orbis-ssh.sh
+```
+
+Skript využije funkční bezobslužný přístup, jinak vytvoří lokální klíč ~/.ssh/orbis_lidar_ed25519 bez fráze a přidá veřejný klíč pro bird@lidar.local. Chraň účet a disk notebooku. Při ztrátě odeber odpovídající veřejný klíč z ~/.ssh/authorized_keys na skeneru. Přístup zahrnuje shell uživatele bird. Pravidlo /etc/sudoers.d/99-orbis-reboot povoluje tomuto účtu ze všech přihlášení bez hesla pouze příkaz sudo /usr/bin/systemctl reboot navíc. Zrušíš je přes `sudo rm /etc/sudoers.d/99-orbis-reboot`. Nastavení nemění přístup na HUB2 ani nerestartuje zařízení. Události najdeš v ~/ORBIS-AI/update.log.
+
 ## Skener RPi
 
 Před spuštěním nech skener zapnutý v klidu s aktivním HOLD 360°. Během instalace nezačínej sken. MSI se připojuje přímo přes SSH na `bird@lidar.local`. Jinou adresu lze nastavit proměnnou `ORBIS_SCANNER=bird@HOST` před spuštěním Bash. Potřebná je stávající instalace ORBIS UART HOLD 360°, Python 3, Pillow, gcc a flock. Přenos obsahu skenu není součástí aktualizace.
