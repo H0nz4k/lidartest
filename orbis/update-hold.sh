@@ -69,6 +69,7 @@ if ! cmp -s "$src" "$dest"; then
 fi
 python3 status-web.py "$root/web/rpi.html" "$tmp/status.html"
 python3 project-web.py "$tmp/status.html" "$tmp/rpi.html"
+python3 web-icon.py --staged "$tmp/rpi.html"
 python3 -m py_compile live/archive.py
 transfer="$HOME/.local/lib/orbis-live/archive.py"
 python3 - "${1:-}" <<'PY'
