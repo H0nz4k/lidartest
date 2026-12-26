@@ -1,0 +1,83 @@
+import * as T from 'three';
+import {OrbitControls} from './orbit.js';
+import {Potree,PointColorType,PointSizeType,PointShape} from './potree.js';
+const $=id=>document.getElementById(id);
+const msg=$('msg'), fmt=n=>n.toLocaleString('cs-CZ');
+function error(e){
+ console.error(e);msg.hidden=false;
+ msg.textContent='Mapu nelze načíst. Ověř přihlášení a WebGL, potom obnov stránku.';
+}
+async function start(){
+ const canvas=document.querySelector('canvas'),renderer=new T.WebGLRenderer({canvas,antialias:false});
+ renderer.setClearColor(0x06121d);
+ const scene=new T.Scene(),camera=new T.PerspectiveCamera(54,1,.015,500);
+ camera.up.set(0,0,1);
+ const controls=new OrbitControls(camera,canvas);
+ controls.minDistance=.12;controls.maxDistance=160;
+ const potree=new Potree();
+ const get=async(url,options)=>{
+   const r=await fetch(url,{...options,redirect:'error'});
+   if(!r.ok||r.headers.get('content-type')?.includes('html'))throw Error(url);
+   return r;
+ };
+ const meta=await (await get('./cloud.js',{cache:'no-store'})).json();
+ const cloud=await potree.loadPointCloud('cloud.js',{getUrl:async p=>'./'+p,fetch:get});
+ scene.add(cloud);
+ const m=cloud.material;
+ m.pointSizeType=PointSizeType.FIXED;m.shape=PointShape.CIRCLE;
+ m.gradient=['#091940','#064d85','#0fafa3','#d8a43c','#ed5032'].map((c,i)=>[i/4,new T.Color(c)]);
+ m.elevationRange=meta.height;
+ $('stations').textContent=meta.stations+' stanovišť';
+ const b=meta.tightBoundingBox,box=new T.Box3(new T.Vector3(b.lx,b.ly,b.lz),new T.Vector3(b.ux,b.uy,b.uz));
+ function resize(){
+  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();
+  renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+  renderer.setSize(innerWidth,innerHeight,false);
+ }
+ resize();addEventListener('resize',resize);
+ function view(id,dir){
+  box.getCenter(controls.target);
+  const angle=Math.min(1,camera.aspect)*camera.fov*Math.PI/360;
+  camera.position.copy(controls.target).addScaledVector(new T.Vector3(...dir).normalize(),
+    box.getSize(new T.Vector3()).length()*.43/Math.sin(angle));
+  controls.update();
+  for(const key of ['fit','topview','side'])$(key).setAttribute('aria-pressed',String(key===id));
+ }
+ $('fit').onclick=()=>view('fit',[.52,-1,.88]);
+ $('topview').onclick=()=>view('topview',[0,-.00001,1]);
+ $('side').onclick=()=>view('side',[0,-1,0]);
+ $('fit').click();
+ $('fs').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
+ $('budget').selectedIndex=innerWidth<720?0:2;
+ function style(){
+  potree.pointBudget=Number($('budget').value)||meta.points;
+  cloud.minNodePixelSize=$('budget').value==='0'?0:20;
+  m.pointColorType=$('color').selectedIndex?PointColorType.RGB:PointColorType.HEIGHT;
+  m.size=Number($('size').value);
+ }
+ for(const key of ['size','budget','color'])$(key).oninput=style;
+ style();
+ let last=-1,dirty=true,force=true;
+ for(const source of [controls,document,window])source.addEventListener(source===controls?'change':source===window?'resize':'input',()=>{force=true;dirty=true});
+ function loop(){
+  requestAnimationFrame(loop);
+  if(!dirty)return;
+  camera.updateMatrixWorld();cloud.updateMatrixWorld();
+  const status=potree.updatePointClouds([cloud],camera,renderer);
+  const loading=status.exceededMaxLoadsToGPU||!!status.nodeLoadPromises.length||!!cloud.pcoGeometry.numNodesLoading;
+  const loaded=cloud.visibleNodes.reduce((sum,node)=>sum+node.geometryNode.numPoints,0);
+  if(!force&&loading&&(last>0&&loaded>last&&loaded-last<2000000))return;
+  force=false;
+  renderer.render(scene,camera);
+  const n=renderer.info.render.points;
+  if(n!==last){
+   $('counts').textContent=fmt(n)+' / '+fmt(meta.points)+' bodů';
+   if(n)msg.hidden=true;
+   last=n;
+  }
+  dirty=loading;
+  if(status.nodeLoadFailed){error('node');dirty=false}
+ }
+ loop();
+}
+start().catch(error);

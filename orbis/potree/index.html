@@ -1,0 +1,31 @@
+<!doctype html><html lang="cs"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zahrada · ORBIS | HanzHub</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#06121d;color:#eef8fc;font:14px system-ui;overflow:hidden}
+canvas{display:block;width:100%;height:100dvh;touch-action:none}
+header,footer,.tools,.group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer,.tools,#msg{position:fixed;left:16px;right:16px}
+header{top:14px;justify-content:space-between}footer{bottom:14px;justify-content:space-between}
+.group,#msg{background:#0b1c2bef;border:1px solid #2a4357;border-radius:14px;padding:6px;box-shadow:0 6px 24px #0003}
+strong{font-size:17px}b{color:#61e5c4;letter-spacing:1.6px}
+button,a,select{background:#163045;border:1px solid transparent;color:inherit;padding:9px 12px;border-radius:9px;font:inherit;cursor:pointer;text-decoration:none}
+button:hover,a:hover,select:hover{border-color:#65d5c2}button[aria-pressed=true]{color:#091929;background:#64e5c5}
+label,span{padding:0 6px}label,small{color:#add0df}input{width:90px;accent-color:#64e5c5;vertical-align:middle}
+.tools{top:76px;justify-content:flex-end;left:auto}
+#msg{top:45%;margin:auto;width:fit-content;padding:14px 22px}
+#counts{font-variant-numeric:tabular-nums}
+@media(max-width:720px){header,footer{left:8px;right:8px;gap:4px}header{top:6px}footer{bottom:7px}.tools{top:auto;bottom:60px;right:8px}button,a,select{padding:8px;font-size:13px}small{display:none}.group{gap:4px}#counts{font-size:12px}input{width:66px}}
+</style>
+<canvas aria-label="3D mračno bodů zahrady"></canvas>
+<header><div class="group"><a id="back" href="/living-glass/#lidar">‹ LiDAR</a><span><b>ORBIS</b>　<strong>Zahrada</strong></span><span id="stations"></span></div>
+<div class="group"><button id="fit">Celá mapa</button><button id="topview">Shora</button><button id="side">Z boku</button><button id="fs" title="Celá obrazovka">⛶</button></div></header>
+<div class="tools"><div class="group">
+<select id="color" aria-label="Barva"><option>Výška</option><option>Stanoviště</option></select>
+<select id="budget" aria-label="Limit bodů"><option value="900000">Úsporně</option><option value="2800000">Detail</option><option value="0">Plné rozlišení</option></select>
+<label>Bod <input type="range" min="1" max="6" step=".5" value="1" id="size"></label></div></div>
+<footer><div class="group"><span id="counts">Načítám mapu…</span></div><small>Tažení otáčí · pravé tlačítko posouvá · kolečko přibližuje　/　Potree Core</small></footer>
+<div id="msg" role="status">Načítám zahradu…</div>
+<script type="importmap">{"imports":{"three":"./three.js"}}</script>
+<script type="module" src="./viewer.js"></script>
+</html>

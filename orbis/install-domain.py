@@ -6,19 +6,60 @@ import os, shutil, subprocess, tempfile, time
 
 SERVER = Path('/opt/hanzhub/dashboard/runtime-abd6f63/dashboard-web.py')
 UNIT = 'hanzhub-dashboard2.service'
-MARK = '# ORBIS domain 1'
+MARK = '# ORBIS domain 2'
 ROUTES = '''
-        # ORBIS domain 1
-        if calendar_path in ('/lidar', '/lidar/'):
-            # No dashboard or scanner content here. Start a same-origin navigation
-            # after Access login. URL fragments do not travel to the server.
-            return self.send_content((
-                '<!doctype html><html lang="cs"><meta charset="utf-8">'
-                '<meta name="viewport" content="width=device-width,initial-scale=1">'
-                '<meta http-equiv="refresh" content="0;url=/living-glass/?orbis=1#lidar">'
-                '<title>LiDAR · HanzHub</title>'
-                '<a href="/living-glass/?orbis=1#lidar">Otevřít LiDAR</a></html>'
-            ).encode(), 'text/html; charset=utf-8')
+        # ORBIS domain 2
+        if calendar_path in ('/lidar','/lidar/'):
+            self.send_response(302)
+            self.send_header('Location','/living-glass/?orbis=1#lidar')
+            self.send_header('Cache-Control','private, no-store')
+            self.send_header('Content-Length','0')
+            self.end_headers()
+            return
+        if calendar_path=='/lidar/zahrada' or calendar_path.startswith('/lidar/zahrada/'):
+            from dashboard_birds_access import authorized
+            if not authorized(self, controls=True):
+                return self.send_content(b'{}','application/json',403)
+            import re as patterns
+            from pathlib import Path as LocalPath
+            base=LocalPath('/var/lib/hanzhub/lidar/.orbis/potree')
+            if base.resolve()!=base or not (base/'active').is_file():
+                return self.send_content(b'Mapa Potree neni pripravena.','text/plain',404)
+            target=calendar_path[len('/lidar/zahrada/'):]
+            if not target:
+                key=(base/'active').read_text().strip()
+                if not patterns.fullmatch('[a-f0-9]{20}',key):
+                    return self.send_content(b'{}','application/json',503)
+                self.send_response(302)
+                self.send_header('Location','/lidar/zahrada/'+key+'/index.html')
+                self.send_header('Cache-Control','private, no-store')
+                self.send_header('Content-Length','0')
+                self.end_headers()
+                return
+            key,_,name=target.partition('/')
+            types={'index.html':'text/html; charset=utf-8','cloud.js':'application/json',
+                   'three.txt':'text/plain','potree.txt':'text/plain'}
+            types.update({s+'.js':'text/javascript' for s in ('viewer','potree','orbit','three')})
+            mime=types.get(name)
+            if name=='data/r/r.hrc' or patterns.fullmatch(r'data/r/r[0-7]{0,13}[.]bin',name):
+                mime='application/octet-stream'
+            if not mime or not patterns.fullmatch('[a-f0-9]{20}',key):
+                return self.send_content(b'{}','application/json',404)
+            file=base/key/name
+            if file.resolve()!=file or not file.is_file():
+                return self.send_content(b'{}','application/json',404)
+            with file.open('rb') as stream:
+                self.send_response(200)
+                self.send_header('Content-Type',mime)
+                self.send_header('Content-Length',str(file.stat().st_size))
+                self.send_header('Cache-Control','private, no-store')
+                self.send_header('X-Content-Type-Options','nosniff')
+                self.send_header('Referrer-Policy','no-referrer')
+                self.end_headers()
+                if self.command!='HEAD':
+                    import shutil as fileops
+                    fileops.copyfileobj(stream,self.wfile,65536)
+            return
         if calendar_path == '/api/dashboard/lidar/access':
             from dashboard_birds_access import authorized
             allowed = authorized(self, controls=True)
@@ -48,6 +89,18 @@ RECOVER = """
 """
 
 def patch(source):
+    if '# ORBIS domain 1' in source:
+        start='        # ORBIS domain 1'
+        end="        if calendar_path == '/api/dashboard/lidar/access'"
+        if source.count(start)!=1 or source.count(end)!=1 or 'url=/living-glass/?orbis=1#lidar' not in source:
+            raise ValueError('Odlišná starší verze ORBIS')
+        a=source.index(start)
+        b=source.index(end,a)
+        import ast
+        if len(ast.parse(__import__('textwrap').dedent(source[a:b])).body)!=1:
+            raise ValueError('Další úpravy směrování')
+        source=source[:a]+ROUTES[1:ROUTES.index(end)]+source[b:]
+        compile(source,'dashboard-web.py','exec')
     if MARK in source:
         if ROUTES not in source:
             raise ValueError('Odlišná instalace ORBIS')
@@ -90,14 +143,16 @@ def patch(source):
 
 def check():
     for path,host,status,marker in [
-        ('/lidar','127.0.0.1:4001',200,b'/living-glass/?orbis=1#lidar'),
+        ('/lidar','127.0.0.1:4001',302,b'/living-glass/?orbis=1#lidar'),
+        ('/lidar/zahrada/','hanzhub.cz',403,b'{}'),
         ('/living-glass/?orbis=1','hanzhub.cz',403,b'Cloudflare Access'),
         ('/living-glass/?orbis=1','127.0.0.1:4001',200,b'view-lidar')]:
         conn=HTTPConnection('127.0.0.1',4001,timeout=4)
         try:
             conn.request('GET',path,headers={'Host':host})
             r=conn.getresponse()
-            if r.status!=status or marker not in r.read():
+            body=r.read() if status!=302 else r.getheader('Location','').encode()
+            if r.status!=status or marker not in body:
                 raise RuntimeError(f'{path} HTTP {r.status} nebo nečekaný obsah')
         finally:conn.close()
 
@@ -112,7 +167,17 @@ def main():
     original=SERVER.read_text()
     try: result=patch(original)
     except ValueError as exc:raise SystemExit(str(exc)) from exc
-    if original==result:
+    view=SERVER.with_name('lidar-view.html')
+    if view.is_symlink():raise SystemExit('Nečekaný odkaz na šablonu')
+    old_view=view.read_text()
+    new_view=old_view
+    if (Path('/var/lib/hanzhub/lidar/.orbis/potree/active').is_file()
+            and '/lidar/zahrada/' not in old_view):
+        import re
+        new_view,n=re.subn(r'(<div\b[^>]*\bid="ls-actions"[^>]*>)',
+            r'\1<a class="button" href="/lidar/zahrada/">Potree · Zahrada</a>',old_view,count=1)
+        if not n:print('Vlastní menu, použij přímou adresu /lidar/zahrada/')
+    if original==result and old_view==new_view:
         check()
         print('Adresa je již nainstalovaná.')
         return
@@ -124,17 +189,21 @@ def main():
     backup=Path(tempfile.mkdtemp(prefix='orbis-url-',dir='/opt/hanzhub'))/SERVER.name
     shutil.copy2(SERVER,backup)
     print('Záloha',backup,flush=True)
-    def replace(data):
-        stat=SERVER.stat()
+    shutil.copy2(view,backup.parent/view.name)
+    def replace(path,data):
+        stat=path.stat()
         with tempfile.NamedTemporaryFile(dir=SERVER.parent,mode='w',delete=False) as f:
             f.write(data)
             os.fchown(f.fileno(),stat.st_uid,stat.st_gid)
             os.fchmod(f.fileno(),stat.st_mode & 0o777)
-        os.replace(f.name,SERVER)
+        os.replace(f.name,path)
+    def restart():
         subprocess.run(['systemctl','restart',UNIT],check=True)
-    if SERVER.read_text()!=original:raise SystemExit('Soubor se změnil')
+    if SERVER.read_text()!=original or view.read_text()!=old_view:raise SystemExit('Soubor se změnil')
     try:
-        replace(result)
+        replace(SERVER,result)
+        if old_view!=new_view:replace(view,new_view)
+        restart()
         for i in range(12):
             try:
                 check()
@@ -143,7 +212,9 @@ def main():
                 if i==11:raise
                 time.sleep(1)
     except BaseException:
-        replace(original)
+        replace(SERVER,original)
+        if old_view!=new_view:replace(view,old_view)
+        restart()
         raise
     print('Lokální kontrola OK. Otevři https://hanzhub.cz/lidar')
 
