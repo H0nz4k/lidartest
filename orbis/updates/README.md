@@ -1,7 +1,17 @@
-# ORBIS pro HUB2
+# Jedním příkazem aktualizovat ORBIS Studio a AI
 
-Aktuální instalátor je `ORBIS-AI-4-HUB2.sh`. Obsahuje Studio s EDL, export GLB i rozpoznávání. Ostatní instalátory jsou historické. Nespouštěj je postupně.
+V Git Bash na MSI ukonči předchozí ORBIS AI klávesami Ctrl+C. Spusť stejný příkaz při první instalaci i při každé aktualizaci. Pokud HUB2.local nefunguje, nahraď ho adresou HUB2.
 
-V Git Bash na MSI ukonči předchozí ORBIS AI pomocí Ctrl+C. Z tohoto adresáře spusť `bash ORBIS-AI-4-HUB2.sh hanz@HUB2.local`. Místo hostname můžeš zadat adresu HUB2. Vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Skript při změně restartuje dashboard. Okno nech pro zpracování otevřené.
+```bash
+curl -fsSL https://raw.githubusercontent.com/H0nz4k/lidartest/orbis-1.2.0/orbis/updates/update.sh -o ~/orbis-update.sh && bash ~/orbis-update.sh hanz@HUB2.local
+```
 
-Pro následné spuštění bez aktualizace použij `bash ~/ORBIS-AI/start.sh`. Cíl SSH se uloží lokálně v ~/ORBIS-AI/hub.target.
+Po prvním stažení stačí `bash ~/orbis-update.sh hanz@HUB2.local`. Kontrolu dostupného balíčku bez instalace spustíš přes `bash ~/orbis-update.sh --check`.
+
+Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný balíček z konkrétního commitu a zkontroluje SHA-256 a syntaxi Bash. Při chybě se instalace zastaví. Číslo v adrese je název stálé větve pro aktualizace. Verze balíčku se mění nezávisle.
+
+Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Software skeneru Raspberry Pi má vlastní postup aktualizace.
+
+## Publikování dalšího vydání
+
+Nejdřív přidej do stejného adresáře nový kompletní instalátor ORBIS-*.sh a ověř stažené bajty. Potom samostatným commitem změň `latest.txt` na jediný řádek ve formátu `SHA_commitu název_souboru SHA256_balíčku`. Použij celé malé hexadecimální hodnoty a jednu mezeru mezi poli. Ověř vydání přes `--check`. Starší instalátory slouží jako archiv.
