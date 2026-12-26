@@ -1,5 +1,12 @@
 # Historie ORBIS
 
+## 4.3.1 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `780e0b3d8dc8dc452c6c22ea8c14e18e5dba5d50 ORBIS-All-4.3.1.sh 67ebd282fa26f0b895cd3c97f4f9dd8d00befa94906acad1627d2f9bf182535a`
+- HUB2 podporuje společný import authorized a external_request a existující kontrolu lan_authorized(handler) s návratem 403. Větev AI se vkládá až za tuto kontrolu. Zachována podpora přímé kontroly authorized(handler, controls=True).
+- Kontrola kompatibility dashboardu běží před přípravou Pythonu a CLIP na MSI a znovu před instalací. Požadavky, rozložení skeneru a pravidla restartu zůstávají jako ve 4.3.0.
+- Publikováno a ověřeno stažení. Testy na sedmi variantách včetně dodaného vzoru s náhradní funkcí lan_authorized, zamítnutí před voláním AI, devět odmítnutých variant a simulace instalace včetně chyb a opakování. Celý živý backend ani fyzický restart nebyly ověřeny.
+
 ## 4.3.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `d618c94b14aaaf58fb0b932b5a1cf4ae596bb28e ORBIS-All-4.3.0.sh 73740ba24b9e7e5599ef184b04c012d27d3929ff08a6a11eb23bfb247710ee1b`
