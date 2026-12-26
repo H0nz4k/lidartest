@@ -1,4 +1,4 @@
-# ORBIS 1.3.0 · Projekty
+# ORBIS 1.3.1 · Projekty
 
 Nejdřív na HUB2 jako hanz spusť z kořene repozitáře
 `bash orbis/install-projects.sh`. Vyžaduje existující synchronizaci, mapper
@@ -9,7 +9,7 @@ dashboardu zálohuje změněné soubory v /opt/hanzhub.
 
 Na skeneru s UART HOLD 360° v klidu a s aktivním HOLD jako bird spusť
 `bash orbis/update-hold.sh && sudo reboot`. Při restartu se HOLD uvolní.
-Po startu ověř v Systém → Informace panel 1.3.0.
+Po startu ověř v Systém → Informace panel 1.3.1.
 
 ## Použití
 
@@ -37,9 +37,12 @@ Po startu ověř v Systém → Informace panel 1.3.0.
 Na HUB2 aktualizuj přes `bash orbis/install-projects.sh`, pak na skeneru
 v klidu s aktivním HOLD přes `bash orbis/update-hold.sh --wait && sudo reboot`.
 Obnov stránku na portu 8768. V části Plynulý 3D sken zvol **+ Složka**,
-napiš název a stiskni **Vytvořit**. Web si pamatuje výběr pro konkrétní
-prohlížeč a adresu. **Podle LCD** vrací původní chování. Vlastní webová
-složka nemění volbu ani seznam projektů na LCD.
+napiš název a stiskni **Vytvořit**. Projekt se vybere i na LCD. Výběr se sdílí
+přes panel.json na skeneru a přežije restart bez HUB2. Web načítá změny
+z LCD každých 1,5 s. Při prvním spuštění platí poslední projekt LCD,
+původní webové složky zůstávají dostupné. Změna se týká dalšího skenu.
+Pokud se výběr změní při odpočtu, LCD vyžádá nový start. Při přechodu
+z webových složek na verzi 1.3.1 stačí aktualizace skeneru.
 
 V **Zařadit hotový sken** vyber čas a ID, cílový projekt a potvrď přesun.
 Jde o logické složky. Původní cesty a metadata hotových skenů zůstávají.

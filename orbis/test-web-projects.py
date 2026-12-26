@@ -17,11 +17,31 @@ html=web(runpy.run_path(str(here/'status-web.py'))['patch']((base/'web/rpi.html'
 assert web(html)==html and 'body.orbis_project' in html
 with tempfile.TemporaryDirectory() as d:
     root=Path(d).resolve()
+    home=root
+    root=home/'hanzscan-data'
+    root.mkdir()
     hub=root/'hub'
     hub.mkdir()
-    with patch.object(Path,'home',return_value=root):
+    with patch.object(Path,'home',return_value=home):
+        lcd=panel['Panel'](None,home)
         key=web_projects(root,dict(action='create',name=' Kancelář '))['selected']
         assert web_projects(root,dict(action='start',project=key))==key
+        lcd.refresh_projects()
+        assert lcd.cfg['project']==key and lcd.project_name(key)=='Kancelář'
+        lcd.page='projects'
+        lcd.pos['projects']=len(panel['PROJECTS'])+len(lcd.cfg['custom'])
+        lcd.click(0)
+        second=lcd.cfg['project']
+        current=web_projects(root,dict(action='current'))
+        assert current['default']==second and current['names'][second]==panel['project_name'](second)
+        try:web_projects(root,dict(action='start',project=key))
+        except ValueError:pass
+        else:raise AssertionError('stale selection')
+        web_projects(root,dict(action='select',project=key))
+        lcd.cfg['delay']=10
+        lcd.save()
+        assert panel['Panel'](None,home).cfg['project']==key
+        assert web_projects(root,dict(action='current'))['default']==key
         scan=ScanFile(root,dict(orbis_project=key))
         assert scan.meta['orbis_project']==key
         sid='20261226T095900Z-abcdef12'

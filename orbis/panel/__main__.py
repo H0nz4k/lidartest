@@ -3,7 +3,7 @@ import argparse, queue, json, secrets, shutil, subprocess, signal, urllib.reques
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from math import sin,cos,radians,hypot,atan2,degrees
-VERSION='1.3.0'
+VERSION='1.3.1'
 PANEL='Panel v'+VERSION
 now=time.monotonic
 BG='#05121e';FG='#effaff';M='#60f5cb';B='#63caff';Y='#ffc66a';R='#ff8875';P='#122c40';G='#94b3c9'
@@ -319,11 +319,53 @@ class Panel:
         self.records=[];self.own=self.restart=self.series=self.yes=False
         self.batch=None;self.station=1;self.note={};self.action='';self.next_poll=0;self.down=None
         self.saved_at=0;self.field_ready=0;self.failure=False
-    def save(self):
+        self.folder_names={}
+        self.folder_moves={}
+        self.refresh_projects()
+    def project_name(self,key):
+        return self.folder_names.get(key,project_name(key))
+    def refresh_projects(self):
+        if self.demo:return
+        try:
+            path=self.home/'hanzscan-data/.orbis-folders.json'
+            cfg=json.loads(self.conf.read_text()) if self.conf.exists() else {}
+            db=json.loads(path.read_text()) if path.exists() else {}
+            custom=list(dict.fromkeys(k for k in [*cfg.get('custom',[]),*db.get('names',{})]
+                                      if isinstance(k,str) and re.fullmatch('p[a-f0-9]{8}',k)))
+            key=cfg.get('project','garden')
+            if key not in [*PROJECTS,*custom]:key='solo'
+            self.folder_names=db.get('names',{})
+            self.folder_moves=db.get('moves',{})
+        except (ValueError,TypeError,AttributeError,OSError):return
+        previous=self.cfg['project']
+        if self.page=='projects':
+            before=[*PROJECTS,*self.cfg['custom'], '+','back']
+            after=[*PROJECTS,*custom,'+','back']
+            cursor=before[self.pos['projects']]
+            if cursor==previous:cursor=key
+            self.pos['projects']=after.index(cursor if cursor in after else key)
+        self.cfg.update(project=key,custom=custom)
+        if previous!=key:
+            if self.page in ('archive','record'):self.page='home'
+            if self.page in ('count','field','saved') or (self.page=='question' and self.action in ('start','series')):
+                self.notify('Projekt změněn. Potvrď nový start.')
+            self.series=False
+    def save(self,select=False):
+        import fcntl
         self.conf.parent.mkdir(parents=True,exist_ok=True)
-        with tempfile.NamedTemporaryFile('w',dir=self.conf.parent,delete=False) as t:
-            json.dump(self.cfg,t)
-        os.replace(t.name,self.conf)
+        with self.conf.with_suffix('.lock').open('a') as lock:
+            fcntl.flock(lock,fcntl.LOCK_EX)
+            latest=json.loads(self.conf.read_text()) if self.conf.exists() else {}
+            data=dict(latest,**self.cfg)
+            if not self.demo:
+                data['custom']=list(dict.fromkeys([*latest.get('custom',[]),*self.cfg['custom']]))
+                if not select:data['project']=latest.get('project','garden')
+            with tempfile.NamedTemporaryFile('w',dir=self.conf.parent,delete=False) as t:
+                json.dump(data,t)
+                t.flush()
+                os.fsync(t.fileno())
+            os.replace(t.name,self.conf)
+        self.refresh_projects()
     def notify(self,msg,title='Pozor'):
         print(msg,flush=True)
         self.note=dict(title=title,detail=str(msg)[:28],note=str(msg)[28:61],color=Y)
@@ -372,6 +414,7 @@ class Panel:
         return ''
     def tick(self,t):
         if t>=self.next_poll:
+            self.refresh_projects()
             try:self.accept(self.api.call('heartbeat',{}) if self.own else self.api.call(),t)
             except Exception:
                 self.s={}
@@ -395,7 +438,7 @@ class Panel:
                     if mode!='standard' and not self.s.get('soft_start') and not self.demo:
                         self.notify('Aktualizuj server ORBIS');return
                     self.own=True;self.page='run'
-                    self.accept(self.api.call('sweep',dict(self.items[self.sel][1],start_mode=mode)),t)
+                    self.accept(self.api.call('sweep',dict(self.items[self.sel][1],start_mode=mode,orbis_project=self.cfg['project'])),t)
                     self.next_poll=0
                 except ValueError as exc:
                     self.own=False;self.notify(exc)
@@ -404,9 +447,9 @@ class Panel:
                     else:self.notify('Server nedostupný')
     def entries(self):
         p=self.page;c=self.cfg
-        label=project_name(c['project'])
+        label=self.project_name(c['project'])
         if p=='projects':
-            names=[('● ' if k==c['project'] else '')+project_name(k) for k in [*PROJECTS,*c['custom']]]
+            names=[('● ' if k==c['project'] else '')+self.project_name(k) for k in [*PROJECTS,*c['custom']]]
             return 'PROJEKTY',names+['+ Nový projekt','Zpět'],'Platí i po vypnutí'
         if p=='home':return 'HLAVNÍ MENU',[MENU[0],'Projekt · '+label,*MENU[1:]],reason(self.s) or 'Připraveno  ·  360°'
         if p=='scan':
@@ -460,10 +503,17 @@ class Panel:
         if p=='home':
             self.from_scan=False
             if i==1:
+                self.refresh_projects()
                 self.page='projects';self.pos['projects']=[*PROJECTS,*c['custom']].index(c['project']);return
             if i>1:i-=1
             if i in (0,2):self.load();self.pos['scan']=0
-            if i==3:self.records=[r for r in archive(self.home/'hanzscan-data') if r[1].get('orbis_project','garden')==c['project']];self.pos['archive']=0
+            if i==3:
+                self.refresh_projects()
+                self.records=[]
+                for stamp,meta,size in archive(self.home/'hanzscan-data'):
+                    if meta['id'] in self.folder_moves:meta['orbis_project']=self.folder_moves[meta['id']][0]
+                    if meta.get('orbis_project','garden')==c['project']:self.records.append((stamp,meta,size))
+                self.pos['archive']=0
             self.page=['scan','level','profiles','archive','net','hw','settings','system'][i]
         elif p=='projects':
             keys=[*PROJECTS,*c['custom']]
@@ -474,7 +524,7 @@ class Panel:
                 c['custom']=[*c['custom'],key]
             else:key=keys[i]
             c['project']=key
-            try:self.save()
+            try:self.save(select=True)
             except OSError:
                 self.cfg=old
                 raise
@@ -557,7 +607,7 @@ class Panel:
             action=self.action
             if action in ('start','series'):
                 name,b=self.items[self.sel]
-                s.update(title=project_name(self.cfg['project']),lines=['Volná dráha 360°?','Nula a kabely ověřeny?',desc(b,self.cfg['start_mode'])],action='Přejít na vodováhu' if action=='series' else 'Potvrdit start')
+                s.update(title=self.project_name(self.cfg['project']),lines=['Volná dráha 360°?','Nula a kabely ověřeny?',desc(b,self.cfg['start_mode'])],action='Přejít na vodováhu' if action=='series' else 'Potvrdit start')
             elif action=='motor':
                 s.update(title='Test rozjezdu',lines=[LABELS[MODES.index(self.cfg['start_mode'])],'Volná dráha 45° vpravo?','Bez skenu · bez návratu'],action='Spustit test')
             elif action=='hold':s.update(title='Zapnout HOLD?',lines=['Hlava se může pohnout.','Zkontroluj volnou osu.'],action='Držet hlavu')
@@ -569,10 +619,10 @@ class Panel:
             a=s.get('level')
             if a:s.update(tilt=(a['roll'],a['pitch']))
             s['tolerance']=self.cfg['tolerance']
-            if p=='field':s.update(name=project_name(self.cfg['project']),warning=self.warning(),station=self.station,delay=self.cfg['delay'])
+            if p=='field':s.update(name=self.project_name(self.cfg['project']),warning=self.warning(),station=self.station,delay=self.cfg['delay'])
         elif p=='count':
             left=max(0,self.deadline-t)
-            s.update(name=project_name(self.cfg['project']),seconds=math.ceil(left),progress=1-min(1,left/max(1,self.cfg['delay'])))
+            s.update(name=self.project_name(self.cfg['project']),seconds=math.ceil(left),progress=1-min(1,left/max(1,self.cfg['delay'])))
         elif p=='run':
             left=(s.get('sweep') or {}).get('remaining_s')
             s['eta']=s.get('processing') or {'saving':'Ukládám','stopping':'Zastavuji'}.get(s.get('state')) or (f'Zbývá {int(left)//60}:{int(left)%60:02}' if left!=None else 'Měření')
@@ -586,7 +636,7 @@ class Panel:
             p='info';s.update(title='Konec ukázky' if self.demo else 'Uloženo na Pi',rows=[('Stanoviště',self.station-1),('Bodů',s.get('points',0)),('Profil',self.items[self.sel][0])],footer='Další stanoviště →')
         elif p=='record':
             stamp,a,mb=self.records[self.pos['archive']];p='info'
-            s.update(title=stamp,rows=[('Bodů',a.get('points','—')),('Průjezdy',a.get('passes','—')),('Filtr',a.get('filter_mode','—')),('PLY',f'{mb:.1f} MiB'),('Projekt',project_name(a.get('orbis_project','garden')))],footer=a['id'])
+            s.update(title=stamp,rows=[('Bodů',a.get('points','—')),('Průjezdy',a.get('passes','—')),('Filtr',a.get('filter_mode','—')),('PLY',f'{mb:.1f} MiB'),('Projekt',self.project_name(a.get('orbis_project','garden')))],footer=a['id'])
         elif p=='about':
             p='info';s.update(title='ORBIS  ·  3D LiDAR',rows=[('Panel',VERSION),('Server',s.get('state','—')),('STEP',s.get('step_engine','—')),('Kroků / ot.',s.get('steps_per_rev','—')),('SPI','0 / CE0')],footer='HanzZillion')
         if (self.down and self.down[1]==self.page and t-self.down[0]>=.25
@@ -853,8 +903,10 @@ def web_projects(root, request):
         names.update(db['names'])
         op=request.get('action','list')
         key=request.get('project')
+        if op=='current':return dict(names=names,default=default)
         if op=='start':
             if not isinstance(key,str) or key not in names:raise ValueError('Vyber platný projekt')
+            if key!=default:raise ValueError('Projekt se změnil. Zkontroluj výběr a potvrď start znovu.')
             return key
         records=[]
         for folder in sorted(root.iterdir(),reverse=True):
@@ -866,9 +918,12 @@ def web_projects(root, request):
             except (OSError,ValueError):continue
             if not isinstance(row,dict) or row.get('id')!=sid or row.get('status')!='complete' or row.get('processing'):continue
             fixed=sid[:16]<='20261225T072652Z'
-            src=known(db['moves'].get(sid,[row.get('orbis_project','garden')])[0])
+            src=db['moves'].get(sid,[row.get('orbis_project','garden')])[0]
+            if not isinstance(src,str) or (src not in names and not re.fullmatch('p[a-f0-9]{8}',src)):src='solo'
             records.append(dict(id=sid,project='garden' if fixed else src,fixed=fixed))
-        if op=='create':
+        if op=='select':
+            if not isinstance(key,str) or key not in names:raise ValueError('Neplatný projekt')
+        elif op=='create':
             label=request.get('name')
             if not isinstance(label,str):raise ValueError('Vyplň název')
             label=unicodedata.normalize('NFC',' '.join(label.split()))
@@ -886,12 +941,24 @@ def web_projects(root, request):
             item['project']=key
             db['moves'][item['id']]=[key,secrets.token_hex(12)]
         elif op!='list':raise ValueError('Neznámá akce')
-        if op!='list':
+        if op in ('create','move'):
             with tempfile.NamedTemporaryFile('w',dir=root,delete=False) as out:
                 json.dump(db,out)
                 out.flush()
                 os.fsync(out.fileno())
             os.replace(out.name,path)
+        if op in ('create','select'):
+            config.parent.mkdir(parents=True,exist_ok=True)
+            with config.with_suffix('.lock').open('a') as guard:
+                fcntl.flock(guard,fcntl.LOCK_EX)
+                latest=json.loads(config.read_text()) if config.exists() else {}
+                latest['project']=default=key
+                latest['custom']=list(dict.fromkeys([*latest.get('custom',[]),*db['names']]))
+                with tempfile.NamedTemporaryFile('w',dir=config.parent,delete=False) as out:
+                    json.dump(latest,out)
+                    out.flush()
+                    os.fsync(out.fileno())
+                os.replace(out.name,config)
         return dict(names=names,records=records,default=default,selected=key)
 
 class ScanFile:''')
