@@ -245,6 +245,11 @@ def panel(html):
     if not anchor:raise ValueError('Chybí nabídka LiDAR ls-actions')
     at=anchor.end()
     block=Path(__file__).with_name('potree').joinpath('status.html').read_text()
+    # Serve the local viewer inside the existing authenticated LiDAR page.
+    import base64
+    detail=Path(__file__).with_name('potree').joinpath('detail.html').read_bytes()
+    if block.count('ORBIS_DETAIL_BASE64')!=1:raise ValueError('Chybí šablona detailu')
+    block=block.replace('ORBIS_DETAIL_BASE64',base64.b64encode(detail).decode('ascii'))
     return html[:at]+begin+block+end+html[at:]
 
 def main():

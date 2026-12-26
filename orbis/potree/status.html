@@ -46,6 +46,21 @@
   by('list').replaceChildren();by('summary').textContent='Načítám…';by('view').hidden=by('map').hidden=true;
   by('message').textContent='';poll();
  };
+ function detail(row,r){
+  const btn=add(row,'button','3D detail');
+  btn.type='button';btn.className='ob-link';btn.style.cssText='color:#7df1d0;margin:6px 12px 0 0';
+  btn.onclick=()=>{
+   if(!/^\d{8}T\d{6}Z-[a-f0-9]{8}$/.test(r.id))return;
+   const box=document.createElement('dialog'),frame=document.createElement('iframe');
+   box.style.cssText='padding:0;border:0;margin:auto;background:#07121d;width:100vw;height:100dvh;max-width:100vw;max-height:100dvh';
+   box.setAttribute('aria-label','3D detail skenu');
+   frame.style.cssText='display:block;width:100%;height:100%;border:0';
+   frame.title='ORBIS · 3D detail';
+   frame.srcdoc=new TextDecoder().decode(Uint8Array.from(atob('ORBIS_DETAIL_BASE64'),c=>c.charCodeAt(0))).replace('SCAN_IDENTIFIER',r.id);
+   box.append(frame);document.body.append(box);
+   box.onclose=()=>box.remove();box.showModal();
+  };
+ }
  function move(row,r){
   const btn=add(row,'button','Přesunout…');btn.type='button';btn.className='ob-move';
   btn.onclick=()=>{
@@ -96,6 +111,7 @@
    const b=add(right,'b',(names[r.stage]||r.stage)+(r.result_at?' · '+time(r.result_at):''));
    b.toggleAttribute('data-warn',['review','error'].includes(r.stage));
    if(r.reason)add(right,'small',r.reason);
+   detail(left,r);
    const file=add(left,'a','Stáhnout PLY');file.href='/api/dashboard/lidar/archive/'+encodeURIComponent(r.id)+'/scan.ply';file.download=r.id+'.ply';file.style.cssText='color:#71e4cd;margin-right:10px;font-size:13px';
    if(r.id.slice(0,16)>'20261225T072652Z')move(left,r);
    add(right,'small',r.included?'Součást Potree':r.stage==='mapped'?'Čeká na Potree':r.stage==='archive'?'Původní archiv':'Mimo Potree');

@@ -1,0 +1,384 @@
+<!doctype html><html lang="cs"><meta charset=utf-8><title>ORBIS | 3D detail</title><meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#07121d;color:#e3eff4;font:14px/1.45 system-ui,sans-serif;--mint:#78ebce;--dim:#a1bccd;--gold:#ffce85}
+header,footer,.row,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{padding:14px 3%;background:#0b1c29;justify-content:space-between}
+header{border-bottom:1px solid #224052}footer{border-top:1px solid #224052}
+b{font-size:12px;letter-spacing:2px;color:var(--mint)}strong{font-size:18px}button,select{cursor:pointer;background:#10293a;color:#d4e5ef;font:inherit;border:1px solid #295065;border-radius:8px;padding:8px 13px}button:hover,select:hover{border-color:var(--mint)}button.on{color:#052521;background:var(--mint);border-color:transparent;font-weight:650}button:disabled,select:disabled{opacity:.42;cursor:default}
+main{background:radial-gradient(ellipse at 50% 70%,#102939,#050e18 76%);height:clamp(395px,calc(100dvh - 215px),1250px);position:relative}canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}canvas:active{cursor:grabbing}
+aside,.legend,#bar{position:absolute;pointer-events:none;background:#07121de6;padding:8px 12px;border-radius:8px}aside{top:12px;left:2%;color:var(--gold)}.legend{right:2%;bottom:14px;font-size:12px}#bar{bottom:14px;left:2%;text-align:center;font-size:12px}#rule{border:solid #bad7e4;border-width:0 1px 2px;height:7px}small,label{color:var(--dim);font-size:13px}label{display:flex;align-items:center;gap:6px}input{width:112px;accent-color:var(--mint)}section{max-width:980px;margin:16px auto;padding:0 3% 30px;color:#c3d6e0}summary{cursor:pointer;color:var(--mint);font-weight:600}#grad{display:inline-block;width:90px;height:7px;border-radius:4px;background:linear-gradient(90deg,#ffbd75,#6fe9d5,#5185db);margin:0 8px}#tip{width:100%;color:#bfd2dd}h1{font-size:18px;margin:0}output{color:var(--gold)}@media(max-width:740px){button,select{padding:7px 9px;font-size:13px}header,footer{gap:10px;padding:10px}nav{gap:4px}main{height:55dvh;min-height:330px}.legend{font-size:11px}aside{font-size:12px}#grad{width:48px}input{width:86px}}
+</style>
+<style>
+body{height:100dvh;display:flex;flex-direction:column}main{flex:1;min-height:320px;height:auto}
+#box{position:absolute;border:1px solid #78ebce;background:#78ebce22;pointer-events:none}
+#wait{position:absolute;inset:0;display:grid;place-content:center;background:#061521;z-index:2;padding:20px;text-align:center;color:#ffce85}
+#wait[hidden],[hidden]{display:none!important}progress{width:100%;accent-color:var(--mint);margin-top:12px}
+#cutbox{position:relative}section{margin:0 auto;padding:6px 2%}#names{max-width:180px}
+#close{border-color:#628094}#title{font-size:13px;font-weight:500;color:#bbd2df}
+@media(max-width:750px){header,footer{padding:7px;gap:6px}#title{max-width:172px}nav,.row{gap:4px}button,select{font-size:12px;padding:7px}#tip{font-size:12px}main{min-height:315px}#names{max-width:130px}}
+</style>
+<header><div class=row><b>ORBIS</b><h1 id=title>3D detail</h1></div>
+<nav id=views><button>Celý sken</button></nav>
+<nav id=modes><button>Body</button><button>Otáčky</button><button>Reliéf</button></nav>
+<button id=close>Zavřít ×</button></header>
+<main><canvas></canvas><div id=box hidden></div><aside aria-live=polite id=stats></aside><div id=bar><span></span><div id=rule></div></div><div class=legend></div>
+<div id=wait role=status><div id=msg>Otevírám archiv…</div><progress></progress></div></main>
+<footer><nav id=cams><button>Zepředu</button><button>Šikmo</button><button>Z boku</button><button>Shora</button></nav>
+<div class=row><select aria-label="Otáčka" id=pass><option value="-1">Všechny otáčky</option></select><label>Bod<input type=range id=sz min=1 max=13 step=.25 value=4></label></div>
+<div class=row><label>Hloubka<input id=cut type=range min=1 max=100 value=100><output>100 %</output></label><button id=flip>Obrátit Z</button><button id=reset>Obnovit</button></div>
+<nav><button id=pick>▣ Výřez</button><button id=undo>Zpět</button><button id=save>Uložit výřez</button><select id=names aria-label="Uložené výřezy"><option value="">Moje výřezy</option></select><button id=del>Smazat výřez</button><button id=export>Export PLY</button></nav>
+<small id=tip></small></footer>
+<section><details><summary>Ovládání a zpracování</summary>
+<p>Táhni pro otočení, kolečkem nebo dvěma prsty přibližuj, Shift + tah posouvá. Zvol Výřez a táhni obdélník. Potom otoč pohled a zopakuj výběr pro odříznutí pozadí. Posuvník hloubky odebírá vzdálené body. Výřezy se ukládají do tohoto prohlížeče podle ID skenu.</p>
+<p>Vstupem je plný ASCII scan.ply. Jsou-li počty bodů v průjezdech úplné, použijí se korekce úhlů podle metadat. Export obsahuje body výběru v aktuální orientaci dat v metrech, bez natočení kamery. Reliéf je lokální odhad ze všech otáček, větší díry zůstávají otevřené. Změna velikosti bodu ovlivňuje jen vzhled.</p>
+<p id=info></p></details></section>
+<script>
+const scanId='SCAN_IDENTIFIER';
+const el=id=>document.getElementById(id);
+el('close').onclick=()=>window.frameElement.closest('dialog').close();
+document.onkeydown=e=>{if(e.key==='Escape')el('close').click()};
+const pause=()=>new Promise(r=>setTimeout(r,0));
+function message(s,progress){
+ el('wait').hidden=false;el('msg').textContent=s;
+ const bar=document.querySelector('progress');if(progress==null)bar.removeAttribute('value');else bar.value=progress;
+}
+function fail(err){message(err.message||'Sken nelze zobrazit');document.querySelector('progress').hidden=true}
+window.addEventListener('error',e=>fail(e.error||e));
+window.addEventListener('unhandledrejection',e=>fail(e.reason));
+async function start(){
+const $=q=>document.querySelector(q),v=$('canvas'),gl=v.getContext('webgl2',{antialias:true}),sz=$('#sz'),pass=$('#pass'),cut=$('#cut'),stats=$('#stats');
+if(!gl){stats.textContent='Pro zobrazení zapni WebGL 2.';throw Error('Pro zobrazení zapni WebGL 2.')}
+const pr=gl.createProgram();
+function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,'#version 300 es\n'+src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(pr,s)}
+shader(gl.VERTEX_SHADER,`layout(location=0) in vec3 p;layout(location=1) in vec3 attr;uniform vec4 view,opt;uniform vec3 center;uniform vec2 pan;out float depth;out vec3 normal;out float turn;
+void main(){
+vec3 q=p-center;float x=q.x*cos(view.x)+q.y*sin(view.x),y=q.y*cos(view.x)-q.x*sin(view.x);
+float z=q.z*cos(view.y)+y*sin(view.y);depth=y*cos(view.y)-q.z*sin(view.y);
+normal=attr;turn=attr.x;
+gl_Position=vec4((vec2(x,z)+pan)*view.zw,depth/256.,1.);gl_PointSize=opt.x;
+if(opt.y<1.5 && opt.z>=0. && abs(turn-opt.z)>.1)gl_Position=vec4(3.,3.,3.,1.);
+}`);
+shader(gl.FRAGMENT_SHADER,`precision highp float;in float depth;in float turn;in vec3 normal;uniform vec4 opt;uniform vec2 span;out vec4 frag;
+void main(){
+if(depth>opt.w)discard;
+float b=smoothstep(span.x,span.y,depth);
+vec3 c=mix(vec3(1.,.74,.44),vec3(.39,.92,.84),smoothstep(.0,.48,b));
+c=mix(c,vec3(.24,.48,.84),smoothstep(.46,1.,b));
+if(opt.y>1.5){
+ vec3 n=normalize(normal);
+ float l=max(0.,dot(n,normalize(vec3(-.6,-.65,.85))));
+ c*=.42+.74*l+.13*abs(n.y);
+}else{
+ float r=length(gl_PointCoord-.5);if(r>.5)discard;
+ if(opt.y>.5)c=.63+.37*cos(vec3(.1,2.2,4.3)+turn*2.39);
+ c*=1.-.26*smoothstep(.22,.51,r);
+}
+frag=vec4(c,1.);}`);
+gl.linkProgram(pr);if(!gl.getProgramParameter(pr,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pr));gl.useProgram(pr);gl.enable(gl.DEPTH_TEST)
+const U=k=>gl.getUniformLocation(pr,k);
+const fmt=n=>n.toLocaleString('cs-CZ');
+const root='/api/dashboard/lidar/archive/'+scanId+'/';
+async function get(name){
+ const r=await fetch(root+name,{cache:'no-store',redirect:'error'});
+ if(!r.ok)throw Error('Archiv · HTTP '+r.status);
+ return r;
+}
+const office=scanId==='20261226T020748Z-c0b3d651';
+el('title').textContent=scanId.slice(6,8)+'. '+scanId.slice(4,6)+'. '+scanId.slice(0,4)+' · '+scanId.slice(-8);
+const meta=await get('metadata.json').then(r=>r.json()).catch(()=>({}));
+const response=await get('scan.ply'),reader=response.body.getReader(),dec=new TextDecoder();
+let rows=0,all,cols,n,header='',pending='',bytes=0,turns=[],cor=[],end=0,at=0;
+const length=Number(response.headers.get('Content-Length'));
+let sign=office?1:meta.flip_z?-1:1;
+function parse(line){
+ if(!all){
+  header+=line+'\n';
+  if(header.length>16384)throw Error('Chybí hlavička PLY');
+  if(line.trim()!=='end_header')return;
+  const h=header.match(/element vertex (\d+)/);
+  if(!h||!header.includes('format ascii 1.0'))throw Error('Očekávám textový scan.ply z ORBISu');
+  n=Number(h[1]);
+  if(!n||n>25000000)throw Error('Neočekávaný počet bodů v PLY');
+  cols=header.split(/element vertex \d+/)[1].split('element ')[0].trim().split('\n').filter(l=>l.startsWith('property ')).map(l=>l.trim().split(/\s+/).pop());
+  if(cols.slice(0,3).join()!=='x,y,z')throw Error('Neočekávané souřadnice PLY');
+  if(Array.isArray(meta.pass_counts)&&meta.pass_counts.every(i=>Number.isSafeInteger(i)&&i>=0)&&meta.pass_counts.reduce((a,b)=>a+b,0)===n){
+   turns=meta.pass_counts;end=turns[0];
+   cor=turns.map((_,i)=>{const a=Number(meta.alignment?.[i]?.deg||0)*Math.PI/180;return [Math.cos(a),Math.sin(a)]});
+  }
+  all=new Float32Array(4*n);return;
+ }
+ if(!line.trim())return;
+ if(rows>=n)throw Error('Nesouhlasí počet bodů');
+ const xyz=line.trim().split(/\s+/),x=+xyz[0],y=+xyz[1],z=+xyz[2];
+ if(!Number.isFinite(x+y+z)||xyz.length!==cols.length)throw Error('Neúplný řádek PLY');
+ while(turns.length&&rows>=end)end+=turns[++at];
+ const c=cor[at]?.[0]??1,s=cor[at]?.[1]??0;
+ const i=4*rows++;all[i]=x*c-y*s;all[i+1]=x*s+y*c;all[i+2]=z*sign;all[i+3]=at;
+}
+let last=0;
+while(true){
+ const {done,value}=await reader.read();if(done)break;
+ bytes+=value.length;
+ const lines=(pending+dec.decode(value,{stream:true})).split('\n');pending=lines.pop();
+ if(pending.length>16384)throw Error('Neočekávaný formát PLY');
+ for(const line of lines)parse(line);
+ if(performance.now()-last>90){
+  message('Načítám '+fmt(rows)+' bodů · '+(bytes/1e6).toFixed(1)+' MB'+(length?' z '+(length/1e6).toFixed(1)+' MB':''),length?bytes/length:null);
+  await pause();last=performance.now();
+ }
+}
+if(pending)parse(pending);
+if(!all||rows!==n)throw Error('Přenos skončil předčasně · '+fmt(rows)+' bodů');
+message('Připravuji 3D pohled…');await pause();
+const available=turns.length>1;
+el('info').textContent=fmt(n)+' bodů · '+(available?turns.length+' průjezdů':'Chybí rozpis jednotlivých otáček')+' · '+scanId;
+turns.forEach((_,i)=>pass.add(new Option('Otáčka '+(i+1),i)));
+const storage='orbis-crops-v1-'+scanId,book=el('names');
+let saved=[];
+try{saved=JSON.parse(localStorage.getItem(storage)||'[]');if(!Array.isArray(saved))saved=[]}catch{}
+function bookmarks(){book.length=1;saved.forEach((b,i)=>book.add(new Option(b.name,i)))}
+bookmarks();
+let a=0,e=0,w=1,dx=0,dy=0,pixel=1,m=0,cam=1,region=0,picking=false,origin=null,filters=[],current,mesh,center,extent,span,limit,selected=0;
+let pts=gl.createBuffer(),surface=gl.createBuffer();
+const hands=new Map();let pinch=0;
+function mark(sel,i){document.querySelectorAll(sel+' button').forEach((b,j)=>b.classList.toggle('on',i===j))}
+function tip(s){el('tip').textContent=s}
+function project(A,E){
+ const c=Math.cos(A),s=Math.sin(A),h=Math.cos(E),l=Math.sin(E);
+ return [[c,s,0],[-s*l,c*l,h],[-s*h,c*h,-l]];
+}
+function dot(row,x,y,z){return row[0]*x+row[1]*y+row[2]*z}
+function cropFilter(left,right,bottom,top){
+ const basis=project(a,e),offset=basis.map(b=>dot(b,...center));
+ return {basis,lo:[left+offset[0],bottom+offset[1],-1e5],hi:[right+offset[0],top+offset[1],limit+offset[2]]};
+}
+function inside(x,y,z){
+ if(region){
+  const u=-.57358*x+.81915*y,v=.81915*x+.57358*y;
+  if(region===1){if(!(u>-.34&&u<1.05&&v>-.27&&v<1.12&&z>-.58&&z<.14))return false}
+  else if(!(u>.15&&u<.95&&v>.12&&v<1.09&&z>-.535&&z<.1))return false;
+  if(region===3&&!(z>-.25&&v>.48&&y>.52))return false;
+ }
+ for(const f of filters)for(let k=0;k<3;k++){
+  const d=dot(f.basis[k],x,y,z);if(d<f.lo[k]||d>f.hi[k])return false;
+ }
+ return true;
+}
+function rebuild(){
+ const crop=region||filters.length,arr=crop?new Float32Array(all.length):all;
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];
+ let j=0;
+ for(let i=0;i<all.length;i+=4){
+  if(crop&&!inside(all[i],all[i+1],all[i+2]))continue;
+  for(let k=0;k<3;k++){const d=all[i+k];lo[k]=Math.min(lo[k],d);hi[k]=Math.max(hi[k],d);if(crop)arr[j+k]=d}
+  if(crop)arr[j+3]=all[i+3];j+=4;
+ }
+ if(!j)return false;
+ current=arr.subarray(0,j);mesh=null;m=0;pass.value=-1;
+ center=lo.map((x,k)=>(x+hi[k])/2);
+ extent=lo.map((x,k)=>hi[k]-x);
+ span=Math.max(.02,Math.hypot(...extent)*.51);
+ gl.bindBuffer(gl.ARRAY_BUFFER,pts);gl.bufferData(gl.ARRAY_BUFFER,current,gl.STATIC_DRAW);
+ home();return true;
+}
+function home(){
+ [a,e]=[[0,0],[.82,.15],[Math.PI/2,0],[0,Math.PI/2]][cam];
+ if(office&&region<2){a=[2.19,2.38,.96,2.19][cam];if(cam===1)e=.085}
+ if(office&&region>=2&&cam===0)a=.25;
+ w=Math.max(.04,...extent)*1.28;dx=dy=0;cut.value=100;
+ sz.value=w<.6?6:w<1.5?4:w<4?2:1.75;
+ if(office&&!filters.length){
+  const pre=[[-.16,.90,-.34,3.55,1.02,1],[.08,.44,-.21,1.55,.61,2],[.097,.708,-.237,.91,.29,4],[.181,.816,-.108,.391,.142,7]][region];
+  center=pre.slice(0,3);w=pre[3];sz.value=pre[5];
+ }
+ sync();draw()
+}
+function draw(){
+ if(!current)return;
+ const r=Math.min(devicePixelRatio,2),W=Math.round(v.clientWidth*r),H=Math.round(v.clientHeight*r);
+ if(!W||!H)return;
+ if(v.width!==W||v.height!==H){v.width=W;v.height=H}
+ const s=1.9*Math.min(W,H*(office&&!filters.length&&region<2?1.38:1))/w;pixel=2*r/s;
+ gl.viewport(0,0,W,H);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const k=m===2?6:4,count=m===2?mesh.length/6:current.length/4;
+ gl.bindBuffer(gl.ARRAY_BUFFER,m===2?surface:pts);
+ gl.enableVertexAttribArray(0);gl.enableVertexAttribArray(1);
+ gl.vertexAttribPointer(0,3,gl.FLOAT,false,k*4,0);gl.vertexAttribPointer(1,k-3,gl.FLOAT,false,k*4,12);
+ gl.uniform4f(U('view'),a,e,s/W,s/H);gl.uniform3f(U('center'),...center);gl.uniform2f(U('pan'),dx,dy);
+ const depth=project(a,e)[2],range=extent.reduce((s,x,i)=>s+Math.abs(depth[i])*x/2,.001);
+ limit=cut.value==100?1e4:range*(cut.value/50-1);
+ const palette=office&&!filters.length?[1.02,.61,.29,.142][region]:Math.max(.01,range*.8);
+ gl.uniform4f(U('opt'),sz.value*r,m,+pass.value,limit);gl.uniform2f(U('span'),-palette,palette);
+ gl.drawArrays(m===2?gl.TRIANGLES:gl.POINTS,0,count);
+ stats.textContent=(m===2?'Odhad · '+fmt(count/3)+' trojúhelníků':fmt(+pass.value<0?count:selected)+' bodů')+(cut.value<100?' před řezem':'');
+ const meters=[.001,.002,.005,.01,.02,.05,.1,.2,.5,1,2,5,10,20,50].filter(x=>x/pixel<104).pop()||.001;
+ $('#bar span').textContent=meters>=1?meters+' m':(meters*100).toLocaleString('cs')+' cm';$('#rule').style.width=meters/pixel+'px';
+ $('output').textContent=cut.value+' %';
+}
+function sync(){
+ mark('#views',filters.length?-1:region);mark('#modes',m);mark('#cams',cam);
+ pass.disabled=!available||m===2;sz.disabled=m===2;$('#modes button:nth-child(2)').disabled=!available;
+ el('undo').disabled=!filters.length;el('pick').classList.toggle('on',picking);
+ $('.legend').innerHTML=m===1?'Barva podle otáčky':'Blízko<span id="grad"></span>Daleko';
+ tip(picking?'Táhni obdélník kolem objektu. Výběr zahrne všechny otáčky až po nastavenou hloubku.':m===2?'Odhad povrchu · všechny otáčky. Mezery označují chybějící nebo nesouvislá data.':'Otočení tažením · kolečko přibližuje · Shift + tah posouvá · Výřez izoluje detail.')
+}
+// Polar range map. Median per ray cell, then edge-aware smoothing.
+async function relief(){
+ const cols=420,rows=210,N=cols*rows,g=2*Math.PI/cols;
+ const first=new Int32Array(N).fill(-1),next=new Int32Array(current.length/4),radii=new Float32Array(next.length);
+ let last=0;
+ for(let i=0;i<next.length;i++){
+  const j=i*4,x=current[j],y=current[j+1],z=current[j+2],d=Math.hypot(x,y,z);
+  if(!d)continue;
+  const col=(Math.round(Math.atan2(x,y)/g)+cols)%cols;
+  const row=Math.min(rows-1,Math.floor(Math.acos(z/d)/g)),key=row*cols+col;
+  radii[i]=d;next[i]=first[key];first[key]=i;
+  if((i&65535)===0&&performance.now()-last>80){message('Skládám povrch…',.65*i/next.length);await pause();last=performance.now()}
+ }
+ const radius=new Float32Array(N),coord=new Float32Array(N*3),values=[];
+ for(let i=0;i<N;i++)if(first[i]>=0){
+  values.length=0;for(let j=first[i];j>=0;j=next[j])values.push(radii[j]);
+  values.sort((a,b)=>a-b);radius[i]=values[(values.length-1)>>1]
+ }
+ message('Počítám osvětlení…',.75);await pause();
+ const neighbor=(i,x,y)=>i-i%cols+y*cols+((i%cols+x+cols)%cols);
+ for(let i=0;i<N;i++)if(radius[i]){
+  let s=0,w=0;
+  for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++){
+   const d=radius[neighbor(i,x,y)];if(!d)continue;
+   const f=Math.exp(-.32*(x*x+y*y)-.5*((d-radius[i])/.03)**2);
+   s+=f*d;w+=f
+  }
+  const theta=i%cols*g,phi=(Math.floor(i/cols)+.5)*g,d=s/w;
+  coord[i*3]=d*Math.sin(theta)*Math.sin(phi);coord[i*3+1]=d*Math.cos(theta)*Math.sin(phi);coord[i*3+2]=d*Math.cos(phi)
+ }
+ const out=new Float32Array(N*36);let k=0;
+ function triangle(i,j,l){
+  if(!radius[i]||!radius[j]||!radius[l])return;
+  if(Math.max(radius[i],radius[j],radius[l])-Math.min(radius[i],radius[j],radius[l])>.037)return;
+  i*=3;j*=3;l*=3;
+  const ax=coord[j]-coord[i],ay=coord[j+1]-coord[i+1],az=coord[j+2]-coord[i+2];
+  const bx=coord[l]-coord[i],by=coord[l+1]-coord[i+1],bz=coord[l+2]-coord[i+2];
+  let x=ay*bz-az*by,y=az*bx-ax*bz,z=ax*by-ay*bx,n=Math.hypot(x,y,z);
+  if(!n)return;
+  if(x*coord[i]+y*coord[i+1]+z*coord[i+2]>0)n=-n;
+  for(const off of [i,j,l]){
+   out[k++]=coord[off];out[k++]=coord[off+1];out[k++]=coord[off+2];
+   out[k++]=x/n;out[k++]=y/n;out[k++]=z/n
+  }
+ }
+ for(let i=0;i<N-cols;i++){
+  const r=neighbor(i,1,0),b=i+cols,d=r+cols;
+  if(radius[i]&&radius[d]&&(!radius[b]||!radius[r]||Math.abs(radius[i]-radius[d])<Math.abs(radius[b]-radius[r]))){
+   triangle(i,r,d);triangle(i,d,b)
+  }else{triangle(i,r,b);triangle(b,r,d)}
+ }
+ if(!k)return false;
+ mesh=out.subarray(0,k);
+ gl.bindBuffer(gl.ARRAY_BUFFER,surface);gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STATIC_DRAW);return true
+}
+function group(id,fn){document.querySelectorAll(id+' button').forEach((b,i)=>b.onclick=()=>fn(i))}
+if(office)for(const text of ['Stůl','Postava','Hlava']){
+ const btn=document.createElement('button');btn.textContent=text;el('views').append(btn)
+}
+function flipTo(value){if(value!==sign){for(let i=2;i<all.length;i+=4)all[i]*=-1;sign=value}}
+group('#views',i=>{if(office)flipTo(1);region=i;filters=[];book.value='';cam=i===3?0:1;picking=false;rebuild()});
+group('#cams',i=>{cam=i;home()});
+group('#modes',async i=>{
+ if(i===2){
+  if(!mesh){
+   message('Počítám reliéf…');await pause();
+   const ok=await relief();el('wait').hidden=true;
+   if(!ok){tip('Pro reliéf chybí dost sousedních bodů. Zvětši výřez.');return}
+  }
+  pass.value=-1;
+ }
+ m=i;sync();draw()
+});
+pass.onchange=()=>{
+ selected=0;for(let i=3;i<current.length;i+=4)if(current[i]===+pass.value)selected++;
+ draw()
+};
+el('reset').onclick=()=>{pass.value=-1;home()};
+el('flip').onclick=()=>{
+ if(region||filters.length){tip('Nejdřív otevři celý sken. Obrácení osy změní souřadnice výřezu.');return}
+ flipTo(-sign);rebuild()
+};
+el('pick').onclick=()=>{picking=!picking;sync()};
+el('undo').onclick=()=>{filters.pop();book.value='';rebuild()};
+el('save').onclick=()=>{
+ const name=prompt('Název výřezu')?.trim().slice(0,40);if(!name)return;
+ const item={name,region,filters,sign,a,e,w,dx,dy,size:sz.value,cut:cut.value,cam};
+ const list=[...saved.filter(x=>x.name!==name),item];
+ if(saved.some(b=>b.name===name)&&!confirm('Přepsat výřez '+name+'?'))return;
+ try{localStorage.setItem(storage,JSON.stringify(list));saved=list;bookmarks();book.value=saved.length-1;tip('Uloženo v tomto prohlížeči.')}catch{tip('Prohlížeč nepovolil uložení.')}
+};
+book.onchange=()=>{
+ if(book.value==='')return;
+ const b=saved[+book.value];
+ flipTo(b.sign);cam=b.cam;region=b.region;filters=structuredClone(b.filters);picking=false;
+ if(!rebuild()){filters=[];region=0;rebuild();tip('Výřez neobsahuje body.');return}
+ ({a,e,w,dx,dy}=b);sz.value=b.size;cut.value=b.cut;draw()
+};
+el('del').onclick=()=>{
+ if(book.value===''){tip('Vyber uložený výřez.');return}
+ if(!confirm('Smazat pouze uložený výřez z tohoto prohlížeče?'))return;
+ const list=saved.filter((_,i)=>i!==+book.value);
+ try{localStorage.setItem(storage,JSON.stringify(list));saved=list;bookmarks()}catch{tip('Nelze upravit úložiště.')}
+};
+el('export').onclick=()=>{
+ const data=new ArrayBuffer(current.length/4*12),dv=new DataView(data),dir=project(a,e)[2];
+ let j=0;
+ for(let i=0;i<current.length;i+=4){
+  if(+pass.value>=0&&current[i+3]!==+pass.value)continue;
+  if(dot(dir,current[i]-center[0],current[i+1]-center[1],current[i+2]-center[2])>limit)continue;
+  for(let k=0;k<3;k++,j+=4)dv.setFloat32(j,current[i+k],true)
+ }
+ if(!j){tip('Prázdný výběr.');return}
+ const head='ply\nformat binary_little_endian 1.0\ncomment ORBIS '+scanId+' metres\nelement vertex '+j/12+'\nproperty float x\nproperty float y\nproperty float z\nend_header\n';
+ const link=document.createElement('a');link.download=scanId+'-vyrez.ply';
+ link.href=URL.createObjectURL(new Blob([head,new Uint8Array(data,0,j)]));link.click();setTimeout(()=>URL.revokeObjectURL(link.href),30000)
+};
+const box=el('box');
+function point(o){const rect=v.getBoundingClientRect();return [o.clientX-rect.left,o.clientY-rect.top]}
+function rectangle(o){
+ const [x,y]=point(o),[X,Y]=origin;
+ return [Math.min(X,x),Math.min(y,Y),Math.abs(X-x),Math.abs(Y-y)]
+}
+v.onpointerdown=o=>{
+ if(origin)return;
+ v.setPointerCapture(o.pointerId);
+ if(picking){origin=point(o);return}
+ hands.set(o.pointerId,[o.clientX,o.clientY])
+};
+v.onpointerup=o=>{
+ if(!origin)return;
+ const [x,y,b,h]=rectangle(o);origin=null;box.hidden=true;
+ if(b<5||h<5)return;
+ const l=(x-v.clientWidth/2)*pixel-dx,top=(v.clientHeight/2-y)*pixel-dy;
+ filters.push(cropFilter(l,l+b*pixel,top-h*pixel,top));picking=false;
+ if(!rebuild()){filters.pop();sync();tip('Ve výřezu nejsou body. Zkus větší oblast.');return}
+ book.value=''
+};
+v.onlostpointercapture=o=>{hands.delete(o.pointerId);pinch=0;origin=null;box.hidden=true};
+function zoom(f){w=Math.max(.025,Math.min(200,w*f));draw()}
+v.onpointermove=o=>{
+ if(origin){
+  const [x,y,b,h]=rectangle(o);box.hidden=false;
+  Object.assign(box.style,{left:x+'px',top:y+'px',width:b+'px',height:h+'px'});return
+ }
+ if(!hands.has(o.pointerId))return;
+ const [X,Y]=hands.get(o.pointerId);hands.set(o.pointerId,[o.clientX,o.clientY]);
+ const h=o.clientX-X,j=o.clientY-Y;
+ if(hands.size===2){
+  const [l,r]=hands.values(),d=Math.hypot(l[0]-r[0],l[1]-r[1]);if(pinch&&d)zoom(pinch/d);pinch=d;return
+ }
+ if(o.shiftKey){dx+=h*pixel;dy-=j*pixel}
+ else{a+=h*.007;e=Math.min(1.571,Math.max(-1.571,e+j*.007));mark('#cams',-1)}
+ draw()
+};
+v.onwheel=o=>{o.preventDefault();zoom(Math.exp(o.deltaY*.001))};
+el('wait').hidden=true;rebuild();new ResizeObserver(draw).observe(v);
+}
+start().catch(fail)
+</script></html>

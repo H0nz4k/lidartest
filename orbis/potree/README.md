@@ -34,3 +34,17 @@ Přesný čas konce měření skener neukládá. Dřívější výsledky nemají
 Otevřené Potree kontroluje novou verzi po 15 sekundách a zachová pohled.
 Diagnostika na HUB2: `python3 ~/.local/lib/orbis-potree/status.py`.
 Pozastavení přepočtů a aktualizací panelu: `sudo systemctl disable --now orbis-potree.timer`.
+
+## 3D detail jednoho skenu
+
+Na HUB2 s aktivní mapou Potree spusť z kořene repozitáře
+`python3 orbis/install-domain.py && sudo python3 orbis/install-domain.py --apply`.
+Po obnovení /lidar otevři Projekty a u skenu zvol 3D detail.
+Prohlížeč s WebGL 2 čte přímo archivní ASCII scan.ply (nejvýše 25 milionů bodů,
+podle dostupné paměti). Funguje i před spojením s mapou. Otáčky vyžadují
+odpovídající metadata.
+
+Vyber Výřez a táhni obdélník. Otoč pohled a zopakuj výběr pro omezení hloubky.
+Uložené výřezy zůstávají v daném prohlížeči. Export PLY stáhne body výběru.
+Reliéf odhaduje povrch z pohledu skeneru. Překryté části mohou chybět.
+Předvolby Stůl, Postava a Hlava mají souřadnice konkrétního kancelářského skenu.
