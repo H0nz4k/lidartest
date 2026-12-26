@@ -1,4 +1,12 @@
-# Historie ORBIS Studio a AI
+# Historie ORBIS
+
+## 4.1.0 · 26. 12. 2026
+
+- [Společný instalátor](https://github.com/H0nz4k/lidartest/commit/658355f536ba8426cf2b0386a4d74dfe9a472635) přes stávající aktualizátor 1.1.0 zahrnuje MSI, dashboard HUB2 a software RPi. Instalátor AI a Studia vychází z 4.0.1. Adresa aktualizačního příkazu se nemění.
+- SHA-256 balíčku je `b3edff10256245622e4285a93f0b4ac81171b6e8bfadb6a808302b2969d77bae`.
+- [Zdroj skeneru](https://github.com/H0nz4k/lidartest/tree/984fd2d28fa3fedf1a4bfb11ad26fdb12b9dbb9d/orbis) zahrnuje panel 1.3.1, server, web, nástroje skenování a stávající přenosový modul. Kontrola SHA-256 jednotlivých souborů, dvě kontroly klidového stavu, záloha a obnova při chybě výměny. Bez restartu RPi. Změna panelu a serveru se projeví při příštím startu.
+- Ověřeno na kopii zdrojů v izolaci pro oba spouštěče UART HOLD 360°, včetně opakování, blokace skenováním, selhání SSH při nasazení HUB2 a obnovení původních souborů po chybě zápisu RPi. Testy test-compute.py a test-web-projects.py prošly. SSH, hardware a CUDA byly při integrační zkoušce simulovány. Skutečné nasazení není ověřeno.
+- Nutný je přímý přístup MSI přes SSH na HUB2 i RPi. Jednotlivé stroje nemají společný návrat změn. Podrobnosti jsou v [návodu](README.md).
 
 ## 4.0.1 · 26. 12. 2026
 
