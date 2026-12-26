@@ -1,37 +1,36 @@
-"""Offline checks for the optional Compute readiness check in the generated server."""
+"""Generate both launcher families and verify offline completion without GPIO."""
 import ast
-import json
-import runpy
-import tempfile
 from pathlib import Path
-from unittest.mock import patch,MagicMock
+import runpy
+import shutil
+import tempfile
+from unittest.mock import Mock
 
 root=Path(__file__).resolve().parents[1]
-generate=runpy.run_path(str(root/'orbis/panel/__main__.py'))['add_hold']
-code=generate((root/'hanzscan/tools/rpi_scan_server.py').read_text())
-compile(code,'server','exec')
-tree=ast.parse(code)
-[fn]=[f for f in tree.body if getattr(f,'name','')=='compute_available']
-exec(compile(ast.Module(body=[fn],type_ignores=[]),'test','exec'))
-with tempfile.TemporaryDirectory() as tmp, patch('pathlib.Path.home',return_value=Path(tmp)), patch('http.client.HTTPConnection') as conn:
-    scan=MagicMock()
-    scan.path=Path(tmp)
-    scan.csv=scan.path/'points.csv'
-    scan.meta={'points':300,'passes':3}
-    for path in (scan.csv,scan.path/'scan.ply'):
-        path.write_text('data')
-    assert not compute_available(scan)
-    config=scan.path/'.config/orbis/compute-ip'
-    config.parent.mkdir(parents=True)
-    config.write_text('192.168.1.3')
-    resp=conn.return_value.getresponse.return_value
-    resp.status=200
-    good=dict(ready=True,backend='CUDA · AUTO',waiting=0,step='volno')
-    for change in (dict(ready=False),dict(backend='CUDA'),dict(waiting=1),dict(step='Filtruji'),{}):
-        resp.read.return_value=json.dumps({**good,**change}).encode()
-        assert compute_available(scan)==(not change)
-    resp.status=403
-    assert not compute_available(scan)
-    conn.side_effect=TimeoutError
-    assert not compute_available(scan)
-print("Compute readiness OK")
+panel=runpy.run_path(str(root/'orbis/panel/__main__.py'))
+for hold in (False,True):
+    for defer in (False,True):
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('scripts/start-rpi-v12.sh','tools/rpi_scan_server.py','web/rpi.html'):
+                dest=Path(tmp)/'hanzscan'/name
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(root/'hanzscan'/name,dest)
+            panel['prepare'](tmp,defer,'/dev/serial0',hold)
+            [server]=list((Path(tmp)/'hanzscan/tools').glob('orbis*server.py'))
+            [launcher]=list((Path(tmp)/'hanzscan/scripts').glob('start-orbis*.sh'))
+            assert server.name in launcher.read_text() and 'rpi_scan_server.py' not in launcher.read_text()
+            code=server.read_text()
+            compile(code,str(server),'exec')
+            tree=ast.parse(code)
+            sweep=next(n for n in ast.walk(tree) if isinstance(n,ast.FunctionDef) and n.name=='run_sweep')
+            calls=[ast.unparse(n.func) for n in ast.walk(sweep) if isinstance(n,ast.Call)]
+            assert not set(calls)&{'compute_available','scan.filter_cloud','write_color','estimate_csv'}
+            assert calls.count('scan.finish')==1
+            start=code.index('                    if status=="complete":\n                        scan.meta.update(orbis_target=')
+            end=code.index('                    scan.finish(status,error)',start)
+            import textwrap
+            for status in ('complete','stopped','error'):
+                scan=Mock(meta={})
+                exec(textwrap.dedent(code[start:end]),dict(scan=scan,status=status))
+                assert (scan.meta.get('compute_post')=='auto-v1')==(status=='complete')
+print('Offline ORBIS OK')

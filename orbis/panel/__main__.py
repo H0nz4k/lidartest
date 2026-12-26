@@ -973,44 +973,26 @@ class ScanFile:''')
                     self.send(web_projects(ctrl.args.data,data))
                     return
                 if self.path=="/api/heartbeat":""")
-    edit('class ScanFile:',"""
-def compute_available(scan):
-    # The status request carries no scan data.
-    from http.client import HTTPConnection
-    from ipaddress import IPv4Address
-    conn=None
-    try:
-        host=IPv4Address((Path.home()/'.config/orbis/compute-ip').read_text().strip())
-        if not host.is_private or host.is_loopback or host.is_link_local:
-            return False
-        if not 20<=scan.meta["points"]<=25000000 or not 1<=scan.meta["passes"]<=100:
-            return False
-        if any(not 0<p.stat().st_size<=2*1024**3 for p in (scan.csv,scan.path/'scan.ply')):
-            return False
-        conn=HTTPConnection(str(host),4001,timeout=1.5)
-        conn.request('GET','/api/dashboard/compute/status',headers={'Cache-Control':'no-cache'})
-        response=conn.getresponse()
-        if response.status!=200:
-            return False
-        d=json.loads(response.read(4096))
-        return (d.get('ready') is True and d.get('backend') in ('CUDA · AUTO','CPU · AUTO')
-                and d.get('waiting')==0 and d.get('step') in ('volno','hotovo','chyba'))
-    except Exception:
-        return False
-    finally:
-        if conn:
-            conn.close()
+    return remote_only(s)
 
 
-class ScanFile:""")
-    edit('                        for phase in ["Zarovnávám","Barvím",filtering]:',"""
-                        phases=["Zarovnávám","Barvím",filtering]
-                        if not self.cancel.is_set() and compute_available(scan):
-                            scan.meta["compute_post"]="msi-v1"
-                            notes.append("Barvení a filtraci převezme MSI po přenosu na HUB2.")
-                            phases=[]
-                        for phase in phases:""")
-    return s
+def remote_only(source):
+    # Mark the raw job before finish() publishes metadata and the atomic PLY.
+    # Refuse to build if the upstream sweep completion path changes.
+    begin='                    scan.finish(status,error)\n                    if status=="complete":\n                        notes=[]'
+    end='                        scan.save()\n'
+    if source.count(begin)!=1:
+        raise ValueError('Neznámá verze dokončení skenu')
+    left,body=source.split(begin)
+    phases,sep,right=body.partition(end)
+    if not sep or any(phases.count(call)!=1 for call in ('estimate_csv(', 'write_color(', 'scan.filter_cloud(')):
+        raise ValueError('Neznámá verze filtrace')
+    return left+'''                    if status=="complete":
+                        scan.meta.update(orbis_target="compute",compute_post="auto-v1",processing="",
+                                         filter_note="Uloženo pro zpracování na MSI nebo HUB2.")
+                    scan.finish(status,error)
+'''+right
+
 
 def prepare(root,defer,serial,hold=False):
     root=Path(root).resolve()
@@ -1026,25 +1008,19 @@ def prepare(root,defer,serial,hold=False):
         target=target.with_name(target.stem+'-uart.sh')
         changed=changed.replace('/dev/ttyUSB0',serial)
     files={}
-    if defer:
-        backend=root/'hanzscan/tools/rpi_scan_server.py'
-        s=backend.read_text()
-        for old,new in [
-          ('settings.one_way=data.get("one_way",False)','settings.one_way=data.get("one_way",False)\n        settings.orbis_hub=data.get("orbis_hub") is True'),
-          ('mode="continuous",passes=0,passes_requested=len(positions),one_way=args.one_way,','mode="continuous",passes=0,passes_requested=len(positions),one_way=args.one_way,\n                orbis_target="hub2" if args.orbis_hub else "local",'),
-          ('if status=="complete":\n                        notes=[]','if status=="complete" and not args.orbis_hub:\n                        notes=[]')]:
-            if s.count(old)!=1:sys.exit('Jiná verze serveru. Režim HUB2 nepřipraven.')
-            s=s.replace(old,new)
+    backend=root/'hanzscan/tools/rpi_scan_server.py'
+    if not hold:
+        s=remote_only(backend.read_text())
         compile(s,str(backend),'exec')
         files[backend.with_name('orbis_scan_server.py')]=s
         changed=changed.replace('rpi_scan_server','orbis_scan_server')
     if hold:
         backend=root/'hanzscan/tools/rpi_scan_server.py'
-        body=add_hold(s if defer else backend.read_text())
+        body=add_hold(backend.read_text())
         name='orbis_hub_hold_server' if defer else 'orbis_hold_server'
         compile(body,str(backend),'exec')
         files={backend.with_name(name+'.py'):body}
-        changed=changed.replace('orbis_scan_server' if defer else 'rpi_scan_server',name)
+        changed=changed.replace('rpi_scan_server',name)
         target=target.with_name(target.stem+'-hold.sh')
     files[target]=changed
     for path,content in files.items():
