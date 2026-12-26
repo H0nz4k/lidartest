@@ -96,3 +96,28 @@ posuvníkem Řez. Export PLY nadále stahuje body. Měření přepíná na body.
   a vrstevnice s maskou pro neproměřené oblasti.
 - Model. Doplnit síťový export GLB pro Blender s jednotkami, osami a původem.
   Export PLY už podporuje body i síť.
+
+### Lokální ICP v jednom skenu
+
+1. Vyber Výřez a táhni kolem jednoho pevného objektu. Otoč pohled a druhým
+   výřezem odstraň pozadí. Kliknutí na Lokální ICP bez výřezu spustí výběr.
+   U skenu 0737640d můžeš rovnou použít předvolbu U stolu · 03–07.
+2. Zapni Lokální ICP. Urči rozsah celých otáček a způsob rozdělení.
+   Poloviny rozdělí každou otáčku podle pořadí bodů v PLY, takže při nerovnoměrné
+   hustotě nemusí odpovídat dvěma přesným půlotáčkám. Skupiny oddělí první
+   a druhou část rozsahu celých otáček. Nutná jsou platná metadata pass_counts.
+3. Klikni na Dopasovat. Porovnej Před a Po ze dvou úhlů. Skupiny přepnou
+   mezi hloubkou a barvami A (zelená reference) a B (růžová pohyblivá část).
+   Medián je obousměrná vzdálenost k nejbližšímu sousedu na stejném vzorku,
+   na kterém se poloha hledala. I nesprávná poloha může skóre zlepšit.
+4. Export PLY stáhne aktuální stav zvoleného rozsahu s aktivním řezem.
+   Pro konečný výsledek zvol Po a Řez 100 %. Vrátit originál obnoví celý
+   výřez. Vypnutím Lokálního ICP nebo zavřením Studia náhled zanikne.
+   V archivu ani v projektu se souřadnice nemění.
+
+Výpočet probíhá lokálně v prohlížeči. Limit je 600 000 bodů ve zvoleném
+rozsahu výřezu a nejméně 50 bodů v každé skupině. Z každé se vybere až
+5 000 bodů. V 50 iteracích ICP používá nejbližší sousedy do 30 cm,
+ponechá 84 % nejbližších párů a odhadne posun XYZ a otočení kolem osy Z.
+Výsledná transformace se použije na všechny vybrané body B. Neřeší změny
+tvaru, nezávislý pohyb více částí ani kalibraci přístroje.

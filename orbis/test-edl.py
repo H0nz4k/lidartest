@@ -85,5 +85,41 @@ with sync_playwright() as pw:
     check('překřížené')
     assert not errors, errors
     print('PASS: selected points, plane, height, area, perimeter, volume and crossed edges')
+    # Two passes of a synthetic surface with a known 8 mm displacement.
+    def plane(dx):
+        return [f'{x/20+dx} {x*z/500} {z/20}' for x in range(-10,11) for z in range(-8,9)]
+    pts=plane(0)+plane(.008)
+    ply=ply.split('element vertex')[0]+f'element vertex {len(pts)}\nproperty float x\nproperty float y\nproperty float z\nend_header\n'+'\n'.join(pts)
+    page.route('**/metadata.json',lambda route:route.fulfill(json={'pass_counts':[len(pts)//2]*2}))
+    page.reload()
+    page.locator('#wait').wait_for(state='hidden')
+    camera('Zepředu')
+    page.locator('#local').click()
+    r=page.locator('canvas').bounding_box()
+    page.mouse.move(r['x']+r['width']*.38,r['y']+r['height']*.25)
+    page.mouse.down()
+    page.mouse.move(r['x']+r['width']*.62,r['y']+r['height']*.75)
+    page.mouse.up()
+    page.locator('#local').click()
+    page.locator('#split').select_option('turn')
+    page.locator('#solve').click()
+    page.locator('#compare').wait_for(state='visible',timeout=8000)
+    assert '8 mm → 0 mm' in page.locator('#quality').inner_text()
+    def export():
+        with page.expect_download() as file:page.locator('#export').click()
+        return file.value.path().read_bytes().split(b'end_header\n')[1]
+    page.locator('#before').click()
+    old=export()
+    page.locator('#after').click()
+    new=export()
+    assert len(old)==len(new)<12*len(pts)
+    assert old[:len(old)//2]==new[:len(new)//2] and old!=new
+    page.locator('#restore').click()
+    assert old==export()
+    page.locator('#local').click()
+    page.locator('#undo').click()
+    assert len(export())==12*len(pts)
+    assert not errors,errors
+    print('PASS: local ICP selection, preview, export and exact restore')
     browser.close()
     print('PASS: EDL strength, depth edges and original render')
