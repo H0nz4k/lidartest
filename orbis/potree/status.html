@@ -18,7 +18,7 @@
 #ob-log #ob-summary{margin:8px 0}
 @media(max-width:620px){#ob-log article{display:block}#ob-log article>div:last-child{text-align:left}}
 </style>
-<div class="ob-head"><strong id="ob-title">Stav skenů</strong><button class="button" type="button" id="ob-close">Zavřít</button></div>
+<div class="ob-head"><strong id="ob-title"><img data-hanzscan alt="" width="24" height="24" style="vertical-align:middle;margin-right:6px" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIj4KPHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0iIzA1MTIxZSIvPgo8cGF0aCBmaWxsPSIjMDg2MzY2IiBkPSJNNCA4IDE2IDNsMTIgNS0xMiA1WiIvPgo8cGF0aCBmaWxsPSIjMTc0ODU4IiBkPSJNNCA4djhsMTIgNHYtN1oiLz4KPHBhdGggZmlsbD0iIzA4MzMzYiIgZD0iTTI4IDh2OGwtMTIgNHYtN1oiLz4KPHBhdGggc3Ryb2tlPSIjNTJmZmYwIiBzdHJva2Utd2lkdGg9IjEuNyIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZD0iTTQgMTZWOGwxMi01IDEyIDV2OE00IDhsMTIgNSAxMi01TTE2IDEzdjciLz4KPHBhdGggc3Ryb2tlPSIjZmZiNjI5IiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZmlsbD0ibm9uZSIgZD0ibTEgMTUgMTUgNSAxNS01Ii8+CjxwYXRoIHN0cm9rZT0iI2ZmZTQ5NCIgZmlsbD0ibm9uZSIgZD0ibTEgMTQuNiAxNSA1IDE1LTUiLz4KPHBhdGggc3Ryb2tlPSIjMjhmMmRmIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBkPSJNNSAyMGgwbTUgMmgwbTYgMmgwbTYtMmgwbTUtMmgwTTUgMjRoMG01IDJoMG02IDJoMG02LTJoMG01LTJoMCIvPgo8L3N2Zz4K">Stav skenů</strong><button class="button" type="button" id="ob-close">Zavřít</button></div>
 <div class="ob-tools"><label for="ob-select">Projekt</label><select id="ob-select"></select><a class="ob-link" id="ob-view" hidden>Otevřít Potree ↗</a></div>
 <p id="ob-message" role="status"></p><div id="ob-summary"></div><p id="ob-sync" role="status">Načítám stav HUB2…</p>
 <p>Skeny podle začátku měření. Výběr zde mění pouze pohled na HUB2. Časy platí pro Prahu. Čas u párování označuje první zjištění výsledku. Pomlčka znamená chybějící údaj.</p>
@@ -27,6 +27,15 @@
 <script>
 (()=>{
  const by=id=>document.getElementById('ob-'+id),button=by('open'),dialog=by('log');
+ // Keep the dashboard's own favicon outside the LiDAR view.
+ const icon=document.createElement('link');
+ icon.rel='icon';icon.type='image/svg+xml';icon.href=by('title').querySelector('img').src;
+ function syncIcon(){
+  if(location.hash==='#lidar'||location.pathname==='/lidar'){
+   if(!icon.isConnected)document.head.append(icon)
+  }else icon.remove()
+ }
+ addEventListener('hashchange',syncIcon);syncIcon();
  const clock=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
  const time=t=>t?clock.format(new Date(t*1000)):'—';
  const names={pending:'Čeká na párování',review:'Ke kontrole',mapped:'Napárováno',error:'Chyba',excluded:'Vyřazeno',archive:'Archiv'};

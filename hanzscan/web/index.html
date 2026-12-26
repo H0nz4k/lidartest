@@ -2,7 +2,7 @@
 <html lang="cs">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HanzScan 3D</title>
+<link data-hanzscan rel="icon" type="image/svg+xml" sizes="any" href="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIj4KPHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0iIzA1MTIxZSIvPgo8cGF0aCBmaWxsPSIjMDg2MzY2IiBkPSJNNCA4IDE2IDNsMTIgNS0xMiA1WiIvPgo8cGF0aCBmaWxsPSIjMTc0ODU4IiBkPSJNNCA4djhsMTIgNHYtN1oiLz4KPHBhdGggZmlsbD0iIzA4MzMzYiIgZD0iTTI4IDh2OGwtMTIgNHYtN1oiLz4KPHBhdGggc3Ryb2tlPSIjNTJmZmYwIiBzdHJva2Utd2lkdGg9IjEuNyIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZD0iTTQgMTZWOGwxMi01IDEyIDV2OE00IDhsMTIgNSAxMi01TTE2IDEzdjciLz4KPHBhdGggc3Ryb2tlPSIjZmZiNjI5IiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZmlsbD0ibm9uZSIgZD0ibTEgMTUgMTUgNSAxNS01Ii8+CjxwYXRoIHN0cm9rZT0iI2ZmZTQ5NCIgZmlsbD0ibm9uZSIgZD0ibTEgMTQuNiAxNSA1IDE1LTUiLz4KPHBhdGggc3Ryb2tlPSIjMjhmMmRmIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBkPSJNNSAyMGgwbTUgMmgwbTYgMmgwbTYtMmgwbTUtMmgwTTUgMjRoMG01IDJoMG02IDJoMG02LTJoMG01LTJoMCIvPgo8L3N2Zz4K"><title>HanzScan 3D</title>
 <style>
 :root{color-scheme:dark;--bg:#0b1118;--panel:#111d27;--line:#283c49;--muted:#9bb0bd;--accent:#56cbb3;--text:#e3edf3}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,sans-serif}
@@ -21,7 +21,7 @@ button:disabled{opacity:.42;cursor:not-allowed}button.primary{background:var(--a
 </head>
 <body>
 <main>
-<header><h1>HanzScan 3D</h1><small id="connection">Připojování…</small></header>
+<header><h1><img data-hanzscan alt="" width="24" height="24" style="vertical-align:middle;margin-right:6px" src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAzMiAzMiIgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIj4KPHJlY3Qgd2lkdGg9IjMyIiBoZWlnaHQ9IjMyIiByeD0iOCIgZmlsbD0iIzA1MTIxZSIvPgo8cGF0aCBmaWxsPSIjMDg2MzY2IiBkPSJNNCA4IDE2IDNsMTIgNS0xMiA1WiIvPgo8cGF0aCBmaWxsPSIjMTc0ODU4IiBkPSJNNCA4djhsMTIgNHYtN1oiLz4KPHBhdGggZmlsbD0iIzA4MzMzYiIgZD0iTTI4IDh2OGwtMTIgNHYtN1oiLz4KPHBhdGggc3Ryb2tlPSIjNTJmZmYwIiBzdHJva2Utd2lkdGg9IjEuNyIgZmlsbD0ibm9uZSIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZD0iTTQgMTZWOGwxMi01IDEyIDV2OE00IDhsMTIgNSAxMi01TTE2IDEzdjciLz4KPHBhdGggc3Ryb2tlPSIjZmZiNjI5IiBzdHJva2Utd2lkdGg9IjIuNCIgc3Ryb2tlLWxpbmVqb2luPSJyb3VuZCIgZmlsbD0ibm9uZSIgZD0ibTEgMTUgMTUgNSAxNS01Ii8+CjxwYXRoIHN0cm9rZT0iI2ZmZTQ5NCIgZmlsbD0ibm9uZSIgZD0ibTEgMTQuNiAxNSA1IDE1LTUiLz4KPHBhdGggc3Ryb2tlPSIjMjhmMmRmIiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBkPSJNNSAyMGgwbTUgMmgwbTYgMmgwbTYtMmgwbTUtMmgwTTUgMjRoMG01IDJoMG02IDJoMG02LTJoMG01LTJoMCIvPgo8L3N2Zz4K">HanzScan 3D</h1><small id="connection">Připojování…</small></header>
 <section class="status">
 <div class="metric"><small>LiDAR</small><b id="sensor">—</b></div>
 <div class="metric"><small>Úhel základny</small><b id="angle">—</b></div>
