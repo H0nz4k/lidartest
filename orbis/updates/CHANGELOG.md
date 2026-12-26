@@ -1,5 +1,12 @@
 # Historie ORBIS
 
+## 4.5.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `81fdc0073fc30eae2499dc095c27f40e68dc01f4 ORBIS-All-4.5.0.sh 8607f8af00a4008cf29ce680255a420b9dd64be38cd2e09b509fc55195b7296b`
+- Web skeneru předává ID skenu tlačítkům Studio a ORBIS. HUB2 otevře odpovídající archivní PLY, bez ID nejnovější dostupný. Nedostupný sken nabídne opakování a výběr jiného. Ve 3D Studiu je výběr skenů a odkaz na tentýž sken v lokálním Studiu.
+- Program HUB2 1.1.0 aktualizuje známou verzi 1.0.0 po jednom potvrzení sudo. Oprávnění a pravidlo sudoers beze změny. Vyžaduje dosah na hostitele HUB2 z prohlížeče v LAN, port 4001. Zpět se přechází přes lidar.local:8768. Soubory a úpravy se tlačítky nepřenášejí.
+- Publikováno a ověřeno stažení, simulace instalace, opakování, zálohy i chyb. Chromium s lokálními daty, deset šířek, cílový, poslední, chybějící a neplatný sken, zobrazení 105 361 bodů a přepnutí skenu. Fyzická zařízení a živá LAN dosud neověřeny.
+
 ## 4.4.1 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `867316000be48984a817f8dc04699d71906c23e7 ORBIS-All-4.4.1.sh 16998ea3353b64cf5e7e5b83eb644f151ea15e6cb34bc14ecbe6ca364f74fe02`
