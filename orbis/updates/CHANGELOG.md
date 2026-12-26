@@ -1,5 +1,11 @@
 # Historie ORBIS
 
+## 4.2.1 · 26. 12. 2026
+
+- Instalátor 907f20a1533c28e340cbe1d5e472eb77d215994b · SHA-256 `69ee3459a9f4b7ab8ae5d8062940dd105c6c7984f2205ca300cff499d2914fac`. Při přítomnosti pravidla 99-orbis-reboot vynechá sudo -v. Samotný restart nadále vynucuje sudo -n. Server API zůstává 4.2.0. HUB2 beze změny.
+- Nastavení SSH 1.0.0 · 6883c04b8e342d9b96c4c17e531e13ea8678faa2 · SHA-256 `cd085f8c3470c8acf091902a84ca1a92b956774861eec7297cd8cb4de20597d6`. Jednorázově vyžaduje přístup bird a sudo, podrobnosti a omezení v README.
+- Publikováno a ověřeno stažením. Simulace zahrnula opakování nastavení SSH, aktualizaci bez sudo -v, aktivní sken, chybu spojení a rollback. SSH server, sudoers a restart na fyzickém RPi dosud neověřeny.
+
 ## 4.2.0 · 26. 12. 2026
 
 - [Instalátor MSI + HUB2 + RPi](https://github.com/H0nz4k/lidartest/commit/ced57bf51e711a03402f52fb51f8f77ace93c044) přes aktualizátor 1.1.0. SHA-256 je `a7c95346d7f2d0e21a6db681ba2c943bf13f4ac4347f32b2439158c93f38607c`.
