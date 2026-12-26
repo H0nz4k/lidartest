@@ -1,7 +1,11 @@
-<button type="button" class="button" id="ob-open" aria-haspopup="dialog">Stav skenů</button>
+<button type="button" class="button" id="ob-open" aria-haspopup="dialog">Projekty · Stav skenů</button><a id="ob-map" class="button" href="/lidar/zahrada/">Potree · Zahrada</a>
 <dialog id="ob-log" aria-labelledby="ob-title">
 <style>
 #ob-log{color:#f3f5f7;background:#101c26;border:1px solid #48616c;border-radius:16px;padding:18px;width:min(860px,92vw);max-height:85dvh;box-sizing:border-box;margin:auto;font:14px/1.5 system-ui;text-align:left;white-space:normal;overflow:auto;color-scheme:dark}
+#ob-log .ob-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+#ob-log select,#ob-log .ob-move,#ob-log .ob-link{background:#193241;color:#e3f6fa;font:inherit;border:1px solid #47707f;padding:6px 10px;border-radius:8px;cursor:pointer;text-decoration:none}
+#ob-log .ob-move{font-size:13px;margin-top:6px}
+#ob-log .ob-link[hidden],#ob-map[hidden]{display:none!important}
 #ob-log::backdrop{background:#030712ab}
 #ob-log .ob-head,#ob-log article{display:flex;align-items:center;justify-content:space-between;gap:12px}
 #ob-log .ob-head{position:sticky;top:-18px;background:#101c26;padding:8px 0}
@@ -15,8 +19,9 @@
 @media(max-width:620px){#ob-log article{display:block}#ob-log article>div:last-child{text-align:left}}
 </style>
 <div class="ob-head"><strong id="ob-title">Stav skenů</strong><button class="button" type="button" id="ob-close">Zavřít</button></div>
-<div id="ob-summary"></div><p id="ob-sync" role="status">Načítám stav HUB2…</p>
-<p>Posledních 30 skenů podle začátku měření. Časy platí pro Prahu. Čas u párování označuje první zjištění výsledku. Pomlčka znamená chybějící údaj.</p>
+<div class="ob-tools"><label for="ob-select">Projekt</label><select id="ob-select"></select><a class="ob-link" id="ob-view" hidden>Otevřít Potree ↗</a></div>
+<p id="ob-message" role="status"></p><div id="ob-summary"></div><p id="ob-sync" role="status">Načítám stav HUB2…</p>
+<p>Skeny podle začátku měření. Výběr zde mění pouze pohled na HUB2. Časy platí pro Prahu. Čas u párování označuje první zjištění výsledku. Pomlčka znamená chybějící údaj.</p>
 <div id="ob-list"></div>
 </dialog>
 <script>
@@ -25,17 +30,60 @@
  const clock=new Intl.DateTimeFormat('cs-CZ',{timeZone:'Europe/Prague',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
  const time=t=>t?clock.format(new Date(t*1000)):'—';
  const names={pending:'Čeká na párování',review:'Ke kontrole',mapped:'Napárováno',error:'Chyba',excluded:'Vyřazeno',archive:'Archiv'};
- const builds={ready:'Připraveno',building:'Přepočítávám',queued:'Čeká na přepočet',error:'Přepočet selhal'};
+ const builds={empty:'Bez mapy',ready:'Připraveno',building:'Přepočítávám',queued:'Čeká na přepočet',error:'Přepočet selhal'};
  function add(parent,tag,text){
   const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
  }
+ const title=k=>({garden:'Zahrada',dum:'Dům',dilna:'Dílna',les:'Les',solo:'Samostatné'})[k]||'Projekt '+k.slice(1).toUpperCase();
+ const url=k=>'/lidar/zahrada/'+(k==='garden'?'':'p/'+k+'/');
+ let project='garden',catalog=[],moving=null;
+ try{project=localStorage.getItem('orbis-project')||'garden'}catch{}
+ const select=by('select');
+ select.onchange=()=>{
+  project=select.value;
+  try{localStorage.setItem('orbis-project',project)}catch{}
+  by('list').replaceChildren();by('summary').textContent='Načítám…';by('view').hidden=by('map').hidden=true;
+  by('message').textContent='';poll();
+ };
+ function move(row,r){
+  const btn=add(row,'button','Přesunout…');btn.type='button';btn.className='ob-move';
+  btn.onclick=()=>{
+   const dest=document.createElement('select');dest.setAttribute('aria-label','Cílový projekt');
+   dest.add(new Option('Vyber cíl…',''));
+   for(const k of catalog)if(k!==project)dest.add(new Option(title(k),k));
+   btn.replaceWith(dest);moving=dest;dest.focus();
+   dest.onchange=async()=>{
+    const target=dest.value,source=project;
+    if(!target||!confirm('Přesunout '+r.id.slice(-8)+' z projektu '+title(source)+' do '+title(target)+'? HUB2 znovu vyhodnotí zařazení do mapy.')){
+     dest.replaceWith(btn);moving=null;return;
+    }
+    dest.disabled=true;
+    try{
+     const response=await fetch('/lidar/zahrada/move',{method:'POST',headers:{'Content-Type':'application/json','X-Orbis':'move'},redirect:'error',body:JSON.stringify({id:r.id,source,target})});
+     if(response.status!==202)throw Error();
+     by('message').textContent='Přesun '+r.id.slice(-8)+' do '+title(target)+' byl zadán. Čekám na přepočet.';
+     btn.disabled=true;btn.textContent='Přesouvám…';
+    }catch{by('message').textContent='Přesun se nezdařil. Obnov stránku a zkontroluj projekt.'}
+    finally{dest.replaceWith(btn);moving=null}
+   };
+   dest.onblur=()=>{if(!dest.value){dest.replaceWith(btn);moving=null}};
+  };
+ }
  function draw(s){
+  if(moving?.isConnected)return;
+  for(const a of [by('view'),by('map')]){
+   a.hidden=!s.key;a.href=url(project);
+  }
+  by('map').textContent='Potree · '+title(project);
+  if(by('message').textContent.startsWith('Přesun ')&&!s.scans.some(r=>by('message').textContent.includes(r.id.slice(-8))))by('message').textContent='Sken přesunut. Stav párování ověř v cílovém projektu.';
   const stale=Date.now()/1000-s.checked>100;
   const latest=s.scans[0];
   const badge=stale?'Starší údaje':s.build==='error'?'Chyba Potree':s.transfer?s.transfer.percent+' %':s.review?s.review+' ke kontrole':latest?names[latest.stage]:'';
-  button.textContent='Stav skenů'+(badge?' · '+badge:'');
+  button.textContent='Projekty'+(badge?' · '+badge:'');
   button.toggleAttribute('data-warn',!!s.review||stale||s.build==='error');
   by('summary').textContent='Mapa · '+(s.mapped??'—')+' stanovišť  /  '+s.review+' ke kontrole  /  Potree · '+builds[s.build]+' · '+s.stations+' stanovišť · '+s.points.toLocaleString('cs-CZ')+' bodů · vydáno '+time(s.published);
+  if(project==='solo')by('summary').textContent='Pouze archiv · '+s.scans.length+' skenů · bez párování';
+  else if(!s.key&&s.build==='empty')by('summary').textContent='První platný 360° sken založí mapu. Ke kontrole · '+s.review;
   by('sync').textContent=(stale?'Starší údaje · ':'')+'Kontrola '+time(s.checked)+' · Poslední úspěšná synchronizace '+time(s.sync)+(s.transfer?' · Přenos '+s.transfer.percent+' %':'');
   const list=by('list');list.replaceChildren();
   if(!latest)add(list,'p','HUB2 zatím nemá žádný sken.');
@@ -47,21 +95,36 @@
    const b=add(right,'b',(names[r.stage]||r.stage)+(r.result_at?' · '+time(r.result_at):''));
    b.toggleAttribute('data-warn',['review','error'].includes(r.stage));
    if(r.reason)add(right,'small',r.reason);
+   const file=add(left,'a','Stáhnout PLY');file.href='/api/dashboard/lidar/archive/'+encodeURIComponent(r.id)+'/scan.ply';file.download=r.id+'.ply';file.style.cssText='color:#71e4cd;margin-right:10px;font-size:13px';
+   if(r.id.slice(0,16)>'20261225T072652Z')move(left,r);
    add(right,'small',r.included?'Součást Potree':r.stage==='mapped'?'Čeká na Potree':r.stage==='archive'?'Původní archiv':'Mimo Potree');
   }
  }
- let busy=false;
+ let seq=0;
  async function poll(){
-  if(busy||document.hidden||(!dialog.open&&!button.getClientRects().length))return;
-  busy=true;
+  if(document.hidden||(!dialog.open&&!button.getClientRects().length))return;
+  const ticket=++seq;
   try{
-   const r=await fetch('/lidar/zahrada/status.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(9000)});
-   if(!r.ok)throw Error();
-   draw(await r.json());
+   async function load(key){
+    const r=await fetch(url(key)+'status.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(9000)});
+    if(!r.ok)throw Error();
+    return r.json();
+   }
+   const main=await load('garden');
+   if(ticket!==seq)return;
+   catalog=main.projects||['garden'];
+   if(!catalog.includes(project))project='garden';
+   if(Array.from(select.options,o=>o.value).join()!==catalog.join()){
+    select.replaceChildren(...catalog.map(k=>new Option(title(k),k)));
+   }
+   select.value=project;
+   const data=project==='garden'?main:await load(project);
+   if(ticket===seq)draw(data);
   }catch{
-   button.textContent='Stav skenů · nedostupný';button.setAttribute('data-warn','');
+   if(ticket!==seq)return;
+   button.textContent='Projekty · nedostupné';button.setAttribute('data-warn','');
    by('sync').textContent='Stav HUB2 nelze obnovit. Zobrazené údaje mohou být starší.';
-  }finally{busy=false}
+  }
  }
  button.onclick=()=>{dialog.showModal();poll()};
  by('close').onclick=()=>dialog.close();

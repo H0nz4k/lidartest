@@ -24,7 +24,7 @@ def assets(dest,cache):
     for name in ('index.html','viewer.js'):shutil.copyfile(HERE/name,dest/name)
 
 import fcntl,json,time
-from status import ROOT,KEY,active,read,report
+from status import PROJECT,paths,ROOT,KEY,active,read,report
 
 def put(path,text):
     with tempfile.NamedTemporaryFile(mode='w',dir=path.parent,delete=False) as f:
@@ -36,7 +36,7 @@ def fingerprint(seed,root,state):
         s=p.stat()
         return [s.st_size,s.st_mtime_ns,s.st_ino]
     from status import ID
-    entries=[identity(seed)]
+    entries=[identity(seed)] if seed else []
     for k,v in sorted(state.items()):
         if v['status']!='mapped':continue
         if not ID.fullmatch(k):raise ValueError(k)
@@ -60,21 +60,26 @@ def prune(out,current):
     for p in old[1:]:
         if time.time()-p.stat().st_mtime>900:shutil.rmtree(p)
 
-def refresh(root,seed,cache):
-    out=root/'.orbis/potree'
+def refresh(root,seed,cache,project='garden'):
+    work,out=paths(root,project)
+    if out.resolve()!=out or work.resolve()!=work:raise ValueError('Neočekávaná cesta')
     out.mkdir(parents=True,exist_ok=True)
     if out.resolve()!=out:raise ValueError('Neočekávaná cesta')
     def publish(stage):
-        data=report(root)
+        data=report(root,project)
         data['build']=stage
         put(out/'status.json',json.dumps(data,ensure_ascii=False))
     with (out/'lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX)
         try:
-            state=read(root/'.orbis/map.json')
+            state=read(work/'map.json')
             old,meta=active(out)
-            if meta.get('accepted') and not (root/'.orbis/map.json').exists():
+            if meta.get('accepted') and not (work/'map.json').exists():
                 raise RuntimeError('Chybí map.json')
+            if not seed and not any(v.get('status')=='mapped' for v in state.values()):
+                (out/'active').unlink(missing_ok=True)
+                publish('empty')
+                return ''
             sig=fingerprint(seed,root,state)
             if old and meta and (out/old/'.generated').is_file() and (out/old/'.generated').read_text()==sig:
                 publish('ready')
@@ -88,7 +93,7 @@ def refresh(root,seed,cache):
                 assets(dest,cache)
                 convert(seed,root,dest,state)
                 validate(dest)
-                if fingerprint(seed,root,read(root/'.orbis/map.json'))!=sig:
+                if fingerprint(seed,root,read(work/'map.json'))!=sig:
                     publish('queued')
                     print('Mapa se změnila, opakuji v příštím cyklu.')
                     return old
@@ -114,4 +119,12 @@ if __name__=='__main__':
     seed=Path(sys.argv[1]).expanduser() if len(sys.argv)>1 else (
          Path(config.read_text()) if config.exists() else Path.home()/'HanzScan-01-09-ICP.ply')
     if not seed.is_file():seed=next((ROOT/'maps').glob('*HanzScan-01-09-ICP.ply'),seed)
-    refresh(ROOT,seed,Path.home()/'.cache/orbis-potree')
+    cache=Path.home()/'.cache/orbis-potree'
+    failed=[]
+    for project in read(ROOT/'.orbis/projects.json') or ['garden']:
+        if not PROJECT.fullmatch(project):raise ValueError('Projekt')
+        try:refresh(ROOT,seed if project=='garden' else None,cache,project)
+        except Exception as exc:
+            print(project,repr(exc),flush=True)
+            failed.append(project)
+    if failed:raise SystemExit('Selhal převod: '+', '.join(failed))

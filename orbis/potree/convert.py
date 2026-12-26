@@ -15,12 +15,13 @@ def header(f):
     return lines,count
 
 def sources(seed,root,state=None):
-    with seed.open('rb') as f:
-        lines,n=header(f)
-        props=[l.split()[1:] for l in lines if l.startswith('property ')]
-        if 'format binary_little_endian 1.0' not in lines or props!=[['float',c] for c in 'xyz']+[['uchar',c] for c in ('red','green','blue')] or seed.stat().st_size!=f.tell()+15*n:
-            raise ValueError('Vyžadována původní binární mapa 01–09 (XYZ + RGB)')
-        yield seed,n,f.tell(),None
+    if seed is not None:
+        with seed.open('rb') as f:
+            lines,n=header(f)
+            props=[l.split()[1:] for l in lines if l.startswith('property ')]
+            if 'format binary_little_endian 1.0' not in lines or props!=[['float',c] for c in 'xyz']+[['uchar',c] for c in ('red','green','blue')] or seed.stat().st_size!=f.tell()+15*n:
+                raise ValueError('Vyžadována původní binární mapa 01–09 (XYZ + RGB)')
+            yield seed,n,f.tell(),None
     db=root/'.orbis/map.json'
     if state is None:state=json.loads(db.read_text()) if db.exists() else {}
     for k,item in sorted(state.items()):
@@ -98,8 +99,8 @@ def convert(seed,root,dest,state=None):
     def box(b):return dict(zip(('lx','ly','lz','ux','uy','uz'),[*lo,*b]))
     meta=dict(version='1.7',octreeDir='data',points=n,boundingBox=box(lo+side),tightBoundingBox=box(hi),
               hierarchyStepSize=16,pointAttributes=['POSITION_CARTESIAN','COLOR_PACKED'],scale=scale,
-              spacing=side/128,projection='',stations=8+len(files),height=np.percentile(pos[:,2],[2,98]).tolist(),
-              center=np.median(pos,0).tolist(),accepted=[x[0].parent.name for x in files[1:]])
+              spacing=side/128,projection='',stations=(8 if seed is not None else 0)+len(files),height=np.percentile(pos[:,2],[2,98]).tolist(),
+              center=np.median(pos,0).tolist(),accepted=[x[0].parent.name for x in files[int(seed is not None):]])
     (dest/'cloud.js').write_text(json.dumps(meta))
     print(n,'bodů',len(nodes),'uzlů',flush=True)
 

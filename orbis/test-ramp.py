@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory() as d:
         api=Api()
         panel=ui['Panel'](api,home)
         panel.tick(0)
-        for k in (6,6,i):
+        for k in (7,6,i):
             panel.pos[panel.page]=k
             panel.frame({},0)
             panel.click(0)

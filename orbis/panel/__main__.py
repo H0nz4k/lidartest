@@ -3,7 +3,7 @@ import argparse, queue, json, secrets, shutil, subprocess, signal, urllib.reques
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from math import sin,cos,radians,hypot,atan2,degrees
-VERSION='1.2.6'
+VERSION='1.3.0'
 PANEL='Panel v'+VERSION
 now=time.monotonic
 BG='#05121e';FG='#effaff';M='#60f5cb';B='#63caff';Y='#ffc66a';R='#ff8875';P='#122c40';G='#94b3c9'
@@ -281,7 +281,10 @@ import tempfile
 MENU=['Skenovat','Vodováha','Profily','Skeny','Připojení','Diagnostika','Nastavení','Systém']
 MODES=('standard','gentle','extra')
 LABELS=('Standardní','Jemný','Extra jemný')
-DEFAULT=dict(start_mode='standard',profile='',delay=5,reverse=False,tolerance=.5,field=False)
+PROJECTS={'garden':'Zahrada','dum':'Dům','dilna':'Dílna','les':'Les','solo':'Samostatný sken'}
+def project_name(key):
+    return PROJECTS.get(key,'Projekt '+key[1:].upper())
+DEFAULT=dict(project='garden',custom=[],start_mode='standard',profile='',delay=5,reverse=False,tolerance=.5,field=False)
 def archive(root):
     data=[]
     for f in sorted(root.glob('*/metadata.json'),reverse=True):
@@ -306,6 +309,9 @@ class Panel:
             for key,default in DEFAULT.items():
                 if type(cfg.get(key)) is type(default):self.cfg[key]=cfg[key]
         except (ValueError,AttributeError,OSError):pass
+        import re
+        self.cfg['custom']=[k for k in self.cfg['custom'] if isinstance(k,str) and re.fullmatch('p[a-f0-9]{8}',k)]
+        if self.cfg['project'] not in [*PROJECTS,*self.cfg['custom']]:self.cfg['project']='solo'
         if self.cfg['start_mode'] not in MODES:self.cfg['start_mode']='standard'
         if self.cfg['delay'] not in (0,3,5,10):self.cfg['delay']=5
         if self.cfg['tolerance'] not in (.3,.5,1.):self.cfg['tolerance']=.5
@@ -398,10 +404,14 @@ class Panel:
                     else:self.notify('Server nedostupný')
     def entries(self):
         p=self.page;c=self.cfg
-        if p=='home':return 'HLAVNÍ MENU',MENU,reason(self.s) or 'Připraveno  ·  360°'
+        label=project_name(c['project'])
+        if p=='projects':
+            names=[('● ' if k==c['project'] else '')+project_name(k) for k in [*PROJECTS,*c['custom']]]
+            return 'PROJEKTY',names+['+ Nový projekt','Zpět'],'Platí i po vypnutí'
+        if p=='home':return 'HLAVNÍ MENU',[MENU[0],'Projekt · '+label,*MENU[1:]],reason(self.s) or 'Připraveno  ·  360°'
         if p=='scan':
             name,b=self.items[self.sel]
-            return name,['Terénní série' if c['field'] else 'Spustit sken','Změnit profil','Vodováha','Odklad   '+str(c['delay'])+' s','Zpět'],'Rozjezd · '+LABELS[MODES.index(c['start_mode'])]
+            return name,['Terénní série' if c['field'] else 'Spustit sken','Změnit profil','Vodováha','Odklad   '+str(c['delay'])+' s','Zpět'],'Projekt · '+label
         if p=='profiles':
             i=self.pos[p]
             return 'PROFILY TOČNY',[n for n,_ in self.items]+['Zpět'],desc(self.items[i][1],c['start_mode']) if i<len(self.items) else 'Zpět'
@@ -410,7 +420,7 @@ class Panel:
         if p=='ramp':
             items=[('●  ' if c['start_mode']==key else '    ')+label for key,label in zip(MODES,LABELS)]
             return 'ROZJEZD',items+['Zpět'],('Původní nastavení','S-křivka · 1 200 µkroků','S-křivka · 1 500 µkroků','Beze změny')[self.pos[p]]
-        if p=='archive':return 'SKENY  /  PRAHA',[r[0] for r in self.records]+['Zpět'],f'{len(self.records)} uložených na Pi'
+        if p=='archive':return 'SKENY · '+label,[r[0] for r in self.records]+['Zpět'],f'{len(self.records)} uložených na Pi'
         if p=='system':return 'SYSTÉM',['Informace','Restart panelu','Zpět'],PANEL
     def ask(self,action):
         self.action=action;self.yes=False;self.page='question'
@@ -449,9 +459,26 @@ class Panel:
         p=self.page;i=self.pos[p];c=self.cfg
         if p=='home':
             self.from_scan=False
+            if i==1:
+                self.page='projects';self.pos['projects']=[*PROJECTS,*c['custom']].index(c['project']);return
+            if i>1:i-=1
             if i in (0,2):self.load();self.pos['scan']=0
-            if i==3:self.records=archive(self.home/'hanzscan-data');self.pos['archive']=0
+            if i==3:self.records=[r for r in archive(self.home/'hanzscan-data') if r[1].get('orbis_project','garden')==c['project']];self.pos['archive']=0
             self.page=['scan','level','profiles','archive','net','hw','settings','system'][i]
+        elif p=='projects':
+            keys=[*PROJECTS,*c['custom']]
+            if i>len(keys):self.back();return
+            old=c.copy()
+            if i==len(keys):
+                key='p'+secrets.token_hex(4)
+                c['custom']=[*c['custom'],key]
+            else:key=keys[i]
+            c['project']=key
+            try:self.save()
+            except OSError:
+                self.cfg=old
+                raise
+            self.series=False;self.page='home';self.pos['home']=0
         elif p=='profiles' and i<len(self.items):
             self.sel=i;c['profile']=self.items[i][0];self.save()
             self.pos['scan']=0;self.page='scan'
@@ -530,7 +557,7 @@ class Panel:
             action=self.action
             if action in ('start','series'):
                 name,b=self.items[self.sel]
-                s.update(title=name,lines=['Volná dráha 360°?','Nula a kabely ověřeny?',desc(b,self.cfg['start_mode'])],action='Přejít na vodováhu' if action=='series' else 'Potvrdit start')
+                s.update(title=project_name(self.cfg['project']),lines=['Volná dráha 360°?','Nula a kabely ověřeny?',desc(b,self.cfg['start_mode'])],action='Přejít na vodováhu' if action=='series' else 'Potvrdit start')
             elif action=='motor':
                 s.update(title='Test rozjezdu',lines=[LABELS[MODES.index(self.cfg['start_mode'])],'Volná dráha 45° vpravo?','Bez skenu · bez návratu'],action='Spustit test')
             elif action=='hold':s.update(title='Zapnout HOLD?',lines=['Hlava se může pohnout.','Zkontroluj volnou osu.'],action='Držet hlavu')
@@ -542,10 +569,10 @@ class Panel:
             a=s.get('level')
             if a:s.update(tilt=(a['roll'],a['pitch']))
             s['tolerance']=self.cfg['tolerance']
-            if p=='field':s.update(name=self.items[self.sel][0],warning=self.warning(),station=self.station,delay=self.cfg['delay'])
+            if p=='field':s.update(name=project_name(self.cfg['project']),warning=self.warning(),station=self.station,delay=self.cfg['delay'])
         elif p=='count':
             left=max(0,self.deadline-t)
-            s.update(name=self.items[self.sel][0],seconds=math.ceil(left),progress=1-min(1,left/max(1,self.cfg['delay'])))
+            s.update(name=project_name(self.cfg['project']),seconds=math.ceil(left),progress=1-min(1,left/max(1,self.cfg['delay'])))
         elif p=='run':
             left=(s.get('sweep') or {}).get('remaining_s')
             s['eta']=s.get('processing') or {'saving':'Ukládám','stopping':'Zastavuji'}.get(s.get('state')) or (f'Zbývá {int(left)//60}:{int(left)%60:02}' if left!=None else 'Měření')
@@ -559,7 +586,7 @@ class Panel:
             p='info';s.update(title='Konec ukázky' if self.demo else 'Uloženo na Pi',rows=[('Stanoviště',self.station-1),('Bodů',s.get('points',0)),('Profil',self.items[self.sel][0])],footer='Další stanoviště →')
         elif p=='record':
             stamp,a,mb=self.records[self.pos['archive']];p='info'
-            s.update(title=stamp,rows=[('Bodů',a.get('points','—')),('Průjezdy',a.get('passes','—')),('Filtr',a.get('filter_mode','—')),('PLY',f'{mb:.1f} MiB'),('Cíl',a.get('orbis_target','—'))],footer=a['id'])
+            s.update(title=stamp,rows=[('Bodů',a.get('points','—')),('Průjezdy',a.get('passes','—')),('Filtr',a.get('filter_mode','—')),('PLY',f'{mb:.1f} MiB'),('Projekt',project_name(a.get('orbis_project','garden')))],footer=a['id'])
         elif p=='about':
             p='info';s.update(title='ORBIS  ·  3D LiDAR',rows=[('Panel',VERSION),('Server',s.get('state','—')),('STEP',s.get('step_engine','—')),('Kroků / ot.',s.get('steps_per_rev','—')),('SPI','0 / CE0')],footer='HanzZillion')
         if (self.down and self.down[1]==self.page and t-self.down[0]>=.25
@@ -794,6 +821,16 @@ def add_hold(s):
     edit('        server.serve_forever()', '''        if motor and not a.limits:
             ctrl.change_hold(True)
         server.serve_forever()''')
+    edit('        self.meta = dict(meta,id=self.path.name,status="partial",slices=0,points=0)', """        self.meta = dict(meta,id=self.path.name,status="partial",slices=0,points=0)
+        # Freeze the selection before the first write, including web starts.
+        import re as project_re
+        from pathlib import Path as ProjectPath
+        try:
+            project=json.loads((ProjectPath.home()/'.config/orbis/panel.json').read_text()).get('project','garden')
+            if not isinstance(project,str) or not project_re.fullmatch('garden|dum|dilna|les|solo|p[a-f0-9]{8}',project):project='solo'
+        except FileNotFoundError:project='garden'
+        except (ValueError,OSError,AttributeError):project='solo'
+        self.meta['orbis_project']=project""")
     return s
 
 def prepare(root,defer,serial,hold=False):

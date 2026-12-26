@@ -30,7 +30,7 @@ def test(home):
         with patch.object(http.client,'HTTPConnection',lambda host,port,**kw:real(host,server.server_port,**kw)),patch.object(x,'ScanFile',side_effect=AssertionError):
             p=ui['Panel'](ui['API'](),home)
             p.tick(time.monotonic())
-            p.pos['home']=6;p.click(0)
+            p.pos['home']=7;p.click(0)
             for mode in ('standard','gentle','extra','extra'):
                 p.pos['settings']=6;p.click(0);p.pos['ramp']=ui['MODES'].index(mode);p.click(0)
                 p.event(1,0);p.click(0)

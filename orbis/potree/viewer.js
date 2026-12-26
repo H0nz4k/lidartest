@@ -65,6 +65,9 @@ async function start(){
   checking=true;
   try{
    const s=await (await get('../status.json',{cache:'no-store',signal:AbortSignal.timeout(9000)})).json();
+   const title=({garden:'Zahrada',dum:'Dům',les:'Les',dilna:'Dílna'})[s.project]||'Projekt '+(s.project||'').slice(1).toUpperCase();
+   $('project').textContent=title;document.title=title+' · ORBIS';
+   if(!s.key){location.replace('/lidar');return}
    $('update').textContent=s.build==='error'?'Přepočet selhal':s.build==='building'?'Přepočítávám…':
     Date.now()/1000-s.checked>95?'Stav zastaralý':s.review+' ke kontrole';
    if(/^[a-f0-9]{20}$/.test(s.key)&&s.key!==location.pathname.split('/').at(-2)){

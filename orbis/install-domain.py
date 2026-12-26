@@ -93,11 +93,78 @@ RECOVER = """
                 '</script>', 1)
 """
 
+V2=ROUTES
+V1=V2[:V2.index("            if target=='status.json':")]+V2[V2.index("            if not target:"):]
+ROUTES=V2.replace("if base.resolve()!=base or not (base/'active').is_file():","if base.resolve()!=base:").replace(
+    "            if target=='status.json':", """            prefix='/lidar/zahrada/'
+            if target.startswith('p/'):
+                match=patterns.fullmatch('p/(dum|les|dilna|solo|p[a-f0-9]{8})/(.*)',target)
+                if not match:return self.send_content(b'{}','application/json',404)
+                project,target=match.groups()
+                base=base/'p'/project
+                prefix+='p/'+project+'/'
+                if base.resolve()!=base:return self.send_content(b'{}','application/json',404)
+            if target=='status.json':""").replace(
+    '            if not target:',"""            if not (base/'active').is_file():
+                return self.send_content(b'{}','application/json',404)
+            if not target:""").replace("'/lidar/zahrada/'+key","prefix+key")
+
+POST="""
+        # ORBIS projects 1
+        if self.path=='/lidar/zahrada/move':
+            from dashboard_birds_access import authorized
+            import fcntl as lockops, re as rx, json as codec, tempfile as temps, os as system
+            from pathlib import Path as File
+            def reject(code):return self.send_content(b'{}','application/json',code)
+            host=self.headers.get('Host')
+            if (not authorized(self,controls=True) or not host or self.headers.get_all('Host')!=[host]
+                or self.headers.get_all('Origin') not in (['https://'+host],['http://'+host])
+                or self.headers.get('Sec-Fetch-Site') not in (None,'same-origin')
+                or self.headers.get('Content-Type')!='application/json'
+                or self.headers.get('Transfer-Encoding') or self.headers.get('X-Orbis')!='move'):
+                return reject(403)
+            try:
+                lengths=self.headers.get_all('Content-Length')
+                if not lengths or len(lengths)!=1 or not 1<=int(lengths[0])<=512:return reject(400)
+                body=codec.loads(self.rfile.read(int(lengths[0])))
+                k,src,dst=body['id'],body['source'],body['target']
+                if not rx.fullmatch('[0-9]{8}T[0-9]{6}Z-[a-f0-9]{8}',k) or k[:16]<='20261225T072652Z':return reject(400)
+                if src==dst or not all(rx.fullmatch('garden|les|dilna|dum|solo|p[a-f0-9]{8}',v) for v in (src,dst)):return reject(400)
+                work=File('/var/lib/hanzhub/lidar/.orbis')
+                if work.resolve()!=work:return reject(403)
+                with (work/'assign.lock').open('a') as lock:
+                    lockops.flock(lock,lockops.LOCK_EX)
+                    index=codec.loads((work/'projects.json').read_text())
+                    path=work/'assignments.json'
+                    data=codec.loads(path.read_text()) if path.exists() else {}
+                    if k not in index.get(src,[]) or dst not in index or data.get(k,src)!=src:return reject(409)
+                    data[k]=dst
+                    with temps.NamedTemporaryFile('w',dir=work,delete=False) as tmp:
+                        codec.dump(data,tmp)
+                        tmp.flush()
+                        system.fsync(tmp.fileno())
+                    system.replace(tmp.name,path)
+                return reject(202)
+            except (TypeError,KeyError,ValueError):return reject(400)
+            except OSError:return reject(503)
+"""
+
 def patch(source):
-    legacy=ROUTES[:ROUTES.index("            if target=='status.json':")]+ROUTES[ROUTES.index("            if not target:"):]
-    if legacy in source:
-        source=source.replace(legacy,ROUTES,1)
-        compile(source,'dashboard-web.py','exec')
+    result=patch_get(source)
+    if POST not in result:
+        anchor='    def do_POST(self):\n'
+        if result.count(anchor)==1:
+            result=result.replace(anchor,anchor+POST,1)
+        elif 'do_POST' in result:raise ValueError('Odlišný POST')
+    compile(result,'dashboard-web.py','exec')
+    return result
+
+def patch_get(source):
+    if ROUTES not in source:
+        for legacy in (V1,V2):
+            if legacy in source:
+                source=source.replace(legacy,ROUTES,1)
+                break
     if '# ORBIS domain 1' in source:
         start='        # ORBIS domain 1'
         end="        if calendar_path == '/api/dashboard/lidar/access'"
@@ -168,6 +235,7 @@ def check():
 
 def panel(html):
     import re
+    html=html.replace('<a class="button" href="/lidar/zahrada/">Potree · Zahrada</a>','')
     begin,end='<!-- orbis-status -->','<!-- /orbis-status -->'
     if begin in html:
         if html.count(begin)!=1 or html.count(end)!=1:raise ValueError('Neúplný panel')
@@ -176,8 +244,6 @@ def panel(html):
     anchor=re.search(r'<div\b[^>]*\bid="ls-actions"[^>]*>',html)
     if not anchor:raise ValueError('Chybí nabídka LiDAR ls-actions')
     at=anchor.end()
-    if '/lidar/zahrada/' not in html:
-        html=html[:at]+'<a class="button" href="/lidar/zahrada/">Potree · Zahrada</a>'+html[at:]
     block=Path(__file__).with_name('potree').joinpath('status.html').read_text()
     return html[:at]+begin+block+end+html[at:]
 
@@ -190,7 +256,9 @@ def main():
         if not (SERVER.parent/file).is_file():
             raise SystemExit('Soubor nenalezen: '+str(SERVER.parent/file))
     original=SERVER.read_text()
-    try: result=patch(original)
+    try:
+        result=patch(original)
+        if POST not in result:raise ValueError('Chybí POST dashboardu')
     except ValueError as exc:raise SystemExit(str(exc)) from exc
     view=SERVER.with_name('lidar-view.html')
     if view.is_symlink():raise SystemExit('Nečekaný odkaz na šablonu')

@@ -11,12 +11,14 @@ if grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-hub-uart-hold.sh --ve
     extra=(--defer)
     name=orbis_hub_hold_server.py
     launcher=start-orbis-hub-uart-hold.sh
+    v125=51fdcec81402da24adb2e706b458d31b14abc82c754478db24d7f40ea5b0c10b
     v124=7569f5a250451249eda0650dbe2d3c593652bf1a411e8ab513aabfdf706e4d24
     v123=6556a969f266b260699ce2d0475dd4a2d9195f89159c07429ee7b867fd8f6800
     old=f2e771bc814997efb12f90bf53ad89899b246d8f87b6ef4b3de1c3143f7faa49
 elif grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-uart-hold.sh --verified-360" "$unit"; then
     name=orbis_hold_server.py
     launcher=start-orbis-uart-hold.sh
+    v125=6cf77e5e45748e056edb8254517f9768451ca7dc6cf482842655925a5cbec91c
     v124=a06147320245342a267158ed8a7a905429f1c9ad690333cc7404ab5aff9f5306
     v123=f5c2b92600609c62b260a56333d16ede31f62ba924dc5481bd009567e6f5b315
     old=048c77aaf0db2ff5e19f939d507bc0f20400e70e663fb8f3a134afad4978fdeb
@@ -57,7 +59,7 @@ src="$tmp/hanzscan/tools/$name"
 dest="$root/tools/$name"
 python3 -m py_compile "$tmp"/hanzscan/tools/*.py
 if ! cmp -s "$src" "$dest"; then
-    echo "$v124  $dest" | sha256sum -c --status - || echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
+    echo "$v125  $dest" | sha256sum -c --status - || echo "$v124  $dest" | sha256sum -c --status - || echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
 fi
 python3 - <<'PY'
 import json,urllib.request
@@ -75,4 +77,4 @@ for f in "${files[@]}"; do
 done
 mv -f "$src" "$dest"
 mv -f "$tmp/panel.pyz" "$lib/panel.pyz"
-echo 'ORBIS 1.2.6 připraven pro příští start.'
+echo 'ORBIS 1.3.0 připraven pro příští start.'

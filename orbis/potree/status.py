@@ -22,23 +22,35 @@ def active(out):
 def stamp(k):
     return datetime.strptime(k[:16],'%Y%m%dT%H%M%SZ').replace(tzinfo=timezone.utc).astimezone(ZONE).strftime('%d.%m. %H:%M:%S')
 
-def report(root):
-    work=root/'.orbis'
+PROJECT=re.compile('garden|dum|dilna|les|solo|p[a-f0-9]{8}')
+def paths(root,project):
+    if not PROJECT.fullmatch(project):raise ValueError('Projekt')
+    base=root/'.orbis'
+    out=base/'potree'
+    if project=='garden':return base,out
+    return base/'projects'/project,out/'p'/project
+
+def report(root,project='garden'):
+    work,out=paths(root,project)
+    index=read(root/'.orbis/projects.json')
     state=read(work/'map.json')
-    key,meta=active(work/'potree')
+    key,meta=active(out)
     ids=sorted((f.name for f in root.iterdir() if ID.fullmatch(f.name) and not f.is_symlink()
                 and (f/'scan.ply').is_file()),reverse=True)
-    out=work/'potree'
+    if index:
+        members=set(index.get(project,[]))
+        ids=[k for k in ids if k in members]
+    elif project!='garden':ids=[]
     previous=read(out/'status.json')
     history={r['id']:r for r in previous.get('scans',[])}
     now=int(time.time())
     scans=[]
-    for k in ids[:30]:
-        item=state.get(k,{})
+    for k in ids:
+        item=state.get(k,{}) if project!='solo' else {'status':'archive'}
         stage=item.get('status','pending' if k[:16]>'20261225T072652Z' else 'archive')
         old=history.get(k,{})
         changed=old.get('stage')!=stage
-        result_at=(now if previous and (old or len(history)<30 or k>min(history)) else None) if changed else old.get('result_at')
+        result_at=(now if previous else None) if changed else old.get('result_at')
         meta_path=root/k/'metadata.json'
         try:
             info=read(meta_path) if not meta_path.is_symlink() and meta_path.is_file() else {}
@@ -49,9 +61,9 @@ def report(root):
                           reason=str(item.get('reason') or '')[:160]))
     sync=root/'.last-sync'
     transfer=read(root/'.orbis-transfer.json')
-    return dict(key=key,published=int((out/'active').stat().st_mtime) if key else None,
+    return dict(project=project,projects=list(index) or ['garden'],key=key,published=int((out/'active').stat().st_mtime) if key else None,
                 review=sum(v.get('status')=='review' for v in state.values()),points=meta.get('points',0),stations=meta.get('stations',0),
-                mapped=9+sum(v.get('status')=='mapped' for v in state.values()) if (work/'map.json').exists() else None,
+                mapped=(9 if project=='garden' else 0)+sum(v.get('status')=='mapped' for v in state.values()) if (work/'map.json').exists() else (None if project=='garden' else 0),
                 scans=scans,checked=int(time.time()),sync=int(sync.stat().st_mtime) if sync.exists() else None,
                 transfer=transfer if time.time()-transfer.get('at',0)<100 and transfer.get('wait') else None)
 
