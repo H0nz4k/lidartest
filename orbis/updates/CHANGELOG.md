@@ -1,5 +1,12 @@
 # Historie ORBIS
 
+## 4.21.1 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `974674581a6ac9f3911b856415d1795c43a0c724 ORBIS-All-4.21.1.sh 9eef35491dc7671f258591e419f9d5c8b7426a5f230fe01e01322459cbbb172c`
+- RPi, panel 1.3.2 a API 4.7.1. Stisk nebo otočení enkodéru v klidu zapne HOLD na 60 sekund od posledního vstupu. Sken přebírá pohon bez přerušení ENABLE. Po skenu a při startu systému je HOLD vypnutý. Během přípravy restartu server blokuje i nový požadavek na držení.
+- Aktualizátor 1.1.0, HUB2 a MSI beze změny. Bez nových závislostí. Vyžaduje klid skeneru a restart RPi. Kontrola po restartu vyžaduje podporu časovaného HOLD a připravené GPIO.
+- Veřejný balíček ověřen po bajtech. Izolovaná simulace části RPi ověřila přechod z 4.21.0, opakování, blokaci při skenu, obnovu ze zálohy po chybě zápisu a kontrolu stavu. Na fyzických zařízeních neinstalováno ani neověřeno.
+
 ## 4.21.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `d768776c758964b3b173421ec165b922ca6f4bcb ORBIS-All-4.21.0.sh aa89b68ed12653128d7e330c0154e40b32a23e93ffe8281ff797af3220775df2`

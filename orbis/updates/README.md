@@ -12,6 +12,12 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Držení hlavy od 4.21.1
+
+Po zapnutí skeneru je hlava volná. Stisk nebo otočení enkodéru v klidu zapne HOLD na 60 sekund od posledního vstupu. Start skenu zruší časovač a převezme motor. Během skenu se HOLD nezapne, stisk dál funguje jako STOP. Po skenu zůstane hlava volná až do dalšího vstupu.
+
+Aktualizaci spusť mimo sken. Balíček restartuje RPi a kontroluje připravenost pohonu i při vypnutém HOLD.
+
 ## Další stanoviště a profil HanzScanu od 4.21.0
 
 V 3D Studiu otevři Složit skeny, zarovnej výřezy, převezmi výběr a zvol Síť a další stanoviště. Začni bez doplnění otvorů. Pod modelem vyber oblast. Při vypnuté volbě Okraje uvidíš růžově pouze cíl, i přes přední stěnu. Na mapě jsou původní stanoviště modře v pořadí viditelných vrstev a návrh žlutě. Úhel roste od +X k +Y kolem cíle. Z vychází z výšek původních stanovišť v soustavě scény.
