@@ -12,6 +12,16 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## 4.25.0 · Pouze skener z libovolného notebooku
+
+Zastav měření, počkej na uložení a nech skener zapnutý. Git Bash potřebuje SSH přístup na skener. Adresa HUB2 je zde pouze cílem odkazu v hlavičce skeneru. V režimu ORBIS_SCANNER_ONLY se HUB2 ani Compute neaktualizují.
+
+```bash
+curl -fsSL --retry 3 "https://raw.githubusercontent.com/H0nz4k/lidartest/orbis-1.2.0/orbis/updates/update.sh?t=$(date +%s)" -o ~/orbis-update.sh && ORBIS_SCANNER_ONLY=1 bash ~/orbis-update.sh hanz@HUB2.local
+```
+
+Instalátor zkontroluje klid, zazálohuje soubory, ověří instalaci, znovu zkontroluje klid a po restartu vyžaduje nový boot, správnou verzi API, stabilní služby, GPIO a čerstvá data. Čekej na „skener ověřen“. Potom obnov stránku Ctrl+F5. Sken se automaticky nespouští. Při chybě zkontroluj ~/orbis-update.log na skeneru a ~/ORBIS-AI/update.log na notebooku.
+
 ## 4.24.0 · Přerušené skeny
 
 [Praktický návod pro Studio, místnost, terén, objekty a import z MSI](NAVOD-4.24.0.md)
