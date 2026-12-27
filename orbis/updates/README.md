@@ -12,6 +12,15 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Najít v dalších skenech od 4.14.0
+
+1. V 3D Studiu otevři **Složit skeny**. V prvním pevném skenu vyber **1 · Půdorys** a **2 · Výška**. Pokud už jsou další skeny načtené, zaškrtni před výběrem **Vybírat jen v první vrstvě**.
+2. Přidej další skeny stejného místa z archivu. Zapni viditelnost těch, které chceš prohledat. **Najít v dalších skenech** porovnává každý s prvním samostatně. Výchozí režim zarovná celé scény. Pokud už polohy sedí, zvol **Použít stávající zarovnání scén**.
+3. Klikni na **Porovnat**. Zkontroluj půdorys a bok. **Zpět bez změn** obnoví předchozí výřez a polohu. **Převzít výřez a polohu** nahradí výřez a polohu dané vrstvy a vymaže její historii posunů. Předem si ulož původní sestavu, pokud se k ní chceš vrátit. Ostatní návrhy můžeš projít postupně.
+4. Ulož sestavu nebo ponech viditelné jen přijaté vrstvy a vzor a použij **Objekt PLY**. Pro export platí samostatná kontrola překryvu do 3 cm.
+
+Hledání běží v prohlížeči jen pro přidané viditelné skeny. Využívá překrývající se scény a posun předmětu nejvýše 35 cm po zarovnání. Výrazně otočený nebo přemístěný předmět může vyžadovat ruční volbu. Procento vyjadřuje menší z obou podílů vzorkovaných bodů s protějškem do 4 cm. Vysoký překryv mohou způsobit i stěny a další okolní plochy. Při podobných polohách nebo slabém překryvu uprav vzor tak, aby obsahoval výraznou hranu. Výřez je prostorový kvádr, bez automatického oddělení okolí.
+
 ## Jeden objekt z více stanovišť od 4.13.0
 
 V 3D Studiu otevři **Složit skeny**. Přidej další pohled a zarovnej celou scénu automaticky nebo ručně. V části **Jeden objekt** táhni po volbě **1 · Půdorys** kolem předmětu a po **2 · Výška** vymez spodní a horní okraj. Výběr se týká všech viditelných vrstev. Pro rozdílné výřezy zobraz postupně jen jednu vrstvu. Půdorys nahrazuje předchozí výřez. Ulož sestavu v prohlížeči.
