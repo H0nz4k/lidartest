@@ -1,5 +1,14 @@
 # Historie ORBIS
 
+## 4.7.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `6d7c57d5519b5db85eb57ac8009a689839215f27 ORBIS-All-4.7.0.sh 70186a618200c07c1fcbc84c608a8352d443451549dc05221402234886a762f7`
+- Zdroj RPi `43cdb49c3e5a94fa8d9180522004736a127ff5b0`. Web a kontrola po restartu hlásí ORBIS 4.7.0. Panel zůstává 1.3.1, HUB2 a MSI mají obsah 4.6.0, aktualizátor zůstává 1.1.0.
+- Plynulé skenování s nativním STEP C v obou směrech a 360° včetně HD. Při růstu fronty, zpoždění převodu nebo zápisu se mění cíl na 70 % či 40 % profilu. Po sekundě nízké zátěže plynulý návrat k profilu. Řízení podle historie STEP bez enkodéru. Web ukazuje faktor, metadata obsahují adaptive_speed. Převod za chodu zpracovává nejvýše 32 rámců v dávce a při zpoždění vyhledává v historii binárně. Po zastavení se dočte zbytek.
+- STOP, dohled procesu motoru, kontrola senzorů, ochrana historie, přetečení a limit 2 s bez pokroku zůstávají. Regulace nemění frekvenci LiDARu. Sken může trvat déle a zabrat více místa. Trvalé přetížení může vyvolat ochranné zastavení.
+- Ověřeno stažení a shoda balíčku, 88 testů Python včetně šesti nových, kontrola JavaScriptu a simulace GPIO. Při zatížení prošlo 20 průjezdů se zpomalením na 40 %, návratem na 100 % a návratem na výchozí krok. Simulace HD 360° dosáhla 70 % a následně 100 %. Ověřen STOP při zpomalení a zastavení při blokaci převodu na 2,38 s. Test webu vyžadoval doplnění simulace DOM v `1773abd38e51b2483b0db304d2b2238f45ea6c31`, poté prošel. Předání pro Compute ověřeno bez připojení k síti.
+- Simulována instalace z předchozího serveru i z 4.6.0, opakování, blokace při skenu, chyba SSH, obnova souborů a kontrola po restartu. Fyzický motor, živý MSI/HUB2 a hodinový venkovní sken neověřeny. Instalaci spouštěj po dokončení práce a přenosu dat.
+
 ## 4.6.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `a0d5d003a8c1b1c07428fe270257e9290ce36f2b ORBIS-All-4.6.0.sh f1fc996fd22b5d92128d1925bf091f61c318a5e4fe3c0161ac62068fe7193280`
