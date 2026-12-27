@@ -1,5 +1,14 @@
 # Historie ORBIS
 
+## 4.17.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `a74e6de386c2930df2aed03c096c147a067401b8 ORBIS-All-4.17.0.sh 600a1c1e293a37852e90e2e77536272307b4bec66560d3ecd45927b1211ed65d`
+- HUB2, 3D Studio → Složit skeny → Upravit výběr. Kliknutí na geometrickou část nebo plochu, štětec, laso, nahrazení, přidání, odebrání, až 24 kroků historie v editoru, zrušení a převzetí. Výběr pro viditelné výřezy, volitelné skrytí pohledů pod 80 body. Uložení konečných masek a export bez změny archivu.
+- Štětec a laso používají projekci všech bodů, hloubku po blocích 3 × 3 pixelů od nejbližšího povrchu, 5 mm, 2 cm, 5 cm nebo průchozí režim. U otvorů může být zasaženo vzdálené pozadí. Kliknutí bere celou vypočtenou skupinu, identita fyzického předmětu není zaručena. Limity a postup v README.
+- Čtyři reálné skeny. V Chromiu na výřezu desky ze tří stanovišť po čištění a rozdělení kliknutí vybralo 21 437 bodů, zkušební tah štětcem odebral 883, laso dalších 1 168. Zpět, znovu, přidání, zrušení, uložení a obnova. Všech 19 386 XYZ v exportu odpovídá uloženým maskám v toleranci 0,51 mikrometru zaokrouhlení. Šířka 390 px bez přetečení. Samostatný kruhový test stejné oblasti s hloubkou 2 cm proti průchozímu režimu na svislých plochách 17 897 proti 61 520 a na kmenu 5 779 proti 8 641 bodům. Jde o kontrolu nástrojů bez ručních anotací. Soukromá data mimo Git.
+- Zdroje selection-4.17.0.js a selection-ui-4.17.0.js. Node test-selection-4.17.0.cjs ověřuje překryté vrstvy, směry kamery, operace s výběrem a minutí. Ověření na telefonu a další testy uvedeny v [TODO](TODO-4.17.0.md).
+- Veřejný balíček stažen a porovnán po bajtech. Izolovaně ověřena instalace i opakování, blokace skenem, chyby SSH, obnova zálohy a simulace restartu RPi. Požadavky beze změny, jednorázové schválení programu HUB2 1.12.0. API skeneru 4.7.0 a panel 1.3.1 beze změny. Bez instalace na fyzických zařízeních.
+
 ## 4.16.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `a1aa056cb8331aa7657aa721d4470ee296ca1a34 ORBIS-All-4.16.0.sh 38961d3306ea2b4bba625b4341cd451f3324fac8d6af87f95d554ebc1b2998b9`
