@@ -1,5 +1,11 @@
 # Historie ORBIS
 
+## Doplněk pro výsledky 1.0.0 · 27. 12. 2026
+
+- `45af2db32300153da12e37de0427cad617280090 setup-results-1.0.0.sh ea8696c0b7f9ffebc03b23cf35b0f5d87f5cf5f1d429fc0fdbc7854aeffaf599`
+- Pro ORBIS 4.23.0 na HUB2, kde je ProtectHome=yes. Samostatný doplněk přes Git Bash, SSH a sudo. Příkaz `bash setup-results-1.0.0.sh hanz@HUB2.local` nastaví pouze pro dashboard připojení složky výsledků Compute jen ke čtení pod /run a COMPUTE_HOME. Restartuje dashboard a kontroluje bod připojení, identitu složky, oprávnění ro a proměnnou v běžícím procesu. Při chybě obnoví konfiguraci. Odebrání stejným příkazem s argumentem remove. Beze změny aktualizátoru, MSI a skeneru.
+- Ověřen veřejný soubor, syntaxe Bash a systemd-analyze verify, simulace instalace, opakování, odstranění a návratu po chybě. Skutečné připojení a zobrazení na HUB2 zbývá ověřit.
+
 ## 4.23.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `1a7c1a8e157b8d00d839300392e7038f6213c7b1 ORBIS-All-4.23.0.sh 3b6cb5060cd440d365face415e99acef075e5e28fd4e9fbbc2e179edfcdc5ac5`
