@@ -14,6 +14,7 @@ gcc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tools/step_native.c -o "$tm
 gcc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -DHS_TEST tools/step_native.c -o "$tmp/fake.so"
 HS_FAKE_SO="$tmp/fake.so" python3 tests/test_v12.py
 HS_FAKE_SO="$tmp/fake.so" python3 tests/test_adaptive.py
+HS_FAKE_SO="$tmp/fake.so" python3 tests/test_long_scan.py
 python3 tests/test_outdoor.py
 HS_FAKE_SO="$tmp/fake.so" python3 tests/test_turntable.py
 python3 tests/test_scan_archive.py
