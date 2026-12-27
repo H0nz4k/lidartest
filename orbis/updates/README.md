@@ -12,6 +12,14 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Odstranění okolí od 4.15.0
+
+V 3D Studiu otevři **Složit skeny**. Vytvoř výřez, najdi další pohledy a převezmi vhodné návrhy. Nech viditelné jen zarovnané výřezy stejného předmětu. V části **Odstranění okolí** stiskni **Vyčistit**. Oranžové body jsou pouze kontrolní náhled toho, co oba exporty vynechají. Přepínač mění zobrazení. Tlačítko **Vrátit vyřazené body** obnoví celé viditelné výřezy bez změny poloh.
+
+Auto použije pro více vrstev buňku 15 mm, pro jedinou 30 mm. Menší buňky snáze oddělí okolí, ale mohou vyřadit i tenké nebo řídké části. Zkus 20 nebo 30 mm a porovnej různé úhly. Každý průchod začíná z celého výřezu. Po změně zarovnání nebo přidání pohledu spusť čištění znovu. Volba Uložit sestavu ukládá i masky do prohlížeče, dokud stačí jeho místní úložiště. Nový výřez nahradí předchozí masku. Původní archiv se nemění.
+
+Filtr pracuje s nejvýraznější souvislou částí a u více vrstev se společnými plochami. Výsledek nemusí odpovídat zamýšlenému předmětu, zejména když ve výřezu dominuje stěna, předměty se dotýkají nebo chybějí spojovací body. V takovém případě zmenši výřez. Limit je 3 miliony bodů a 400 tisíc obsazených buněk.
+
 ## Najít v dalších skenech od 4.14.0
 
 1. V 3D Studiu otevři **Složit skeny**. V prvním pevném skenu vyber **1 · Půdorys** a **2 · Výška**. Pokud už jsou další skeny načtené, zaškrtni před výběrem **Vybírat jen v první vrstvě**.
