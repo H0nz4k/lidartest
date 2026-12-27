@@ -12,6 +12,12 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Tvary 3D od 4.11.0
+
+V detailu skenu otevři **Objekty → Tvary 3D**. Po oddělení se automaticky vyhodnotí až 4 096 bodů z každé vhodné skupiny. Rozbal seznam a vyber tvar. Uvidíš rozměry nebo počty odpovídajících řezů. Tlačítko **Ukázat vše** obnoví scénu. Tato část funguje přímo v prohlížeči bez RTX. Pro další názor na význam předmětu můžeš použít **Rozpoznat · RTX**.
+
+Shoda vyžaduje stejnou kategorii na vzorku a zvlášť na obou jeho částech. Vzorky pocházejí z téhož měření. Rozměry jsou orientační, zpravidla mezi 2. a 98. percentilem. Oblouk může patřit stromu i sloupu a panel může být část stěny. Nepřesné oddělení, náklon osy, malé skupiny a řídké skeny mohou vést k chybnému nebo chybějícímu návrhu. V případě potřeby zkus výřez nebo změň velikost buňky.
+
 ## Oddělení a návrhy z MSI od 4.10.0
 
 V režimu **Objekty** zvol **Automaticky** a buňku 5 cm. Nech vybrané všechny skupiny a spusť **Rozpoznat · RTX**. Studio pošle MSI vzorky až 12 skupin, přednost mají možné kmeny a desky. Pro jinou skupinu ji vyber ze seznamu a spusť rozpoznání znovu. Tlačítko s návrhem a počtem bodů otevře detail. **Ukázat vše** obnoví scénu.
