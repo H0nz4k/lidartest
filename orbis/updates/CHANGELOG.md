@@ -1,5 +1,14 @@
 # Historie ORBIS
 
+## 4.25.0 · 27. 12. 2026
+
+- `98927befaa09ba9ded44351d4596ad1afc966fcf ORBIS-All-4.25.0.sh b915e335ba80164db474017afb08e2b519009668fe42f14d24489903020ac5cd`
+- Skener a API 4.25.0, zdroj b430abc5b393e1f53fd5fc74631f2e645827cdbf, panel 1.3.2, aktualizátor 1.1.0, zpracování MSI a dashboard beze změny. Režim ORBIS_SCANNER_ONLY vyžaduje Git Bash, SSH a oprávnění k restartu skeneru. Soubory skeneru jsou přímo v balíčku s kontrolními součty.
+- Plynulý sken zapisuje CSV a metadata při pohybu v samostatném procesu spawn. Nativní řízení C reaguje na dobu zápisu už při jediné dávce. Od 250 ms cíl nejvýše 70 %, od 650 ms 40 %, návrat po sekundě klidu. Časovač 1 s a STOP zachovány. Měří se i poslední mezera včetně ukončení a CPU čas řídicího vlákna při nejdelším poll a guard.
+- Instalace ze stavu error je povolena jen po konkrétním STEP GPIO23 timeoutu s ukončeným během, stavem skenu error, bez zpracování a HOLD, s ověřeným GPIO a podporou točny. Po restartu vždy vyžadován zdravý stav.
+- Ověření v simulaci bez GPIO · test_rpi_scan_server 25, test_adaptive 6, test_turntable 11, test_v12 5, test_long_scan 2. Zpoždění zápisu 1,24 s, zpomalení a návrat, STOP, výpadek řízení. Samostatný test_storage_stress.py ověřil pořadí a počty 2 200 000 syntetických řádků v 80 skupinách. Ověřen přechod z 4.4.1 pro oba spouštěče, blokace aktivního skenu, rollback při chybě instalace, opakování a kontrola restartu s náhradami služeb.
+- Publikováno na GitHubu, balíček stažen a porovnán. Na skutečném RPi zatím nenasazeno. Časová souvislost se zápisem není důkaz příčiny. Při skutečné ztrátě řízení se motor nadále zastaví.
+
 ## 4.24.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `1c4a9671dfb63a3018df5cad8c528391b65f1fa3 ORBIS-All-4.24.0.sh 4e15a8064909df0e633cb973a702271e2589c45f5573c5bf5e64a79335c6fdb3`
