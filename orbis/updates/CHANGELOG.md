@@ -1,5 +1,13 @@
 # Historie ORBIS
 
+## 4.19.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `82401f10ad3bdc5feadbc7a3a6eb763f40245c49 ORBIS-All-4.19.0.sh 563ac9cb0bab15225889e0f6d508c333a5d27d640d2eb7369b75b450204a01ff`
+- Studio skládá souvislé části podle vzdálenosti středů buněk a počtu kontaktů na hranici. Kontakt doložený více skeny snižuje potřebný počet spojů. Vratná maska, pohledy XY a XZ, počty společných buněk a návrh dalšího směru. Zdroje coverage-4.19.0.js a coverage-ui-4.19.0.js. Spuštění regrese přes node test-coverage-4.19.0.cjs.
+- Tři venkovní skeny. Po výběru profilu kmene ze dvou stanovišť se spojilo 9 částí do 29 158 bodů. Společných 655 z 6 421 obsazených buněk při hraně 40 mm. Širší výřez dal 43 756 bodů a 1 578 z 10 397 buněk. Další tři jednopohledové výřezy bez průkazu překryvu. Blízké osy se slily při kroku 15 i 20 mm. Bez ověření úplnosti a správnosti hranic. Doporučený směr neřeší překážky.
+- Testy pokryly spoj, oddělené skupiny, podložku, neplatná data a úhly. Chromium ověřil zrušení, převzetí, uložení a obnovu dvou vrstev, shodu XYZ exportu širšího výřezu i šířku 390 px. Ověřena shoda veřejného balíčku po bajtech. Izolovaně simulována instalace, opakování, selhání a obnova ze zálohy i restart RPi.
+- Bez nových závislostí. HUB2 1.14.0 s jednorázovým schválením, API RPi 4.7.0 a panel 1.3.1 beze změny. Fyzicky nenasazeno. [TODO](TODO-4.19.0.md).
+
 ## 4.18.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `feecde5dd6ff618872d4d2ad9f6350276cb38746 ORBIS-All-4.18.0.sh 66815f8c0c20cd06b6d12398424560bf2448493faaae1e190f1d9c894d29be84`
