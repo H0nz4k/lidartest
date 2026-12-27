@@ -12,6 +12,14 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Sestavy od 4.12.0
+
+V detailu skenu zvol **Objekty → Sestavy**. Vyber návrh, otoč scénu a zkontroluj, zda se díly opravdu dotýkají. Blízké předměty se mohou spojit omylem. Automatika hledá pokračování kmene či sloupu a díly navazující na vodorovnou plochu. Neumí doplnit chybějící měření.
+
+Kliknutí na bod sestavy vybere jeho díl. Návrh znovu otevřeš v nabídce Sestavy. Pro vlastní výběr začni skupinou nebo návrhem, vyber další díl a stiskni **Přidat díl**. Tlačítko × odebere díl z náhledu. Lze spojit až osm skupin. **Ukázat vše** obnoví scénu. Vlastní sestava se při úpravě nahradí a při novém oddělení zanikne.
+
+**Rozpoznat · RTX** pošle vzorek vybrané sestavy jako jeden celek. **Export PLY** uloží společné souřadnice XYZ podle aktivního řezu. Pro všechny body nastav řez na 100 %. PLY neukládá rozdělení na části. Originál se nemění.
+
 ## Tvary 3D od 4.11.0
 
 V detailu skenu otevři **Objekty → Tvary 3D**. Po oddělení se automaticky vyhodnotí až 4 096 bodů z každé vhodné skupiny. Rozbal seznam a vyber tvar. Uvidíš rozměry nebo počty odpovídajících řezů. Tlačítko **Ukázat vše** obnoví scénu. Tato část funguje přímo v prohlížeči bez RTX. Pro další názor na význam předmětu můžeš použít **Rozpoznat · RTX**.
