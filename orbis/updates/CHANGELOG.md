@@ -1,5 +1,12 @@
 # Historie ORBIS
 
+## 4.18.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `feecde5dd6ff618872d4d2ad9f6350276cb38746 ORBIS-All-4.18.0.sh 66815f8c0c20cd06b6d12398424560bf2448493faaae1e190f1d9c894d29be84`
+- Studio přidává výběr proměnlivého kmene, válce X/Y/Z, zakřiveného povrchu a tenkých přímých prvků. Samostatné zdroje profiles-4.18.0.js a profiles-ui-4.18.0.js. Regrese přes node test-profiles-4.18.0.cjs včetně syntetických válců, krátkých oblouků, roviny a šikmých prutů.
+- Pět ručních výřezů ze tří venkovních skenů, krok 20 mm. Dva samostatné pohledy na kmen daly 13 435 / 19 188 a 16 126 / 25 572 bodů ve 12 řezech. Mediány průměrů 101 a 108 cm bez fyzické kontroly. Pevný válec oba odmítl. Hlavní plynulá plocha obsahovala 17 465 a 22 777 bodů. Tenké prvky měly 205 + 137 / 464, 130 / 386 a 347 / 3 032 bodů. Poslední osa má slabou podporu. Výsledky vyjadřují velikost výběru, přesnost bez ručních masek neznáme.
+- Chromium ověřil obnovu masky a shodu exportu 13 435 bodů, také rozložení při šířce 390 px. Veřejný balíček stažen a porovnán po bajtech. Izolovaně ověřena instalace i opakování, blokace skenem, chyby SSH, obnova zálohy a simulace restartu RPi. Požadavky beze změny, jednorázové schválení programu HUB2 1.13.0. API skeneru 4.7.0 a panel 1.3.1 beze změny. Bez instalace na fyzických zařízeních. [TODO](TODO-4.18.0.md).
+
 ## 4.17.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `a74e6de386c2930df2aed03c096c147a067401b8 ORBIS-All-4.17.0.sh 600a1c1e293a37852e90e2e77536272307b4bec66560d3ecd45927b1211ed65d`
