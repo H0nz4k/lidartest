@@ -12,6 +12,12 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Oddělení a návrhy z MSI od 4.10.0
+
+V režimu **Objekty** zvol **Automaticky** a buňku 5 cm. Nech vybrané všechny skupiny a spusť **Rozpoznat · RTX**. Studio pošle MSI vzorky až 12 skupin, přednost mají možné kmeny a desky. Pro jinou skupinu ji vyber ze seznamu a spusť rozpoznání znovu. Tlačítko s návrhem a počtem bodů otevře detail. **Ukázat vše** obnoví scénu.
+
+Geometrie popisuje tvar. Vodorovná deska může být část nábytku nebo jiná plocha. Ani opakované oblouky samy nerozliší strom od sloupu. Návrhy CLIP nejsou jisté identifikace. Při neurčeném výsledku ber případné alternativy jen jako vodítko. Přísnější pravidlo pro postavu může vynechat částečně zakrytého člověka.
+
 ## Povrchy, šum a objekty od 4.9.0
 
 1. V detailu skenu zvol **Šum → Jemný**. Přes **Jen vyřazené** zkontroluj větve, hrany a další řídké detaily. **Zpět na čisté** obnoví filtrovaný pohled. **Bez filtru** vrátí všechny body v aktuálním výřezu. Archiv zůstává stejný. Filtr se promítne do exportů ze Studia, do uloženého výřezu se nezapisuje.
