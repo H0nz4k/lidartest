@@ -12,6 +12,12 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## 4.24.0 · Přerušené skeny
+
+[Praktický návod pro Studio, místnost, terén, objekty a import z MSI](NAVOD-4.24.0.md)
+
+Volba `ORBIS_PARTIAL_SCAN` s ID jediného ukončeného skenu aktivuje import přes MSI s CUDA. Aktualizuje dashboard HUB2 a přečte uložená data ze skeneru přes SSH. Nemění firmware, neobnovuje pohyb ani nerestartuje skener. Výsledek a originál najdeš pod stejným ID ve Studiu. Běžná automatická fronta nadále vybírá dokončené skeny.
+
 ## 4.23.0 · pouze HUB2 z libovolného notebooku s Git Bash
 
 ```bash
