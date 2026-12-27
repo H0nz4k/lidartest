@@ -12,6 +12,12 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Automatická rychlost RPi od 4.7.0
+
+Pro plynulý sken s STEP C funguje regulace automaticky, včetně režimů tam a zpět a Maximum Outdoor. V bloku Motor se vedle STEP C ukazuje Auto a procento okamžitého profilu. Běžně je 100 %. Řízení sleduje frontu rámců, dobu od poslední dávky, zpoždění za historií kroků a počet čekajících zápisů. Při zátěži plynule míří na 70 % nebo 40 %. Po jedné sekundě klidu rychlost opět narůstá. Čas zbývající do konce vychází z původního plánu. Testovací pohyby, DMA a Python nemají tuto regulaci.
+
+V metadata.json najdeš v adaptive_speed počet zásahů slowdowns, nejnižší pozorované procento min_percent a největší pozorovanou frontu backlog_peak. Zpomalení šetří historii kroků. LiDAR posílá dál stejnou rychlostí. Při úplném zablokování převodu na déle než dvě sekundy nebo riziku ztráty dat se pohyb pořád ukončí a zůstane částečný sken.
+
 ## Složení zahrady od 4.6.0
 
 Otevři výchozí sken v ORBISu a zvol **Složit skeny**. Přidej další stanoviště s překryvem. Zkus automatické zarovnání a zkontroluj shora i z boku rohy budov, sloupky a jiné pevné body. Při slabé shodě uprav posun a otočení ručně, pak spusť jemné dopasování. Opakující se předměty mohou způsobit chybnou shodu i při nízkém RMS.
