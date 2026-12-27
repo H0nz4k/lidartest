@@ -478,6 +478,7 @@ class StepHistory:
     MASK=0xFFFFFFFF
 
     def __init__(self,ctx):
+        self.scale=ctx.RawArray("I",[1000,1000])
         self.time=ctx.RawArray("I",self.SIZE)
         self.pos=ctx.RawArray("i",self.SIZE)
         self.count=ctx.RawValue("I",0)
@@ -488,6 +489,7 @@ class StepHistory:
         self.worst=ctx.RawValue("I",0)
 
     def reset(self):
+        self.scale[:]=[1000,1000]
         self.count.value=0
         self.current.value=0
         self.intervals.value=self.shortest.value=self.longest.value=self.worst.value=0
@@ -519,15 +521,27 @@ class StepHistory:
     def sample(self,when):
         target=round(when*1_000_000)&self.MASK
         end=self.count.value
-        for seq in range(end-1,max(-1,end-self.SIZE-1),-1):
-            idx=seq%self.SIZE
-            stamp=self.time[idx]
-            position=self.pos[idx]
-            if ((target-stamp)&self.MASK)<0x80000000:
-                # Reject data if the writer wrapped over this slot mid-read.
-                if self.count.value-seq<=self.SIZE:
-                    return position,seq
-                return None
+        # Fast path for live frames. A late batch must not scan thousands of
+        # GPIO timestamps per point. Compare modulo 2^32, as in the live path.
+        first=max(0,end-self.SIZE)
+        lo,hi=first,end
+        for seq in range(end-1,max(first-1,end-5),-1):
+            if ((target-self.time[seq%self.SIZE])&self.MASK)<0x80000000:
+                lo=seq+1
+                break
+            hi=seq
+        else:
+            while lo<hi:
+                mid=(lo+hi)//2
+                if ((target-self.time[mid%self.SIZE])&self.MASK)<0x80000000:
+                    lo=mid+1
+                else:
+                    hi=mid
+        if lo==first:return None
+        seq=lo-1
+        position=self.pos[seq%self.SIZE]
+        if self.count.value-seq<=self.SIZE:
+            return position,seq
         return None
 
 
@@ -731,6 +745,40 @@ WORKER_LEASE_MS = 1000
 CONVERSION_TIMEOUT_S = 2.0
 
 
+class SweepGovernor:
+    """Load feedback for native continuous sweeps only. Never renew a lease."""
+    def __init__(self,scale):
+        self.scale=scale
+        self.quiet=None
+        self.low=1000
+        self.events=0
+        self.peak=0
+
+    def update(self,now,age,behind,queued,writes):
+        self.peak=max(self.peak,queued)
+        self.low=min(self.low,self.scale[1])
+        old=self.scale[0]
+        if age>=.40 or behind>=1000 or queued>=128 or writes>=8:
+            goal=400
+        elif age>=.15 or behind>=400 or queued>=40 or writes>=4:
+            goal=min(old,700)
+        elif age<.06 and behind<200 and queued<12 and writes<=1:
+            if self.quiet is None:self.quiet=now
+            if now-self.quiet<1.:return
+            self.scale[0]=1000
+            return
+        else:
+            self.quiet=None
+            return
+        self.quiet=None
+        if old==1000:self.events+=1
+        self.scale[0]=goal
+
+    def report(self):
+        return dict(version=1,slowdowns=self.events,min_percent=min(self.low,self.scale[1])/10,
+                    backlog_peak=self.peak)
+
+
 def monotonic_ms():
     return int(time.monotonic()*1000) & 0xFFFFFFFF
 
@@ -919,6 +967,9 @@ class MotorProcess:
                 self.beat.value=monotonic_ms()
                 pipe.send((command,value))
                 end=time.monotonic()+motion_timeout(total_steps,self.args)
+                # Credit only time actually spent throttled, never a stalled worker.
+                adaptive=command=="sweep" and step_engine(self.args)=="C"
+                tick=time.monotonic()
                 while not measured("poll",pipe.poll,.01):
                     try:
                         measured("guard",guard)
@@ -937,6 +988,10 @@ class MotorProcess:
                         if pipe.poll(0):
                             break  # read the final diagnostic before reporting exit
                         raise RuntimeError(f"Motorový proces neodpovídá (exit {getattr(process,'exitcode',None)})")
+                    if adaptive:
+                        now=time.monotonic()
+                        end+=min(.05,now-tick)*(1-self.history.scale[1]/1000)
+                        tick=now
                     if time.monotonic()>end:
                         raise RuntimeError(f"Vypršel čas pohybu při {self.pulses} z {total_steps} STEP")
                 if self.stop_flag.value:
@@ -1157,6 +1212,9 @@ class Controller:
                         gpio=getattr(self.motor,"pin_state",None),motor_profile=motor_profile(self.settings),
                         right_dir_high=dir_high(-1,self.args),
                         motor_defaults=motor_profile(self.args),theta_default=getattr(self.args,"theta_zero",0),
+                        adaptive_percent=(self.motor.history.scale[1]/10 if self.state=="running" and
+                            self.operation=="sweep" and step_engine(self.settings)=="C" and
+                            hasattr(getattr(self.motor,"history",None),"scale") else None),
                         step_timing=self.motor.history.timing() if hasattr(self.motor,"history") else None,
                         zeroed=bool(session and session == self.zero_owner and self.state == "ready"),
                         points=scan.meta["points"] if scan else 0,slices=scan.meta["slices"] if scan else 0,
@@ -1180,6 +1238,8 @@ class Controller:
 
         # Status is polled by the web UI and RGB LED. The same lock gates
         # motor supervision and STOP, so never hold it across filesystem I/O.
+        if info["adaptive_percent"] is not None and info["sweep"].get("speed"):
+            info["sweep"]["speed"]=max(1.,round(info["sweep"]["speed"]*info["adaptive_percent"]/100,2))
         info["turn_level"]=profile.view() if profile is not None else None
         published=scan is not None and info["state"] not in ("running","stopping")
         for key,name in (("export","scan.ply"),("color_export","color.ply"),("filtered","filtered.ply")):
@@ -1404,6 +1464,7 @@ class Controller:
         checkpoint=(time.monotonic(),0)
         max_conversion_ms=0
         queue_peak=0
+        governor=None
 
         def flush():
             nonlocal last_flush,pending
@@ -1434,26 +1495,39 @@ class Controller:
             if writer.failed:
                 raise RuntimeError("Selhal zápis mračna")
             last,seq=checkpoint
-            if (time.monotonic()-last>CONVERSION_TIMEOUT_S or
-                    self.motor.pulses-seq>=self.motor.history.SIZE*3//4):
+            now=time.monotonic()
+            behind=self.motor.pulses-seq
+            if governor is not None:
+                governor.update(now,now-last,behind,stream.queue.qsize()+len(frames),len(writer.tasks))
+            if (now-last>CONVERSION_TIMEOUT_S or behind>=self.motor.history.SIZE*3//4):
                 raise RuntimeError("Převod dat LiDARu nestíhá sledovat motor")
 
         def convert():
             # Single consumer preserves UART ordering and exclusive ownership
             # of the clock, pending rows, preview batches and writer queue.
             nonlocal checkpoint,max_conversion_ms,queue_peak
-            while not finish_capture.wait(.01):
+            # Process bounded batches back to back under load. Let the supervisor
+            # see genuine progress instead of waiting for a full queue to drain.
+            while not finish_capture.wait(.0005 if governor and stream.queue.qsize()>=16 else .01):
                 started=time.monotonic()
                 queue_peak=max(queue_peak,stream.queue.qsize())
                 writer.check()
                 drain()
                 now=time.monotonic()
                 max_conversion_ms=max(max_conversion_ms,round((now-started)*1000,1))
-                checkpoint=(now,self.motor.pulses)
+                seq=self.motor.pulses
+                if governor and clock.last is not None:
+                    item=self.motor.history.sample(clock.last)
+                    if item is not None:seq=item[1]
+                    elif self.motor.history.count.value>self.motor.history.SIZE:
+                        raise RuntimeError("Převod dat překročil historii STEP")
+                    else:seq=0
+                checkpoint=(now,seq)
 
         def drain(check=True):
             # Leave new arrivals for the next batch.
-            for _ in range(stream.queue.maxsize):
+            limit=32 if check and governor else stream.queue.maxsize
+            for _ in range(limit):
                 try:
                     frames.append(stream.queue.get_nowait())
                 except queue.Empty:
@@ -1527,6 +1601,8 @@ class Controller:
             # parent, the LiDAR, or a disk flush at reversal boundaries.
             converter=ThreadPoolExecutor(max_workers=1,thread_name_prefix="scan-frames")
             checkpoint=(time.monotonic(),0)
+            if step_engine(args)=="C" and hasattr(self.motor.history,"scale"):
+                governor=SweepGovernor(self.motor.history.scale)
             task=converter.submit(convert)
             self.motor.sweep(deltas,supervise)
             end_time=time.monotonic()
@@ -1558,6 +1634,7 @@ class Controller:
                     except Exception as exc:
                         if status=="complete":
                             status,error="error",str(exc)
+                if governor:scan.meta["adaptive_speed"]=governor.report()
                 scan.meta.update(max_conversion_ms=max_conversion_ms,frame_queue_peak=queue_peak)
             if index is not None:
                 try:
