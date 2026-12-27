@@ -25,19 +25,37 @@ def test(home):
     ui=runpy.run_path(str(base/'panel/__main__.py'))
     real=http.client.HTTPConnection
     try:
-        c.change_hold(True)
-        pid=m.process.pid
+        assert c.hold_token is None and m.process is None
         with patch.object(http.client,'HTTPConnection',lambda host,port,**kw:real(host,server.server_port,**kw)),patch.object(x,'ScanFile',side_effect=AssertionError):
             p=ui['Panel'](ui['API'](),home)
             p.tick(time.monotonic())
+            for event in ('press',1,-1):
+                t=time.monotonic()
+                p.event(event,t)
+                assert p.s['hold'] and c.hold_until==t+60
+                if event=='press':pid=m.process.pid
+                assert m.process.pid==pid
+            p.event('release',t+3)
+            assert c.hold_until==t+60
+            # Advance the deadline without waiting a minute for the server watchdog.
+            with c.lock:c.hold_until=time.monotonic()+.05
+            time.sleep(.5)
+            with c.lock:assert c.hold_token is None and m.process is None
+            p.event(1,time.monotonic())
+            pid=m.process.pid
             p.pos['home']=7;p.click(0)
             for mode in ('standard','gentle','extra','extra'):
                 p.pos['settings']=6;p.click(0);p.pos['ramp']=ui['MODES'].index(mode);p.click(0)
-                p.event(1,0);p.click(0)
+                p.event(1,time.monotonic());p.click(0)
                 assert p.page=='question' and not p.yes and not c.job
                 p.frame({},0)
-                p.event(1,0);p.click(0)
+                p.event(1,time.monotonic());p.click(0)
                 assert p.page=='run',p.note
+                p.event(-1,time.monotonic())
+                assert not p.s['hold'] and c.hold_token is None
+                try:c.change_hold(True)
+                except ValueError:pass
+                else:raise AssertionError('HOLD during motion')
                 start=time.monotonic()
                 cancel=(mode=='extra' and getattr(test,'done',False))
                 if mode=='extra':test.done=True

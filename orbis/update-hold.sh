@@ -76,7 +76,8 @@ src="$tmp/hanzscan/tools/$name"
 dest="$root/tools/$name"
 python3 -m py_compile "$tmp"/hanzscan/tools/*.py
 if ! cmp -s "$src" "$dest"; then
-    echo "$v46  $dest" | sha256sum -c --status - || echo "$previous_server  $dest" | sha256sum -c --status - || echo "$v131  $dest" | sha256sum -c --status - || echo "$web1  $dest" | sha256sum -c --status - || echo "$v130  $dest" | sha256sum -c --status - || echo "$v125  $dest" | sha256sum -c --status - || echo "$v124  $dest" | sha256sum -c --status - || echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
+    panel131=b672f734bb238d9022de7a8725139a7888dcf5484981bcf5e3f9219f4b0814ac
+    echo "$panel131  $dest" | sha256sum -c --status - || echo "$v46  $dest" | sha256sum -c --status - || echo "$previous_server  $dest" | sha256sum -c --status - || echo "$v131  $dest" | sha256sum -c --status - || echo "$web1  $dest" | sha256sum -c --status - || echo "$v130  $dest" | sha256sum -c --status - || echo "$v125  $dest" | sha256sum -c --status - || echo "$v124  $dest" | sha256sum -c --status - || echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
 fi
 python3 status-web.py "$root/web/rpi.html" "$tmp/status.html"
 python3 project-web.py "$tmp/status.html" "$tmp/rpi.html"
@@ -102,7 +103,8 @@ while True:
         raise SystemExit('Probíhá ukládání nebo zpracování. Nic nezměněno.')
     if state not in ('idle','complete','ready'):raise SystemExit('Server není v klidu. Nic nezměněno.')
     if not s.get('turntable_available'):raise SystemExit('Není dostupný režim 360°. Nic nezměněno.')
-    if not s.get('hold'):raise SystemExit('HOLD není aktivní. Nic nezměněno.')
+    if not s.get('hold') and not (s.get('encoder_hold') and (s.get('gpio') or {}).get('ok')):
+        raise SystemExit('Neověřený stav pohonu. Nic nezměněno.')
     break
 PY
 backup=$(mktemp -d "$HOME/orbis-backup.XXXXXXXX")

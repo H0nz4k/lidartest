@@ -3,7 +3,7 @@ import argparse, queue, json, secrets, shutil, subprocess, signal, urllib.reques
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from math import sin,cos,radians,hypot,atan2,degrees
-VERSION='1.3.1'
+VERSION='1.3.2'
 PANEL='Panel v'+VERSION
 now=time.monotonic
 BG='#05121e';FG='#effaff';M='#60f5cb';B='#63caff';Y='#ffc66a';R='#ff8875';P='#122c40';G='#94b3c9'
@@ -475,6 +475,14 @@ class Panel:
             self.page='scan' if getattr(self,'from_scan',False) else 'home';return
         self.page={'ramp':'settings','record':'archive','about':'system','question':'home','count':'scan','field':'scan','saved':'scan'}.get(self.page,'home')
     def event(self,e,t):
+        if (e in ('press',1,-1) and self.page!='run' and not self.own
+                and self.s.get('encoder_hold') and self.s.get('motion')
+                and self.s.get('state') in ('idle','ready','complete','stopped')):
+            try:
+                self.accept(self.api.call('hold',dict(enabled=True,confirmed=True,activity=t)),t)
+            except (OSError,ValueError,http.client.HTTPException) as exc:
+                print('HOLD:',exc,flush=True)
+                self.next_poll=0
         if e=='press':
             if self.page=='run':
                 self.down=None
@@ -651,10 +659,10 @@ class Demo:
           level=dict(roll=.2,pitch=-.1,stable=True,calibrated=True),gpio={'ok':True},lidar=True,rpm=312.,frames=1307)
     def call(self,path='status',body=None):
         s=self.state
-        s.setdefault('hold',True)
-        if path=='hold':self.hold_pref=s['hold']=body['enabled']
-        if path=='stop':self.hold_pref=False
-        if path in ('sweep','stop'):s['hold']=False
+        s['encoder_hold']=True
+        if path=='hold':self.until=now()+60 if body['enabled'] else 0
+        if path in ('sweep','stop'):self.until=0
+        s['hold']=now()<getattr(self,'until',0)
         if path=='web':return DEMO_ITEMS
         if path=='stop':s.update(state='stopped',scan_status='stopped',export=False)
         if path=='sweep':
@@ -663,7 +671,7 @@ class Demo:
         if s['state']=='running':
             f=min(1,(now()-self.begin)/12)
             s.update(pulses=int(f*s['requested_pulses']),passes=int(f*s['passes_requested']),points=int(120000*f),sweep=dict(remaining_s=12*(1-f)))
-            if f>=1:s.update(state='complete',scan_status='complete',export=True,hold=getattr(self,'hold_pref',True))
+            if f>=1:s.update(state='complete',scan_status='complete',export=True,hold=False)
         return s.copy()
 
 def try_lock(f):
@@ -763,12 +771,16 @@ HOLD_METHODS="""    # One worker owns ENABLE, STEP and DIR from idle HOLD throug
         m.pin_state=dict(ok=True,summary="HOLD • EN LOW / STEP LOW")
         def heartbeat():
             while True:
-                time.sleep(.15)
+                time.sleep(max(0,min(.15,self.hold_until-time.monotonic())))
                 with self.lock:
                     if token is not self.hold_token:return
+                    if time.monotonic()>=self.hold_until:
+                        try:self.end_hold()
+                        except Exception as exc:self.state,self.error="error",str(exc)
+                        return
                     if not m.safe() or not m.enabled.value or m.stop_flag.value:
                         self.hold_token=None
-                        self.hold_wanted=False
+                        self.hold_until=0
                         self.error="HOLD přerušen"
                         try:m.off()
                         except Exception as exc:self.error=str(exc)
@@ -776,32 +788,41 @@ HOLD_METHODS="""    # One worker owns ENABLE, STEP and DIR from idle HOLD throug
                         return
         threading.Thread(target=heartbeat,daemon=True,name="idle-hold").start()
 
-    def change_hold(self,enabled):
+    def change_hold(self,enabled,activity=None):
         with self.lock:
             if self.job or self.closing or type(enabled) is not bool or not self.motor:
                 raise ValueError("HOLD lze změnit pouze v klidu")
             if not enabled:
-                self.hold_token=None
-                self.hold_wanted=False
-                self.motor.off()
+                self.end_hold()
                 return
+            now=time.monotonic()
+            if activity is None:activity=now
+            if type(activity) not in (int,float) or not self.hold_since<=activity<=now or activity+60<=now:
+                raise ValueError("Neaktuální událost enkodéru")
+            if self.state not in ("idle","ready","complete","stopped") or self.args.limits:
+                raise ValueError("HOLD není dostupný")
+            self.hold_until=max(self.hold_until,activity+60)
             if self.hold_token is not None:return
             try:
                 self.motor.on()
                 self.keep_idle()
-                self.hold_wanted=True
             except BaseException:
                 self.end_hold()
                 raise
 
+    def take_hold(self,kind):
+        # START owns the motor immediately. Keep EN stable during the handoff.
+        self.transfer_hold=self.hold_token is not None
+        self.hold_token=None
+        if kind!="ramp_test":self.hold_until=0
+
     def begin_motion(self):
         # Caller holds the same lock as STOP. Never restart a failed worker.
         m=self.motor
-        if self.hold_token is None:
-            if self.hold_wanted:raise RuntimeError("HOLD není připraven")
+        if not self.transfer_hold:
             m.on()
             return
-        self.hold_token=None
+        self.transfer_hold=False
         if not m.safe() or not m.enabled.value or m.stop_flag.value:
             raise RuntimeError("Ztráta HOLD")
         m.pipe.send(("prepare",m.args))
@@ -813,13 +834,15 @@ HOLD_METHODS="""    # One worker owns ENABLE, STEP and DIR from idle HOLD throug
         m.pin_state=dict(ok=False,summary="EN aktivní • proces motoru")
 
     def end_hold(self):
+        self.transfer_hold=False
+        self.hold_since=time.monotonic()
         self.hold_token=None
-        self.hold_wanted=False
+        self.hold_until=0
         if self.motor:self.motor.off()
 
     def after_motion(self,status):
         with self.lock:
-            if status=="complete" and not self.cancel.is_set() and not self.closing and self.hold_wanted:
+            if status=="complete" and not self.cancel.is_set() and not self.closing and self.operation=="ramp_test" and time.monotonic()<self.hold_until:
                 try:self.keep_idle()
                 except BaseException:
                     self.end_hold()
@@ -844,10 +867,11 @@ def add_hold(s):
     edit('    """One process per motion job. Own GPIO only while the job is active."""','    """Own motor lines throughout HOLD and motion."""')
     edit('    """Job-scoped GPIO worker. Idle/STOP always run pinctrl in the parent."""','    """STOP releases the motor worker and parks GPIO."""')
     edit('class Controller:\n','class Controller:\n'+HOLD_METHODS)
-    edit('        self.closing = False','        self.closing = False\n        self.hold_token=None\n        self.hold_wanted=False')
-    edit('info=dict(**self.sensors.status(),','info=dict(**self.sensors.status(),hold=self.hold_token is not None,continuous_hold=True,soft_start=True,ramp_test=True,')
+    edit('        self.closing = False','        self.closing = False\n        self.hold_token=None\n        self.transfer_hold=False\n        self.hold_since=time.monotonic()\n        self.hold_until=0')
+    edit('info=dict(**self.sensors.status(),','info=dict(**self.sensors.status(),hold=self.hold_token is not None,encoder_hold=True,soft_start=True,ramp_test=True,')
     edit('                self.motor.en.on()', '                self.begin_motion()',2)
-    edit('            self.zero_owner = None\n            self.cancel.set()', '            self.zero_owner = None\n            self.cancel.set()\n            self.hold_wanted=False')
+    edit('            self.cancel.clear()', '            self.take_hold(kind)\n            self.cancel.clear()')
+    edit('                self.owner,self.job', '                self.hold_since=time.monotonic()\n                self.owner,self.job',2)
     edit('                    self.motor.off()\n                except Exception as exc:\n                    failure', '                    self.end_hold()\n                except Exception as exc:\n                    failure')
     edit('            try:\n                self.motor.off()\n            except Exception as exc:', '            try:\n                self.after_motion(status)\n            except Exception as exc:',2)
     for line in ['self.state,self.error,self.angle = status,error,None','self.state,self.error,self.angle=status,error,None']:
@@ -865,12 +889,9 @@ def add_hold(s):
                     try:
                         with ctrl.lock:
                             ctrl.check_sequence(session,data.get("seq"))
-                            ctrl.change_hold(data.get("enabled"))
+                            ctrl.change_hold(data.get("enabled"),data.get("activity"))
                     except Exception as exc:raise ValueError("HOLD: "+str(exc)) from exc
                 elif self.path=="/api/level":''')
-    edit('        server.serve_forever()', '''        if motor and not a.limits:
-            ctrl.change_hold(True)
-        server.serve_forever()''')
     edit('        self.meta = dict(meta,id=self.path.name,status="partial",slices=0,points=0)', """        self.meta = dict(meta,id=self.path.name,status="partial",slices=0,points=0)
         # Freeze the selection before the first write, including web starts.
         import re as project_re
@@ -1151,7 +1172,7 @@ if __name__=='__main__':
     a.add_argument('--defer',action='store_true',help='Připravit variantu serveru pro zpracování na HUB2')
     a.add_argument('--boot',nargs=argparse.REMAINDER)
     a.add_argument('--serial',choices=['/dev/ttyUSB0','/dev/serial0'],default='/dev/ttyUSB0')
-    a.add_argument('--hold',action='store_true',help='Vytvořit server s automatickým držením v klidu')
+    a.add_argument('--hold',action='store_true',help='Vytvořit server s minutovým držením po vstupu enkodéru')
     opts=a.parse_args()
     if opts.hold and not opts.prepare:a.error('--hold vyžaduje --prepare')
     if not opts.prepare and opts.serial!='/dev/ttyUSB0':a.error('--serial patří k --prepare')

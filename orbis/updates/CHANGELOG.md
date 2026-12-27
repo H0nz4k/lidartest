@@ -1,5 +1,11 @@
 # Historie ORBIS
 
+## Panel 1.3.2 · 27. 12. 2026 · zdrojová změna
+
+- Panel a generovaný server RPi zapnou HOLD na 60 sekund od posledního stisku nebo otočení enkodéru. Po startu systému je motor volný. Sken přebírá pohon bez přerušení ENABLE a po dokončení ho uvolní. STOP ruší držení okamžitě.
+- Vyžaduje současnou aktualizaci panelu a serveru s podporou HOLD. Bez nových závislostí. Ověřeno na Linuxu se simulovanými GPIO včetně časovače, předání pohonu, STOP a výpadku řízení.
+- Bez fyzického ověření a nasazení na RPi. Vydaný balíček a latest.txt zůstávají beze změny.
+
 ## 4.20.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `9bf36ff4231eba3a9582e53c042f9ac422e59003 ORBIS-All-4.20.0.sh 2f5f5f82a0cd9509cf47646a1b249d1379d46d2ea969184b77c364fba3f02e6a`
