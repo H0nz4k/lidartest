@@ -1,5 +1,14 @@
 # Historie ORBIS
 
+## 4.14.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `c8f938504a0cf096ac8d7845e42ed98b1f30efa5 ORBIS-All-4.14.0.sh 51ebcf3830f73b31cbc6a07043df5c6bece1ff8d091ce369c96abae215899190`
+- HUB2, 3D Studio → Složit skeny → Jeden objekt → Najít v dalších skenech. Výběr pouze v pevné vrstvě, sekvenční hledání ve viditelných dalších skenech ve Web Workeru, volba stávajících poloh, náhled před převzetím. Stávající archiv se nemění.
+- Zarovnání celých scén, 729 počátečních posunů v okolí, nejvýše šest lokálních optimalizací včetně nulové polohy. Rotace zůstává uzamčena. Limit posunu 35 cm. Hodnocení v obou směrech na vzorcích do 12 000 bodů po zředění mřížkou 20 mm. Brána 40 mm, minimální překryv 32 %, minimální skóre s váhou podle vzdálenosti 0,16. Pod 60 % překryvu nebo skóre 0,35 označení nejistoty. Při další poloze vzdálené přes 12 cm se skóre alespoň 94 % nejlepšího odmítnutí návrhu.
+- Šest skutečných skenů v původních osách, sedm porovnání bez zadání cílového výřezu. Oblast desky 279 984 bodů → návrhy 6 203 a 63 990 bodů (81 a 89 %). Svislé plochy 163 801 → 8 877 a 58 336 (88 a 78 %). Kmen 19 188 bodů odmítnut kvůli dvěma podobným polohám asi 15 cm od sebe. Další dvě porovnání skončila při slabé shodě celých scén (7 a 25 % do 5 cm). Bez anotací nelze určit přesnost rozpoznání. Návrhy mohou zahrnovat okolí. Soukromá data mimo Git.
+- Zdroje search-4.14.0.js a search-ui-4.14.0.js. Node test-search-4.14.0.cjs ověřuje zdroje, posunutý předmět, neměnnost vstupu, malý výřez, nepřítomný vzor a dva stejné objekty. Chromium s reálným PLY a uměle transformovaným vzorkem, oprava opakovaného otevření po návratu z náhledu, převzetí, uložení a obnova, ICP, export 83 614 bodů, šířka 390 px.
+- Veřejný balíček porovnán po bajtech. Izolovaně ověřena instalace i opakování, blokace skenem, chyby SSH, obnova zálohy a simulace restartu RPi. Požadavky beze změny, jednorázové schválení programu HUB2 1.9.0. API skeneru 4.7.0 a panel 1.3.1 beze změny. Bez instalace na fyzických zařízeních.
+
 ## 4.13.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `a66bc6cef443d7639acdee33b0d0630a8e84baa9 ORBIS-All-4.13.0.sh ab1c77ce39e77e0d653218b85edd57a2ac0926ca9b6500a231561c31ff00330c`
