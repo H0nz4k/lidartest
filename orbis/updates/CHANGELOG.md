@@ -1,5 +1,14 @@
 # Historie ORBIS
 
+## 4.12.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `b84b6657d7547635431703ba4ddc742729c452d2 ORBIS-All-4.12.0.sh f3204611aca73967885e0016316da05ae7ff8df6ffe9c6ed2eece2acd17ea073`
+- HUB2, 3D Studio, Objekty → Sestavy. Výběr navazujících částí svislého válce, vodorovných dílů, podpěr a možného opěradla. Nejvýše 24 výchozích částí, 4 096 bodů na díl, sousedství 6 cm, více kontaktních buněk, nejkratší nalezená vzdálenost do 45 mm. Přímé napojení na výchozí díl bez řetězení. Omezení příliš širokého opěradla upraveno po testu na syntetické židli. Pro hypotézu židle vyžadován i rozestup spodních prvků nad 21 cm a rozdíl jejich dolních konců pod 9 cm.
+- Ruční úprava až osmi skupin, přiblížení, měření, PLY a odeslání celé sestavy k posouzení MSI. Původní skupiny zůstávají. Jeden vlastní dočasný výběr, bez automatického uložení do archivu. Kontaktní buňky ani minimální vzdálenost nedokazují fyzický spoj.
+- Šest skutečných skenů, 2 008 996 bodů, automatické oddělení s buňkou 5 cm, filtr vypnutý. Shoda bodových štítků i návrhů tvarů s 4.11.0. Pět hypotéz ze 16 dílů ve třech skenech. Počty bodů 19 076, 52 109, 8 005, 2 828 a 1 270. Ve zbývajících třech skenech žádná sestava. Při posouzení celků stávajícím workerem na CPU geometrie označila jednu vodorovnou desku, čtyři neurčené výsledky. CLIP nepotvrdil židli. Bez ručních anotací nelze vyčíslit přesnost ani úplnost. Soukromé skeny a vizualizace mimo Git.
+- Zdroje `assemblies-4.12.0.js` a `assembly-ui-4.12.0.js`. Test `node test-assemblies-4.12.0.cjs` ověřuje zdroje v archivu, otočenou židli, příliš blízké podpěry, chybějící spoj, zachování štítků a prázdný vstup. Chromium se skutečným PLY, simulovaná fronta pro vzorek 3 072 bodů, přesná shoda všech 8 005 souřadnic XYZ v exportu, odebrání a vrácení dílu, návrat na scénu a šířka 390 px.
+- Veřejný balíček stažen a porovnán po bajtech. Izolovaně ověřena instalace i opakování, blokace skenem, chyby SSH, obnova zálohy a simulace restartu RPi. Požadavky na instalaci beze změny, jednorázové schválení programu HUB2 1.7.0. API skeneru 4.7.0 a panel 1.3.1 beze změny. Bez instalace na fyzických zařízeních.
+
 ## 4.11.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `5952e76d7ade1ba74779f4f450269194beba072a ORBIS-All-4.11.0.sh 9c6845e7b92e3aebfe6bc65facb5403f9352e6710c73c77ce90107c726db13d7`
