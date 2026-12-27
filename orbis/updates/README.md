@@ -12,6 +12,16 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Povrch vybraného předmětu od 4.20.0
+
+V 3D Studiu otevři Složit skeny, zarovnej vrstvy a převezmi výběr jednoho předmětu. V sekci Povrch objektu začni krokem 30 mm a stiskni Vytvořit síť. Pracuje se s výřezy viditelných vrstev. Výpočet běží v prohlížeči a nemění archiv ani uložený výběr. Při limitu 3 milionů bodů zmenši výřez. Při limitu 65 tisíc obsazených buněk nebo 300 tisíc uzlů pole můžeš také zvětšit krok.
+
+- Jemnější krok zachová víc podrobností, v řídkých datech vznikne víc děr. Příliš hrubý může spojit i různé předměty. Vyhlazení posouvá odhad k lokálním tečným rovinám.
+- Tyrkysová síť je aproximací v okolí vzorků. Okraje zobrazí růžově volné hrany. Doplnit malé otvory je ve výchozím stavu vypnuté. Oprava zkouší jen krátké smyčky 3 až 8 hran s malým poloměrem a podobnými normálami. Oranžové trojúhelníky jsou dopočtené. Zkontroluj, zda neuzavírají skutečný otvor.
+- Tažením otáčej, kolečkem přibližuj, Shift s tažením posouvá pohled. OBJ používá metry a skupiny supported a případně inferred. STL obsahuje milimetry a obě skupiny spojuje. Pro tisk ověř rozměry, orientaci, tloušťku a průsečíky. Počet volných hran sám o sobě nepotvrdí tisknutelnost. Objem se neurčuje.
+
+Program HUB2 1.15.0 může vyžadovat jednorázové schválení. [Otevřené úkoly](TODO-4.20.0.md).
+
 ## Skládání částí a pokrytí od 4.19.0
 
 V 3D Studiu otevři Složit skeny. Nejdřív zarovnej různé skeny a vymez stejný předmět v každém z nich. Odstraň okolí, například režimem Kmen. V části Pokrytí stiskni Složit objekt a ověřit pokrytí. Volba spodního pásu vyřadí jednu výšku buňky nad nejnižším bodem všech vstupů. Použij ji jen u vodorovné podložky těsně u spodního okraje výřezu.
