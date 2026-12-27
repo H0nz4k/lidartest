@@ -1,5 +1,14 @@
 # Historie ORBIS
 
+## 4.15.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `9b2ece8b89900902173594d315a23ee9634e1547 ORBIS-All-4.15.0.sh c88d5ac6294a5d26dc6013789cbacd6c30f1dc70949b02756fdc2c444e21d7e4`
+- HUB2, 3D Studio → Složit skeny → Odstranění okolí. Výpočet ve Web Workeru, vratná maska pro každou vrstvu, barevná kontrola, původní pořadí souřadnic, uložení masky s kontrolou vstupních bodů a oba exporty. Původní soubory v archivu se nemění.
+- Mřížka 15, 20 nebo 30 mm. Hlavní souvislá oblast podle hlasů jednotlivých stanovišť se zvýhodněním první viditelné vrstvy. Při více vrstvách vyžaduje jádro podporu dalšího pohledu v okolí, okraj do dvou kroků může pocházet z jediného pohledu. Odmítnutí podobně velkých skupin, nedostatečného jádra a ztráty více než 65 % v kterékoli vrstvě. Limity 3 miliony bodů a 400 tisíc buněk. Geometrie sama nezaručuje identitu předmětu ani oddělení dotýkajících se ploch.
+- Čtyři skutečné skeny, výřezy ze 4.14.0. Svislé plochy ze tří stanovišť při 15 mm 231 014 → 173 988, oblast desky 350 177 → 347 221. Při 20 mm zůstala u svislých ploch připojena sousední plocha. Samostatný kmen při 15 mm ztrácel i horní část (8 852 z 19 188), proto Auto pro jeden pohled 30 mm (18 542 ponecháno). Kmen se neslučoval s nejednoznačným druhým pohledem. Bez ručních anotací nelze vyčíslit přesnost odstranění okolí. Soukromá data mimo Git.
+- Zdroje cleanup-4.15.0.js a cleanup-ui-4.15.0.js. Node test-cleanup-4.15.0.cjs ověřuje okraje z jediného pohledu, oddělenou skupinu, nezměněný vstup, doplněk masky, opakovatelnost i odmítnutí nejasného vstupu. Chromium s reálnými zarovnanými výřezy, vrácení bodů, obnova uložených masek, všech 173 988 exportovaných XYZ souhlasí po zaokrouhlení. Objekt PLY 10 102 buněk při 20 mm. Ověřena šířka 390 px.
+- Veřejný balíček stažen a porovnán po bajtech. Izolovaně ověřena instalace i opakování, blokace skenem, chyby SSH, obnova zálohy a simulace restartu RPi. Požadavky beze změny, jednorázové schválení programu HUB2 1.10.0. API skeneru 4.7.0 a panel 1.3.1 beze změny. Bez instalace na fyzických zařízeních.
+
 ## 4.14.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `c8f938504a0cf096ac8d7845e42ed98b1f30efa5 ORBIS-All-4.14.0.sh 51ebcf3830f73b31cbc6a07043df5c6bece1ff8d091ce369c96abae215899190`
