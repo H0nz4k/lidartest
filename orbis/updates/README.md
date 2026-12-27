@@ -12,6 +12,19 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Venkovní tvary od 4.18.0
+
+V 3D Studiu otevři Složit skeny a omez půdorys i výšku na jeden předmět. V části Venkovní tvary začni krokem 20 mm a stiskni Najít tvar. U více zarovnaných skenů proběhne výběr v každém pohledu zvlášť.
+
+- Kmen sleduje změny polohy a poloměru ve vodorovných řezech. Průměr je odhad z viditelných oblouků. Zkontroluj ho proti skutečnému měření.
+- Válec vyžaduje stálý profil podél zvolené osy X, Y nebo Z. Krátký oblouk nebo posun středu může vést k odmítnutí.
+- Plynulý povrch spojuje části podle lokálních normál. Vyzkoušej u nerovné kůry.
+- Tenké přímé prvky hledají osy v prostoru včetně šikmých. Dvě osy mohou být i dvě hrany jednoho profilu.
+
+Zkontroluj výběr z více stran, oprav ho štětcem nebo lasem a exportuj PLY. Chybějící strana se nedopočítává do dat. Původní archiv zůstává beze změny. Výpočet běží v prohlížeči. Zmenši výřez při překročení limitu 3 milionů bodů nebo 120 tisíc buněk plynulého povrchu.
+
+Nová verze programu HUB2 1.13.0 vyžaduje jednorázové schválení. [Otevřené úkoly](TODO-4.18.0.md).
+
 ## Ruční výběr od 4.17.0
 
 V 3D Studiu otevři **Složit skeny**, vymez půdorys a případně výšku. Nech viditelné pouze výřezy, které k sobě patří. Po zarovnání můžeš použít **Vyčistit**, pak **Upravit výběr**.
