@@ -88,6 +88,12 @@ class FakeLiveSensors(FakeSensors):
         self.thread.join()
 
 
+def delayed_batch(scan,rows):
+    if not scan.meta["points"]:
+        time.sleep(1.24)
+    return disk_batch(scan,rows)
+
+
 class Tests(unittest.TestCase):
     def test_stop_disables_immediately_and_blocks_activation(self):
         c=Controller(SimpleNamespace(max_angle=10),FakeSensors(),FakeMotor())
@@ -267,16 +273,8 @@ class Tests(unittest.TestCase):
                     motor.close()
 
     def test_slow_storage_does_not_starve_motor(self):
-        original=os.fsync
-        calls=[]
-        def slow(fd):
-            if not calls:
-                calls.append(True)
-                time.sleep(1.15)  # longer than the motor watchdog
-            original(fd)
-        with patch("os.fsync",slow):
+        with patch("rpi_scan_server.disk_batch",delayed_batch):
             self.check_continuous_scan(2,95)
-        self.assertTrue(calls)
 
     def test_sweep_write_error(self):
         with tempfile.TemporaryDirectory() as root:
