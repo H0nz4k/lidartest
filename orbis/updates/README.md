@@ -12,6 +12,24 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## 4.23.0 · pouze HUB2 z libovolného notebooku s Git Bash
+
+```bash
+curl -fsSL --retry 3 "https://raw.githubusercontent.com/H0nz4k/lidartest/orbis-1.2.0/orbis/updates/update.sh?t=$(date +%s)" -o ~/orbis-update.sh && ORBIS_HUB_ONLY=1 ORBIS_SCANNER=off bash ~/orbis-update.sh hanz@HUB2.local
+```
+
+Tento režim vyžaduje SSH klíč k HUB2, při změně správce 1.17.0 jednorázově heslo sudo pro hanz. Pořídí zálohu měněných souborů dashboardu a při změně krátce restartuje dashboard. Nevstupuje do aktualizace skeneru ani do prostředí Compute. Proměnná ORBIS_SCANNER=off navíc zablokuje krok skeneru při případném načtení starého balíčku 4.22 z cache. Obvyklý příkaz výše dál aktualizuje všechna zařízení včetně restartu skeneru.
+
+### Jak zobrazit výsledek
+
+1. Obnov stránku HUB2 pomocí Ctrl+F5. V archivu LiDAR vyber u skenu tlačítko 3D Studio s počtem zpracovaných bodů. Výsledek s označením NVIDIA je v této sestavě označen MSI.
+2. V hlavičce vyber zdroj. Přednost má kompatibilní výsledek ORBIS 4.22, potom nejnovější dostupná úloha Compute podle ID, nakonec originál. Výběr se týká právě otevřeného pohledu. Při přepnutí se zavře neuložený výběr. Otáčky a korekce osy vyžadují původní data průjezdů.
+3. Ve Složit skeny lze pro jednotlivá stanoviště zvolit konkrétní výsledek. Používají se XYZ a barvení Studia. Složení zohledňuje orientaci podle metadat. Staré mapy a výřezy originálů zůstávají oddělené.
+
+Archiv při načítání čte report.json a ověřuje hlavičky i délky detail.ply z `/home/hanz/.local/share/compute/results/<úloha>` (případně COMPUTE_HOME/results) a `/var/lib/hanzhub/lidar/.orbis-full-4.22.0/<sken>`. Dashboard musí mít přístup pro čtení obou cest. Nezapisuje do nich a nevyžaduje kopie ani nový výpočet. Přenáší se jen vybraný detail do paměti prohlížeče v rámci stávajícího ověření uživatele. Soubory reportů se neposílají. Mimo Studio zůstávají původní úložiště zachována.
+
+Po instalaci zkontroluj výpis ID a počtů na HUB2. Pokud výsledek v terminálu je a v archivu chybí, ověř uživatele služby a ProtectHome, protože kontrola v terminálu běží jako hanz. Test vedle balíčku spustíš příkazem `python3 test-results-4.23.0.py`.
+
 ## Originály na MSI · 4.22.0
 
 Agent ORBIS AI po startu zkontroluje dokončené skeny na HUB2. Bere jeden po druhém od nejnovějšího, včetně starších nezpracovaných originálů. Při prázdné frontě čeká 60 s. Pro přednostní sken nastav před spuštěním proměnnou `ORBIS_FIRST_SCAN` na ID složky. Windows po potvrzení tohoto skenu otevře PNG. Vypnutím agenta se zastaví i fronta. Po opětovném spuštění zkusí nedokončené přenosy od začátku. Běžící agent při chybě odloží sken na 15 minut.
