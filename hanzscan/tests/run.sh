@@ -13,6 +13,7 @@ python3 tests/test_dma.py
 gcc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC tools/step_native.c -o "$tmp/step.so"
 gcc -std=c11 -O2 -Wall -Wextra -Werror -shared -fPIC -DHS_TEST tools/step_native.c -o "$tmp/fake.so"
 HS_FAKE_SO="$tmp/fake.so" python3 tests/test_v12.py
+HS_FAKE_SO="$tmp/fake.so" python3 tests/test_adaptive.py
 python3 tests/test_outdoor.py
 HS_FAKE_SO="$tmp/fake.so" python3 tests/test_turntable.py
 python3 tests/test_scan_archive.py
