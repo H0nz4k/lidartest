@@ -12,6 +12,16 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Povrchy a hrany od 4.16.0
+
+V 3D Studiu otevři **Složit skeny**, vymez předmět a nech viditelné jen zarovnané výřezy. Volitelně použij **Vyčistit**. Potom zvol **Oddělit podle hran**. Nastavení velikosti buňky je společné s čištěním. Auto pro oddělení používá 20 mm. V seznamu vyzkoušej plochy a části na obou stranách plochy 1. Sklon 0° značí vodorovnou plochu, 90° svislou. Znaménko u osy označuje stranu vůči hlavní ploše ve společných souřadnicích.
+
+Tyrkysově jsou ponechané body, oranžově vyřazené včetně dřívějšího čištění. Pro odebrání samotné podložky použij **Ponechat vše kromě výběru**. **Zrušit** vrátí přesný stav před náhledem. **Převzít** nahradí masku pro export. Potom lze uložit sestavu. **Vrátit vyřazené body** obnoví celý výřez včetně bodů odstraněných při čištění. Chceš-li zachovat jeho předchozí stav, ulož ho před převzetím.
+
+Limit je 3 miliony bodů a 120 tisíc obsazených buněk. V každé viditelné vrstvě musí zbýt aspoň 80 bodů. Při větší ztrátě skryj nedostatečný pohled před rozdělením. Plochy jsou geometrické návrhy. U dotyku filtr nechává odstup, může proříznout jeden předmět nebo spojit několik. Na hladké zakřivené tvary se postup nehodí.
+
+[Navržené pořadí dalších prací](TODO-4.16.0.md)
+
 ## Odstranění okolí od 4.15.0
 
 V 3D Studiu otevři **Složit skeny**. Vytvoř výřez, najdi další pohledy a převezmi vhodné návrhy. Nech viditelné jen zarovnané výřezy stejného předmětu. V části **Odstranění okolí** stiskni **Vyčistit**. Oranžové body jsou pouze kontrolní náhled toho, co oba exporty vynechají. Přepínač mění zobrazení. Tlačítko **Vrátit vyřazené body** obnoví celé viditelné výřezy bez změny poloh.
