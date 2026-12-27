@@ -1,5 +1,14 @@
 # Historie ORBIS
 
+## 4.10.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `b4cd16270a5af8d464da37d07ca63eaa1da9da04 ORBIS-All-4.10.0.sh 0ca5cfd3391c43908ee5707d79b0558ba27ce1b9e9b9d9b52fb87b44dda13cb5`
+- Studio HUB2, automatické oddělení. Drobné zbytky 2–7 buněk lze vrátit k jedné skupině při více blízkých diagonálních kontaktech bez konfliktu s plochou či jinou skupinou. Bez řetězení a bez slučování dvou velkých objektů. Priorita i pro kompaktní ploché desky. Návrhy z MSI lze rovnou otevřít tlačítkem.
+- MSI. Kontrola zakřivení porovnává vnitřní a vnější pětinu řezu. Pro návrh možného kmene je potřeba geometrická shoda a kmen nebo strom mezi dvěma nejlepšími konkrétními třídami CLIP. Postava vyžaduje aspoň pět hlasů ze šesti a dosavadní limity velikosti a skóre. Filtrování nepravděpodobných alternativ.
+- Šest reálných skenů, 2 008 996 bodů, bez odšumění, automatické dělení 5 cm. Zbytek 132 552 → 131 665. V každé verzi výběr až 12 skupin na sken, celkem 72, do 3 072 bodů na skupinu, šest projekcí, CLIP ViT-B/32 na CPU. V 4.9.0 jeden návrh postavy (4/6), v 4.10.0 tento návrh neprošel. Dva nové návrhy zahrnují možný kmen (8/9 řezů a CLIP) a vodorovnou desku (geometrie). 70 skupin neurčeno. Výběr se změnil zařazením desky. Nejde o měření přesnosti, chybí referenční anotace. Soukromá data a odvozené náhledy mimo Git.
+- Zdroje `worker-4.10.0.py` a `fragments-4.10.0.js`. Test `node test-objects-4.10.0.cjs` vyžaduje Python 3, NumPy a tar. Obsah balíčku, jednoznačná i sporná příslušnost, válec, rovina a deska. Ověřena shoda bodů pro model se vzorkovačem Studia u všech 72 skupin. Chromium se skutečným PLY a přehráním výsledku CPU přes simulaci fronty, výběr desky tlačítkem. Ověření veřejného balíčku, izolovaná instalace a opakování, blokace skenem, selhání SSH, rollback a kontrola simulovaného restartu.
+- Nasazení vyžaduje funkční Compute s CUDA, SSH a jednorázové schválení programu HUB2 1.5.0. Panel 1.3.1 a API skeneru 4.7.0 beze změny. Fyzické stroje a živá fronta nebyly testovány ani aktualizovány.
+
 ## 4.9.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `401046899aafdc22d15bcb2b9df889d74c321b50 ORBIS-All-4.9.0.sh da98f36a6507d7cee417603e297d25c9ffabb2ecbcbaeb1a5dfe356051ecaecf`
