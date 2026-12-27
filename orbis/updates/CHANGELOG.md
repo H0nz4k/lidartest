@@ -1,5 +1,13 @@
 # Historie ORBIS
 
+## 4.11.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `5952e76d7ade1ba74779f4f450269194beba072a ORBIS-All-4.11.0.sh 9c6845e7b92e3aebfe6bc65facb5403f9352e6710c73c77ce90107c726db13d7`
+- HUB2, 3D Studio, Objekty → Tvary 3D. Lokální analýza bodů XYZ s osou Z nahoru. Odhad hlavních směrů v XY, robustní rozměry, obsazení mřížky, průběh ve výšce a kruhové oblouky v devíti řezech. Nevyžaduje inference na MSI. Dosavadní CLIP zůstává samostatný. Analýza nemění původní skupiny, souřadnice ani export.
+- Ověření na šesti reálných skenech s celkem 2 008 996 body, automatické oddělení, buňka 5 cm, bez filtru. Stejné přiřazení bodů jako ve 4.10.0. Ze 699 skupin mělo 384 alespoň 180 bodů. Po vyloučení 35 skupin označených jako zem, strop nebo stěna zbývá 349. Před kontrolou dělením vzorku 16 návrhů, po ní 13 (1 kmen či sloup, 5 vodorovných útvarů, 2 svislé panely, 5 úzkých svislých prvků). Počty podle skenů 5, 4, 4, 0, 0, 0. Bez anotací nelze vyčíslit přesnost. Předchozích 72 vzorků pro CLIP je jiný výběr. Soukromé skeny a vizualizace mimo Git.
+- Zdroj `shapes-4.11.0.js` a test `node test-shapes-4.11.0.cjs`. Shoda kódu s archivem, otočené a posunuté tvary, odmítnutí podlahy, čáry i degenerace, neměnnost bodů. Chromium se skutečným PLY, výběr panelu a vodorovného útvaru, návrat na všechny skupiny a šířka 390 px. Veřejný balíček stažen a porovnán po bajtech. Izolovaně ověřena instalace i opakování, blokace skenem, chyby SSH, obnovení zálohy i simulace restartu RPi.
+- Požadavky na instalaci beze změny, jednorázové schválení programu HUB2 1.6.0. Skener API 4.7.0 a panel 1.3.1 beze změny. Bez instalace na fyzických zařízeních.
+
 ## 4.10.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `b4cd16270a5af8d464da37d07ca63eaa1da9da04 ORBIS-All-4.10.0.sh 0ca5cfd3391c43908ee5707d79b0558ba27ce1b9e9b9d9b52fb87b44dda13cb5`
