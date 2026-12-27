@@ -1,5 +1,13 @@
 # Historie ORBIS
 
+## 4.8.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `edb994c03e252f8e5c687b345380918724618e6a ORBIS-All-4.8.0.sh 50959bcc79e1f988d883cc8223abab09e3dddaa86fe63a9f3d11b5cd0ecb5e4d`
+- HUB2, 3D Studio, Korekce osy. Rozlišení protilehlých paprsků podle úhlu a pořadí bodů, odhad bočního posunu ve workeru, ruční rozsah ±150 mm, náhled před a po se stejnou kamerou, volitelné barvy směrů, místní uložení pro daná data a samostatný export PLY. Originál a nastavení pohonu zůstávají stejné. GPU vykresluje posun bez přepisu vstupu.
+- Vyžaduje WebGL2 a dokončený jednosměrný sken 360° s nulovým pivotem, počty bodů otáček a známým směrem. Velké mezery nebo přeházená data mohou bránit odhadu. Neukládá kalibraci do skeneru ani ji nepřenáší do skládání. Výhradně boční korekce, bez náklonu nebo posunu Z.
+- Čitelný zdroj jádra a ovládání `axis-4.8.0.js`, test skutečného balíčku `node test-axis-4.8.0.cjs`. Oba směry rotace, −64 a +37 mm, nulová korekce a neúplná otáčka. Chromium, skutečný sken, export před a po, kontrola souřadnic, zapamatování posunu, šířka těla na mobilu 390 px. Veřejný balíček stažen a porovnán, v izolaci ověřena instalace, opakování, blokace skenem, chybové stavy, obnovení zálohy i kontrola restartu. Živý HUB2 a fyzické zařízení neověřeny.
+- Program pro nasazení HUB2 1.3.0 vyžádá jednorázově heslo sudo. Zdroj řízení skeneru a kontrolované API 4.7.0, panel 1.3.1, MSI i aktualizátor beze změny. Web a souhrnný instalátor 4.8.0. Instalátor stále zahrnuje restart RPi po kontrole klidového stavu.
+
 ## 4.7.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `6d7c57d5519b5db85eb57ac8009a689839215f27 ORBIS-All-4.7.0.sh 70186a618200c07c1fcbc84c608a8352d443451549dc05221402234886a762f7`
