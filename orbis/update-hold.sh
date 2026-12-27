@@ -13,6 +13,8 @@ if grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-hub-uart-hold.sh --ve
     web1=37d73cbe80c33204d17ee0f3fed8fbe7a26fa50307c8e553d2c7c5a63b19fb80
     v130=eb65774aa247cc25023c66620b30f6f106eb03ab38fde650cc15e50e3c192754
     extra=(--defer)
+    v46=5f97e3af31898c7ced6d2e8eadbbf138ec5d271b6a8d923378600a03066b80da
+    v46guard=a2cabd250df35330b7258ef96afd4f4a76809caf831cdd2ac8e2cc01b5203272
     name=orbis_hub_hold_server.py
     launcher=start-orbis-hub-uart-hold.sh
     v125=51fdcec81402da24adb2e706b458d31b14abc82c754478db24d7f40ea5b0c10b
@@ -24,6 +26,8 @@ elif grep -Fq "ExecStart=/bin/bash $root/scripts/start-orbis-uart-hold.sh --veri
     v131=6375a6789c3b66cbbbe0ea0706779dcefb6f0afd0df0057b95bc10c7e3e5fb62
     web1=5e47d84db8a251926be2f6e7fb59374dc53207e9eba18a96b1406b0f22f566be
     v130=d4811c93c82db48d89e959496953b84e4b179a2f55812161eae88d73fcfcd471
+    v46=5f97e3af31898c7ced6d2e8eadbbf138ec5d271b6a8d923378600a03066b80da
+    v46guard=a2cabd250df35330b7258ef96afd4f4a76809caf831cdd2ac8e2cc01b5203272
     name=orbis_hold_server.py
     launcher=start-orbis-uart-hold.sh
     v125=6cf77e5e45748e056edb8254517f9768451ca7dc6cf482842655925a5cbec91c
@@ -43,6 +47,11 @@ declare -A previous=(
     [dma_step.py]=d991b7277fd8fb73a4672679602eaf7c99114898ec978e33d0ab58e4b67bb73b
     [rpi_scan_server.py]=3d62d4632898eda6e4959497d7333074a88e5e92627636b367f330437168eec7
 )
+declare -A v460=(
+    [native_step.py]=bdc749fe1c61777c46835f0ac9c67b43e8d69f1960fbc462333da59e2eb791db
+    [step_native.c]=2965529686d2b6fb0728874539e4f4c057a7be02734d16f037546d00d18facb5
+    [rpi_scan_server.py]=0d3604700a4b0ece1dec77f86e9abd5930df24ae32be05abf73959e19d848803
+)
 declare -A known=(
     [rpi_scan_server.py]=04f07aad70977a6de686676c609b0f127096508a95ff84aeb214b17a93ced661
     [native_step.py]=69d1eeee2f5ca86fa7c528bfbffbe7be1a11f577ffb246772f49f6d36ec5ac00
@@ -52,7 +61,7 @@ declare -A known=(
 )
 for f in "${files[@]}"; do
     if ! cmp -s "../hanzscan/tools/$f" "$root/tools/$f"; then
-        echo "${previous[$f]:-none}  $root/tools/$f" | sha256sum -c --status - 2>/dev/null || echo "${known[$f]}  $root/tools/$f" | sha256sum -c - || { echo "Lokálně změněný $f. Nic nezměněno."; exit 1; }
+        echo "${v460[$f]:-none}  $root/tools/$f" | sha256sum -c --status - 2>/dev/null || echo "${previous[$f]:-none}  $root/tools/$f" | sha256sum -c --status - 2>/dev/null || echo "${known[$f]}  $root/tools/$f" | sha256sum -c - || { echo "Lokálně změněný $f. Nic nezměněno."; exit 1; }
     fi
     cp "../hanzscan/tools/$f" "$tmp/hanzscan/tools/"
 done
@@ -67,7 +76,7 @@ src="$tmp/hanzscan/tools/$name"
 dest="$root/tools/$name"
 python3 -m py_compile "$tmp"/hanzscan/tools/*.py
 if ! cmp -s "$src" "$dest"; then
-    echo "$previous_server  $dest" | sha256sum -c --status - || echo "$v131  $dest" | sha256sum -c --status - || echo "$web1  $dest" | sha256sum -c --status - || echo "$v130  $dest" | sha256sum -c --status - || echo "$v125  $dest" | sha256sum -c --status - || echo "$v124  $dest" | sha256sum -c --status - || echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
+    echo "$v46  $dest" | sha256sum -c --status - || echo "$previous_server  $dest" | sha256sum -c --status - || echo "$v131  $dest" | sha256sum -c --status - || echo "$web1  $dest" | sha256sum -c --status - || echo "$v130  $dest" | sha256sum -c --status - || echo "$v125  $dest" | sha256sum -c --status - || echo "$v124  $dest" | sha256sum -c --status - || echo "$v123  $dest" | sha256sum -c --status - || echo "$old  $dest" | sha256sum -c - || { echo 'Neznámá verze serveru. Nic nezměněno.' >&2; exit 1; }
 fi
 python3 status-web.py "$root/web/rpi.html" "$tmp/status.html"
 python3 project-web.py "$tmp/status.html" "$tmp/rpi.html"
