@@ -2,7 +2,7 @@
 """HanzScan V2: trusted-LAN Raspberry Pi controller, no automatic motion."""
 import argparse
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
 from scan_archive import archive_get
 from scan_processing import estimate_csv,rotated_rows,write_color
 import copy
@@ -754,15 +754,15 @@ class SweepGovernor:
         self.events=0
         self.peak=0
 
-    def update(self,now,age,behind,queued,writes):
+    def update(self,now,age,behind,queued,writes,write_age=0.):
         self.peak=max(self.peak,queued)
         self.low=min(self.low,self.scale[1])
         old=self.scale[0]
-        if age>=.40 or behind>=1000 or queued>=128 or writes>=8:
+        if age>=.40 or behind>=1000 or queued>=128 or writes>=8 or write_age>=.65:
             goal=400
-        elif age>=.15 or behind>=400 or queued>=40 or writes>=4:
+        elif age>=.15 or behind>=400 or queued>=40 or writes>=4 or write_age>=.25:
             goal=min(old,700)
-        elif age<.06 and behind<200 and queued<12 and writes<=1:
+        elif age<.06 and behind<200 and queued<12 and writes<=1 and write_age<.12:
             if self.quiet is None:self.quiet=now
             if now-self.quiet<1.:return
             self.scale[0]=1000
@@ -775,7 +775,7 @@ class SweepGovernor:
         self.scale[0]=goal
 
     def report(self):
-        return dict(version=1,slowdowns=self.events,min_percent=min(self.low,self.scale[1])/10,
+        return dict(version=2,slowdowns=self.events,min_percent=min(self.low,self.scale[1])/10,
                     backlog_peak=self.peak)
 
 
@@ -955,12 +955,19 @@ class MotorProcess:
             # waiting in the pipe. Never renew a lease in the timing code.
             def measured(stage, fn, *args):
                 start=time.monotonic_ns()
+                cpu=time.thread_time_ns()
                 try:
                     return fn(*args)
                 finally:
                     ms=(time.monotonic_ns()-start)//1_000_000
                     if ms>self.control_peaks.get(stage,-1):
                         self.control_peaks[stage]=ms
+                        self.control_peaks[stage+"_cpu"]=(time.thread_time_ns()-cpu)//1_000_000
+                    if stage=="poll":
+                        # Include the terminal gap even if the worker has
+                        # already stopped. Observation never extends the lease.
+                        gap=(monotonic_ms()-self.beat.value)&0xffffffff
+                        self.max_beat_gap_ms=max(self.max_beat_gap_ms,gap)
 
             try:
                 measured("guard",guard)
@@ -1130,26 +1137,55 @@ class ScanFile:
             result.replace(self.path/"filtered.ply")
 
 
+def disk_batch(scan,rows):
+    # Runs in a fresh interpreter without the motor, UART or GPIO descriptors.
+    # Publish counters only after durable CSV and atomic metadata replacement.
+    scan.append_rows(rows)
+    return scan.meta["points"],scan.meta.get("pass_counts")
+
+
 class SweepWriter:
     """One ordered writer. The motor supervisor must never wait for fsync."""
     def __init__(self,scan):
         self.scan=scan
+        self.started=None
+        self.disk=None
         self.pool=ThreadPoolExecutor(max_workers=1,thread_name_prefix="scan-csv")
         self.tasks=deque()
         self.longest=0
         self.peak=0
         self.failed=False
 
+    def isolate(self):
+        # Warm up before enabling motion. Never fork a live controller.
+        self.disk=ProcessPoolExecutor(max_workers=1,mp_context=mp.get_context("spawn"))
+        self.scan.meta["writer_pid"]=self.disk.submit(os.getpid).result(timeout=15)
+
+    def age(self,now):
+        started=self.started
+        return 0. if started is None else max(0.,now-started)
+
     def _write(self,rows):
         start=time.monotonic()
         if self.failed:
             return
         try:
-            self.scan.append_rows(rows)
+            self.started=start
+            if self.disk is None:
+                self.scan.append_rows(rows)
+            else:
+                snapshot=copy.copy(self.scan)
+                snapshot.meta=copy.deepcopy(self.scan.meta)
+                points,counts=self.disk.submit(disk_batch,snapshot,rows).result()
+                self.scan.meta["points"]=points
+                if counts is not None:
+                    self.scan.meta["pass_counts"]=counts
         except Exception:
             self.failed=True
             raise
-        self.longest=max(self.longest,time.monotonic()-start)
+        finally:
+            self.longest=max(self.longest,time.monotonic()-start)
+            self.started=None
 
     def check(self):
         while self.tasks and self.tasks[0].done():
@@ -1166,6 +1202,8 @@ class SweepWriter:
     def close(self):
         # Called only after parking the motor, before final PLY generation.
         self.pool.shutdown(wait=True)
+        if self.disk is not None:
+            self.disk.shutdown(wait=True)
         self.scan.meta.update(max_write_ms=round(self.longest*1000,1),write_queue_peak=self.peak)
         self.check()
 
@@ -1498,7 +1536,7 @@ class Controller:
             now=time.monotonic()
             behind=self.motor.pulses-seq
             if governor is not None:
-                governor.update(now,now-last,behind,stream.queue.qsize()+len(frames),len(writer.tasks))
+                governor.update(now,now-last,behind,stream.queue.qsize()+len(frames),len(writer.tasks),writer.age(now))
             if (now-last>CONVERSION_TIMEOUT_S or behind>=self.motor.history.SIZE*3//4):
                 raise RuntimeError("Převod dat LiDARu nestíhá sledovat motor")
 
@@ -1586,6 +1624,8 @@ class Controller:
                 timing=("estimated UART time matched to sampled GPIO23 edges (no encoder)"
                         if dma else "estimated UART frame/point time matched to commanded STEP history"),
                 motor_profile=motor_profile(args)))
+            writer=SweepWriter(scan)
+            writer.isolate()
             with self.lock:
                 self.scan,self.cloud=scan,[]
                 self.guard()
@@ -1594,7 +1634,6 @@ class Controller:
                 self.motor.en.on()
                 if args.one_way:
                     profile=self.tilt_profile=TiltProfile(args.steps_per_rev,len(positions))
-            writer=SweepWriter(scan)
             stream=self.sensors.open_stream()
             deltas=[target-prev for prev,target in zip([0]+positions,positions)]
             # Send all sweeps at once. The motor worker never waits for the
