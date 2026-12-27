@@ -1,5 +1,13 @@
 # Historie ORBIS
 
+## 4.16.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `a1aa056cb8331aa7657aa721d4470ee296ca1a34 ORBIS-All-4.16.0.sh 38961d3306ea2b4bba625b4341cd451f3324fac8d6af87f95d554ebc1b2998b9`
+- HUB2, 3D Studio → Složit skeny → Povrchy a hrany. Výpočet ve Web Workeru, normály z lokální kovariance, růst ploch s kontrolou úhlů a vzdáleností, pásmo u styku a souvislé skupiny na obou stranách první plochy. Až 12 ploch a 12 skupin. Výchozí buňka 20 mm. Při podílu první plochy pod 10 % se návrh v rozhraní odmítne. Náhled, obrácení výběru, složení s předchozí maskou, uložení a export. Archiv beze změny.
+- Čtyři reálné skeny po čištění 4.15.0. Deska při 20 mm z 347 221 bodů zahrnuje hlavní plochu 195 113 bodů se sklonem 3°, dvě skupiny nad ní 21 437 a 41 558 bodů a dalších 89 113 bodů. U svislých ploch při 15 mm návrhy 41 919 a 32 418 bodů (89° a 90°). U kmene při 30 mm první plocha jen 827 z 18 542 bodů. Skupiny nejsou ověřené fyzické objekty. Soukromá data mimo Git.
+- Zdroje surfaces-4.16.0.js a surfaces-ui-4.16.0.js. Node test-surfaces-4.16.0.cjs ověřuje dva kontakty s podložkou, nakloněnou rovinu, degenerované případy, opakovatelnost a masky. Chromium s reálnými zarovnanými výřezy, zrušení, převzetí, uložení a obnova. Všech 21 437 XYZ souhlasí po zaokrouhlení. Objekt PLY 2 144 buněk při 20 mm. Šířka 390 px bez přetečení.
+- Veřejný balíček stažen a porovnán po bajtech. Izolovaně ověřena instalace i opakování, blokace skenem, chyby SSH, obnova zálohy a simulace restartu RPi. Požadavky beze změny, jednorázové schválení programu HUB2 1.11.0. API skeneru 4.7.0 a panel 1.3.1 beze změny. Bez instalace na fyzických zařízeních. [TODO](TODO-4.16.0.md).
+
 ## 4.15.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `9b2ece8b89900902173594d315a23ee9634e1547 ORBIS-All-4.15.0.sh c88d5ac6294a5d26dc6013789cbacd6c30f1dc70949b02756fdc2c444e21d7e4`
