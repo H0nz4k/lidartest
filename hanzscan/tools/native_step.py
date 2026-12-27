@@ -24,9 +24,25 @@ class NativeStep:
         self.lib.step_run.argtypes=[c.c_int,c.POINTER(State),c.c_uint,c.c_uint,c.c_int,
                                     c.c_double,c.c_double,c.c_int]
         self.lib.step_turns.argtypes=self.lib.step_run.argtypes+[c.c_int,c.POINTER(c.c_double),c.c_uint]
+        self.governor=getattr(self.lib,"step_governor",None)
+        if self.governor:
+            self.governor.argtypes=[c.POINTER(c.c_uint32)]
+            self.governor.restype=None
         self.fd=check(self.lib.step_open())
 
     def run(self,delta,profile,h,stop,beat,pulses,lease,*,turn_steps=0,speeds=(),cap=None):
+        control=getattr(h,"scale",None)
+        if control is not None and not self.governor:
+            raise RuntimeError("Chybí regulátor STEP, překompiluj step_native.c")
+        if self.governor:
+            self.governor(control)
+        try:
+            self._run(delta,profile,h,stop,beat,pulses,lease,turn_steps,speeds,cap)
+        finally:
+            if self.governor:
+                self.governor(None)
+
+    def _run(self,delta,profile,h,stop,beat,pulses,lease,turn_steps,speeds,cap):
         values=(stop,beat,pulses,h.time,h.pos,h.count,h.current,h.intervals,h.shortest,h.longest,h.worst)
         state=State(*(c.addressof(v) for v in values))
         args=(self.fd,c.byref(state),h.SIZE,lease,delta,*profile)
