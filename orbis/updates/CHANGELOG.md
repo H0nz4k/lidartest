@@ -1,5 +1,13 @@
 # Historie ORBIS
 
+## 4.9.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `401046899aafdc22d15bcb2b9df889d74c321b50 ORBIS-All-4.9.0.sh da98f36a6507d7cee417603e297d25c9ffabb2ecbcbaeb1a5dfe356051ecaecf`
+- HUB2, 3D Studio. Volitelný filtr sousedů s kontrolou vyřazených bodů, jemnější síť a doplnění jednotlivých děr, dělení skupin přes úzké spoje. Při zobrazení celého čistého skenu se segmentace počítá před maskováním. Při opačném pořadí se u venkovního skenu změnil odhad rovin a největší skupina narostla z 95 693 na 218 825 bodů. Výřezy se počítají samostatně.
+- Porovnání 4.8.0 → 4.9.0 na šesti reálných skenech s 2 008 996 body, bez filtru, 420 × 210, hrana 12 cm, skok 4 cm, buňka 5 cm. Trojúhelníků 367 255 → 369 418. Trojúhelníků s výškou pod 5 % nejdelší hrany 2 692 → 0. Zbytek mimo pojmenované skupiny 140 890 → 132 552 bodů. Automatika rozdělila 57 vstupních skupin před omezením počtu výstupů. Dva venkovní skeny 100 → 186 a 100 → 200 běžných skupin. Část rozdílu způsobuje zvýšení limitu. Bez ručních anotací nelze určit přesnost. Jemný filtr samostatně vyřadil 28 261 bodů, včetně možných detailů.
+- Zdroj doplňkových funkcí `geometry-4.9.0.js`, test obsahu balíčku `node test-geometry-4.9.0.cjs`. Kontrola izolovaných bodů, zachování vstupu, mezery a hrany, rozdělení spojnice a úplnosti skupin. Chromium se skutečným skenem, přepnutí vyřazených bodů, obě sítě, výběr skupiny a PLY. Na šířce 390 px oba stupně filtru a návrat přes Bez filtru na původní počet bodů. Soukromé skeny zůstaly mimo Git.
+- Stažený balíček porovnán po bajtech. Izolovaně ověřena instalace i opakování, blokace skenem, chyby SSH a služby, obnova zálohy, simulovaný restart a kontrola RPi. Vyžaduje WebGL2 a stávající prostředí MSI, HUB2 a skeneru. Instalační program HUB2 1.4.0 vyžaduje jednorázové schválení. API skeneru 4.7.0 a panel 1.3.1 beze změny. Bez instalace na živé stroje.
+
 ## 4.8.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `edb994c03e252f8e5c687b345380918724618e6a ORBIS-All-4.8.0.sh 50959bcc79e1f988d883cc8223abab09e3dddaa86fe63a9f3d11b5cd0ecb5e4d`
