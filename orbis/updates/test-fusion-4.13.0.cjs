@@ -1,0 +1,22 @@
+// Run with Node.js in orbis/updates. Uses only synthetic scenes and the release payload.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process');
+const payload=fs.readFileSync(__dirname+'/ORBIS-All-4.13.0.sh','utf8').split('__DATA__\n')[1];
+const src=execFileSync('tar',['xzOf','-','studio.js'],{input:Buffer.from(payload,'base64')}).toString();
+for(const file of ['fusion','fusion-ui'])assert(src.includes(fs.readFileSync(__dirname+'/'+file+'-4.13.0.js','utf8')));
+const I=new Function(src.slice(src.indexOf('function stationMath()'),src.indexOf('function stationWorker()'))+';return stationMath()')();
+const p=new Float32Array(120*3);
+for(let i=0;i<120;i++)p.set([.002+i%10*.08,.002+Math.floor(i/10)%4*.08,.002+Math.floor(i/40)*.08],i*3);
+const q=I.transform(p,I.pose(0,.01,0,0)),r=new Float32Array([...p,...p,...p,...p]);
+const f=I.fuse([r,q]);
+assert.equal(f.shared,120);assert.equal(f.points.length,360);assert(f.support.every(n=>n===2));
+assert(Math.abs(f.points[0]-.007)<1e-6);
+assert.throws(()=>I.fuse([p,I.transform(p,I.pose(0,4))]),/Slabý/);
+assert.throws(()=>I.fuse([p]));
+const roi={lo:[1,0,0],hi:[1.6,1,1],m:I.pose(0,1)};
+assert.equal(I.cropPoints(p,roi).length,96*3);
+assert.throws(()=>I.cropPoints(p,{...roi,m:I.pose()}));
+const aligned=I.polish(p,q,I.pose(),true);
+assert(Math.abs(aligned.m[3]+.01)<.00001);
+assert(aligned.m.every((x,i)=>i%4===3||x===I.pose()[i]));
+console.log('4.13.0 · source, crop, equal weights, support, rejection, locked ICP OK');
