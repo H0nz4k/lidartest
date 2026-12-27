@@ -12,6 +12,14 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Jeden objekt z více stanovišť od 4.13.0
+
+V 3D Studiu otevři **Složit skeny**. Přidej další pohled a zarovnej celou scénu automaticky nebo ručně. V části **Jeden objekt** táhni po volbě **1 · Půdorys** kolem předmětu a po **2 · Výška** vymez spodní a horní okraj. Výběr se týká všech viditelných vrstev. Pro rozdílné výřezy zobraz postupně jen jednu vrstvu. Půdorys nahrazuje předchozí výřez. Ulož sestavu v prohlížeči.
+
+Zobraz pevný a další pohled, vyber druhý a použij **Dolaď ICP**. U kulatých předmětů ponech zamčenou rotaci. Porovnej hrany z více stran. Zapni všechny požadované výřezy a zvol **Objekt PLY**. Pro každou obsazenou buňku 5 až 40 mm se průměrují středy jednotlivých stanovišť. Pole stations udává počet přispívajících pohledů. Horní Sloučené PLY ponechá duplicity. Zrušení výřezů zachová aktuální transformace.
+
+Limit je 3 miliony vstupních bodů a 400 tisíc buněk. Každý další výřez se musí shodovat alespoň s jedním předchozím v obou směrech na 25 % vzorku a aspoň 30 bodech do 3 cm. Vzorek využívá mřížku 15 mm a nejvýše 20 tisíc bodů. Shoda nezaručuje identitu předmětu. Chybějící povrch se nedopočítává.
+
 ## Sestavy od 4.12.0
 
 V detailu skenu zvol **Objekty → Sestavy**. Vyber návrh, otoč scénu a zkontroluj, zda se díly opravdu dotýkají. Blízké předměty se mohou spojit omylem. Automatika hledá pokračování kmene či sloupu a díly navazující na vodorovnou plochu. Neumí doplnit chybějící měření.
