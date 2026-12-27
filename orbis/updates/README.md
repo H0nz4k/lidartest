@@ -12,6 +12,22 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Další stanoviště a profil HanzScanu od 4.21.0
+
+V 3D Studiu otevři Složit skeny, zarovnej výřezy, převezmi výběr a zvol Síť a další stanoviště. Začni bez doplnění otvorů. Pod modelem vyber oblast. Při vypnuté volbě Okraje uvidíš růžově pouze cíl, i přes přední stěnu. Na mapě jsou původní stanoviště modře v pořadí viditelných vrstev a návrh žlutě. Úhel roste od +X k +Y kolem cíle. Z vychází z výšek původních stanovišť v soustavě scény.
+
+Plánovač seskupuje otevřené hrany a porovnává pohledy po 15°. Zohlední směr hran, normály, odlišnost od dosavadních pohledů a průsečíky paprsků s aktuální sítí. Vyžaduje viditelnost aspoň 60 % z nejvýše 12 vzorků oblasti. Nabídne až tři oblasti. Hrana může být hranicí výřezu. Předpokládá počátek jednotlivých skenů ve skeneru. Nezná nezměřené překážky, okolí mimo výběr ani přístupnost terénu. Před skenem ověř výhled a ponech v záběru pevné společné body.
+
+Odstup je vodorovná vzdálenost od cíle. Výchozí odhad podle nejdelší strany obálky sítě je 1 m pod 1,6 m, 2,2 m pod 5,5 m a jinak 4 m. Úprava čísla změní jen doporučenou předvolbu. Na točně 360° nastav ručně odpovídající profil s rampou 800.
+
+| Odstup | Profil | Otáčky | HD | Outdoor |
+|---|---|---:|---:|---:|
+| 0,5 až pod 1,5 m | Dřevo · detail | 24 | 50 | 5 mm |
+| 1,5 až 3 m | Strom | 18 | 75 | 10 mm |
+| nad 3 až 6 m | Pozemek | 12 | 100 | 10 mm |
+
+Skener se automaticky nespouští. Aktualizace programu HUB2 1.16.0 může vyžadovat jednorázové schválení. [TODO](TODO-4.21.0.md).
+
 ## Povrch vybraného předmětu od 4.20.0
 
 V 3D Studiu otevři Složit skeny, zarovnej vrstvy a převezmi výběr jednoho předmětu. V sekci Povrch objektu začni krokem 30 mm a stiskni Vytvořit síť. Pracuje se s výřezy viditelných vrstev. Výpočet běží v prohlížeči a nemění archiv ani uložený výběr. Při limitu 3 milionů bodů zmenši výřez. Při limitu 65 tisíc obsazených buněk nebo 300 tisíc uzlů pole můžeš také zvětšit krok.
