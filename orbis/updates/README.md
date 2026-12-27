@@ -12,6 +12,15 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Originály na MSI · 4.22.0
+
+Agent ORBIS AI po startu zkontroluje dokončené skeny na HUB2. Bere jeden po druhém od nejnovějšího, včetně starších nezpracovaných originálů. Při prázdné frontě čeká 60 s. Pro přednostní sken nastav před spuštěním proměnnou `ORBIS_FIRST_SCAN` na ID složky. Windows po potvrzení tohoto skenu otevře PNG. Vypnutím agenta se zastaví i fronta. Po opětovném spuštění zkusí nedokončené přenosy od začátku. Běžící agent při chybě odloží sken na 15 minut.
+
+- Vstupem je archivní ASCII scan.ply v metrech, stav complete, do 25 milionů bodů a 2 GiB. Porovnává se počet v metadatech, hlavičce a souboru. MSI vyžaduje PyTorch CUDA s podporou scatter_reduce_. Při instalaci otestuje operace na GPU. CPU načítá soubor a kreslí PNG. GPU aplikuje korekce průjezdů a flip_z, vypočítá těžiště všech obsazených 5mm buněk a síť nejbližších měření v úhlové mřížce 1440 × 720 s hranami pod 10 cm. Síť může obsahovat mezery. Výpočet zachovává i izolované buňky. Automatická klasifikace scény není součástí tohoto kroku.
+- Výstup je na MSI v `~/ORBIS-AI/results/4.22.0/<ID>/` a na HUB2 v `/var/lib/hanzhub/lidar/.orbis-full-4.22.0/<ID>/`. Zahrnuje detail.ply a surface.ply (binární XYZ, metry), preview.png a report.json. HUB2 ukládá i manifest.json. Prohlížení přes soubory, rozhraní Studia zůstává stejné. Výsledky staršího Compute zůstávají oddělené. Počítej s místem pro celý archiv výsledků na obou strojích.
+- Log `~/ORBIS-AI/full.log` na MSI. Úspěch potvrzuje řádek „HUB2 potvrzeno“. Přenos používá stávající SSH klíč hanz, zápis do archivu a kontrolu SHA-256 oběma směry. Zdroj zůstává v archivu. Další průchod porovnává velikosti a časy zdroje a velikosti výstupů.
+- Izolovaný test na Linuxu s PyTorch, NumPy a Pillow spustíš příkazem `python3 test-full-4.22.0.py scan.ply POCET_BODU` ve složce s full422.py. Záměrné přerušení může vypsat BrokenPipeError, konečný výsledek má být PASS.
+
 ## Držení hlavy od 4.21.1
 
 Po zapnutí skeneru je hlava volná. Stisk nebo otočení enkodéru v klidu zapne HOLD na 60 sekund od posledního vstupu. Start skenu zruší časovač a převezme motor. Během skenu se HOLD nezapne, stisk dál funguje jako STOP. Po skenu zůstane hlava volná až do dalšího vstupu.
