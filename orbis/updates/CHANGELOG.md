@@ -1,5 +1,12 @@
 # Historie ORBIS
 
+## 4.6.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `a0d5d003a8c1b1c07428fe270257e9290ce36f2b ORBIS-All-4.6.0.sh f1fc996fd22b5d92128d1925bf091f61c318a5e4fe3c0161ac62068fe7193280`
+- ORBIS 3D Studio na HUB2 skládá stanoviště z archivu. Přidává automatické zarovnání ve webovém workeru, ruční posun a rotace, ICP, kontrolu překryvu, místní uložení a export viditelných vrstev. Stahování z archivu, exporty Studia a hlavní panel RPi používají čitelný název podle projektu a UTC, pokud mají potřebná data. Interní soubory MSI a synchronizační ID zůstávají.
+- Přechod z 4.5 vyžaduje jednorázové sudo na HUB2 kvůli nové verzi omezeného instalačního programu. Aktualizátor beze změny. Vyžaduje WebGL2.
+- Veřejný balíček stažen a porovnán. Simulace instalace, běžícího skenu, selhání SSH a RPi, obnovy a opakování prošly. Chromium s lokálním archivem, 3 vrstvy, obnovení, export a šířka 390 px. Test na měření a uměle posunuté a otočené kopii o 24° dal korekci −23,998° a RMS shodných párů po dopasování 0,95 cm. Oddělená skutečná stanoviště, živá síť a fyzické nasazení neověřeny.
+
 ## 4.5.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `81fdc0073fc30eae2499dc095c27f40e68dc01f4 ORBIS-All-4.5.0.sh 8607f8af00a4008cf29ce680255a420b9dd64be38cd2e09b509fc55195b7296b`
