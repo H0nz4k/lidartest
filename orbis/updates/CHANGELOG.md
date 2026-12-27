@@ -1,5 +1,13 @@
 # Historie ORBIS
 
+## 4.21.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `d768776c758964b3b173421ec165b922ca6f4bcb ORBIS-All-4.21.0.sh aa89b68ed12653128d7e330c0154e40b32a23e93ffe8281ff797af3220775df2`
+- ORBIS 3D Studio. Lokální cíle podél volných hran, ověření paprsků proti síti, půdorys a doporučení profilu podle odstupu. Zdroje planner-4.21.0.js a planner-ui-4.21.0.js. Regrese přes node test-planner-4.21.0.cjs.
+- Čtyři výřezy ze tří venkovních skenů, sítě 30 mm bez doplnění. První oblast kmene ze dvou skenů dala 285° kolem cíle při 2,2 m, 10 z 12 paprsků bez zákrytu sítí. Strom, 18 otáček, HD 75 a Outdoor 10 mm. Další návrhy 270° a 255° míří na jiné oblasti. Odhad závisí na výběru a chybějících datech. Nové měření ani ověření v terénu neproběhlo.
+- Testy předvoleb, mezí, zakrytí a prázdné hranice, Chromium při 390 px, změna oblasti i odstupu a exporty. Stažený veřejný balíček shodný po bajtech. Simulace úspěchu, opakování, blokace skenem, selhání SSH, obnovy zálohy i restartu RPi.
+- Bez nových závislostí. HUB2 1.16.0 s jednorázovým schválením, API RPi 4.7.0 a panel 1.3.1 beze změny. Fyzicky nenasazeno. [TODO](TODO-4.21.0.md).
+
 ## Panel 1.3.2 · 27. 12. 2026 · zdrojová změna
 
 - Panel a generovaný server RPi zapnou HOLD na 60 sekund od posledního stisku nebo otočení enkodéru. Po startu systému je motor volný. Sken přebírá pohon bez přerušení ENABLE a po dokončení ho uvolní. STOP ruší držení okamžitě.
