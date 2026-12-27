@@ -12,6 +12,14 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Povrchy, šum a objekty od 4.9.0
+
+1. V detailu skenu zvol **Šum → Jemný**. Přes **Jen vyřazené** zkontroluj větve, hrany a další řídké detaily. **Zpět na čisté** obnoví filtrovaný pohled. **Bez filtru** vrátí všechny body v aktuálním výřezu. Archiv zůstává stejný. Filtr se promítne do exportů ze Studia, do uloženého výřezu se nezapisuje.
+2. V **Površích** začni se sítí 420 × 210. Pro husté skeny zkus 700 × 350. Doplnění malé mezery používá nejméně šest okolních buněk s podobnou hloubkou, včetně čtyř přímých sousedů. Lze ho vypnout. I potom je výsledná síť odhadem z měření.
+3. V **Objektech** začni na 5 cm a volbě **Automaticky**. U slepených předmětů zkus **Přísněji**, u rozpadlých **Spojit sousedy**. Úzké části téhož předmětu mohou způsobit chybné rozdělení. Pokud je skupin příliš mnoho, použij výřez. Limit je 200 běžných skupin vedle nalezených ploch a kmenů. Rozdělení podle geometrie probíhá v prohlížeči. Rozpoznání přes RTX je samostatný krok.
+
+Filtr je při otevření vypnutý. Vyžaduje 2 nebo 5 dalších bodů v okruhu 16 mm + 1 % vzdálenosti, nejvýše 55 mm. Počítá se pro celý sken do 8 milionů bodů a 1,8 milionu obsazených buněk. Počet vyřazených bodů platí pro celý sken. Přepnutí filtru zruší výběr objektu a měřicí značky.
+
 ## Korekce osy ve 3D Studiu od 4.8.0
 
 V režimu **Body** otevři dokončený sken 360°. Pro lepší odhad nejprve vyber výřez se dvěma pevnými hranami, například roh stolu nebo budovy. Vynech lidi v pohybu, větve a hladké plochy bez hran. Zvol **Korekce osy → Odhadnout**. Před a Po porovnají shodný pohled. Směry A/B zvýrazní dvě strany měřicí roviny. Posuvníkem můžeš doladit vzdálenost v mm.
