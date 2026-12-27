@@ -1,5 +1,13 @@
 # Historie ORBIS
 
+## 4.13.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `a66bc6cef443d7639acdee33b0d0630a8e84baa9 ORBIS-All-4.13.0.sh ab1c77ce39e77e0d653218b85edd57a2ac0926ca9b6500a231561c31ff00330c`
+- HUB2, 3D Studio → Složit skeny → Jeden objekt. Výřez půdorysem a výškou pro viditelné vrstvy, uložení s polohou výběru, samostatné ořezy, volitelný zámek rotace při ICP. Sloučení s rovnou vahou stanovišť v každé buňce. ASCII PLY ukládá počet pohledů v poli stations. Výpočty registrace a fúze probíhají v prohlížeči. Archiv zůstává beze změn.
+- Pět skutečných skenů, ruční volba oblastí, automatické zarovnání celé scény a lokální ICP jen posunem vůči prvnímu pohledu, mřížka 20 mm. Venkovní kmen ze dvou skenů 19 188 + 25 572 bodů → 28 159 buněk, 1 857 společných. Medián vzdálenosti všech bodů B k nejbližšímu bodu A 52,1 → 39,3 mm. Podíl do 30 mm 24 → 41 %. Volné ICP otočilo výřez přibližně o dalších 29°, proto je ve výřezu výchozí zámek rotace. V kanceláři tři skeny v původních osách, oblast desky 347 064 → 10 172 buněk (4 225 společných), svislé plochy 227 442 → 18 367 (7 673 společných). Výběry mohou zahrnovat i okolí. Bez nezávislé reference, symetrické a měnící se objekty vyžadují kontrolu. Data mimo Git.
+- Zdroje fusion-4.13.0.js a fusion-ui-4.13.0.js. Node test-fusion-4.13.0.cjs ověřuje zdroje, ořez, váhy, překryv, odmítnutí vzdálené vrstvy a zámek rotace. Chromium s reálným PLY a uměle transformovaným vzorkem, výběr, uložení, obnova, ICP, export 82 567 bodů, šířka 390 px.
+- Veřejný balíček porovnán po bajtech. Izolovaně ověřena instalace i opakování, blokace skenem, chyby SSH, obnova zálohy a simulace restartu RPi. Požadavky beze změny, jednorázové schválení programu HUB2 1.8.0. API skeneru 4.7.0 a panel 1.3.1 beze změny. Bez instalace na fyzických zařízeních.
+
 ## 4.12.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `b84b6657d7547635431703ba4ddc742729c452d2 ORBIS-All-4.12.0.sh f3204611aca73967885e0016316da05ae7ff8df6ffe9c6ed2eece2acd17ea073`
