@@ -1,5 +1,12 @@
 # Historie ORBIS
 
+## 4.23.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `1a7c1a8e157b8d00d839300392e7038f6213c7b1 ORBIS-All-4.23.0.sh 3b6cb5060cd440d365face415e99acef075e5e28fd4e9fbbc2e179edfcdc5ac5`
+- HUB2 · sjednocený pohled v archivu, volba originálu i zpracování z obou zdrojů, čtení binárního detailu po blocích pod kontrolou oprávnění, použití ve skládání. Originály a archivní výpočty se nepřemisťují. Pouze validní páry reportu a detailu pro existující originál. Aktualizace jen HUB2 přes ORBIS_HUB_ONLY=1, kontrolní výpis dostupnosti, správce 1.17.0. Vyžaduje SSH klíč, jednorázové schválení správce, přístup dashboardu k adresářům a WebGL2. Aktualizátor 1.1.0, formát výsledků 4.22, panel 1.3.2 a API 4.7.1 zachovány.
+- Ověřeno stažení po bajtech, opakování a obnova dashboardu po chybě, odmítnutí nepovoleného požadavku, nesprávného ID a odkazů, neúplných výsledků a neplatného manifestu. Chromium v izolaci s reálným výsledkem Compute (396 442 bodů), přepnutím na 628 254 původních bodů a druhým detailem (214 692 bodů) včetně načtení obou vrstev. Simulace úspěchu i chyby v režimu pouze HUB2 bez komunikace se skenerem a regrese celé instalace včetně blokace při skenování. Test v test-results-4.23.0.py.
+- Publikováno pro instalaci. Fyzický HUB2 a přístup služby do domovského adresáře dosud neověřeny. Sítě, normály a RGB z výsledků nejsou importovány jako samostatné vrstvy, Studio vykresluje geometrii bodů. Žádné privátní skeny v repozitáři.
+
 ## 4.22.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `0055f92fa5366fa33e200b764e998701d71b7631 ORBIS-All-4.22.0.sh 26544c5af56799f43ce88583d089e6c3d7fbddcbc943392e12d306787414c519`
