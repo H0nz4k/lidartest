@@ -1,5 +1,13 @@
 # Historie ORBIS
 
+## 4.24.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `1c4a9671dfb63a3018df5cad8c528391b65f1fa3 ORBIS-All-4.24.0.sh 4e15a8064909df0e633cb973a702271e2589c45f5573c5bf5e64a79335c6fdb3`
+- Aktualizátor 1.1.0, pomocník HUB2 1.18.0, MSI Compute s CUDA, SSH. Přidán import jednotlivého přerušeného skenu podle ID a přepínání zpracované verze a originálu v archivu. [Návod](NAVOD-4.24.0.md).
+- Kontrola zdroje, počtu bodů a SHA-256. Atomické uložení do .orbis-partials na HUB2, původní stav zachován. Bez obnovy motoru, bez zarovnání průjezdů a bez automatického zařazení všech chyb.
+- Ověřeno v simulaci včetně chyb instalace, návratu, opakování a neúplných přenosů. CPU test 2 006 213 bodů, lokální HTTP a Chromium včetně změny zdroje. Testovací data, skutečný skener, Windows CUDA a nasazení v domácí síti neověřeny na zařízení.
+- Publikace na GitHub. Test test-partial-4.24.0.py patří vedle balíčku.
+
 ## Doplněk pro výsledky 1.0.0 · 27. 12. 2026
 
 - `45af2db32300153da12e37de0427cad617280090 setup-results-1.0.0.sh ea8696c0b7f9ffebc03b23cf35b0f5d87f5cf5f1d429fc0fdbc7854aeffaf599`
