@@ -1,0 +1,94 @@
+<!doctype html><html lang="cs"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1"><title>ORBIS • Tři pohledy 1.3</title>
+<style>
+*{box-sizing:border-box}body{background:#07121c;color:#ecf5fb;font:15px/1.45 system-ui;margin:0 auto;padding:16px 3vw;max-width:1850px}header,nav,footer,.row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding-bottom:12px;border-bottom:1px solid #264052}b{color:#74ead1;letter-spacing:2px;font: bold 15px monospace}h1{font-size:21px;margin:0 10px}button{background:#152b3c;color:inherit;border:1px solid #335168;padding:8px 13px;border-radius:8px;cursor:pointer;font:inherit}button:hover{border-color:#72e8d0}button[aria-pressed=true]{background:#73e5cb;color:#07281f;border-color:#73e5cb}nav{padding:12px 0}main{display:grid;grid-template-columns:1.45fr 1fr;grid-template-rows:1fr 1fr;gap:10px;height:clamp(460px,calc(100dvh - 222px),1100px)}article{display:flex;flex-direction:column;position:relative;min-width:0;min-height:0;border:1px solid #294254;border-radius:12px;background:#0b1c29;overflow:hidden}article:first-child{grid-row:span 2}.row{padding:8px 14px;flex-wrap:nowrap;font-weight:600;background:#102433}.row button{padding:4px 10px;font-size:13px;font-weight:500;margin-left:auto}canvas{width:100%;height:0;flex:1;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}main.big{grid-template-columns:1fr;grid-template-rows:1fr}main.big article{grid-row:auto}article[hidden]{display:none}span,footer,#info{color:#a7bdcc;font-size:14px}footer{margin-top:10px}#open,.legend{margin-left:auto}i{display:inline-block;width:90px;height:7px;border-radius:6px;background:linear-gradient(90deg,#2d66c0,#16c8d7,#7df1c0,#ffc961,#fe794f)}input{accent-color:#74ead1;vertical-align:middle}#tip{margin:0 0 12px;color:#c2d6e5}#err{color:#ffb58a}@media(max-width:850px){body{padding:12px}main{display:flex;flex-direction:column;height:auto}article{height:42dvh;min-height:265px}main.big article{height:64dvh}#open,.legend{margin-left:0}button{font-size:14px;padding:8px}#info{order:4;width:100%}nav{gap:6px}h1{font-size:18px}label{width:100%}}
+</style>
+<header><b>ORBIS / 1.3</b><h1 id="name">Tři pohledy</h1><div id="info"></div><button id="open">Otevřít PLY</button><input id="file" type="file" accept=".ply" hidden></header>
+<nav><button id="mirror" aria-pressed="true">Zrcadlit ↔</button><button id="flip" aria-pressed="false">Obrátit výšku</button><button id="turn">Otočit o 90°</button><button id="home">Obnovit pohledy</button><label>Výška řezu <input id="cut" type="range" min="1" max="100" value="78"> <output id="pct">78 %</output></label><span class="legend">Níže　<i></i>　výše</span></nav>
+<p id="tip">Začni půdorysem. Klikni na <strong>Zvětšit</strong>, kolečkem přibliž detail a tažením ho posuň. Ve 3D tažením otáčíš.</p><div id="err" role="alert"></div>
+<main></main>
+<footer><span id="status"></span><span>•</span><span>Řez skrývá horní část ve 3D a půdorysu. Boční pohled ukazuje celou výšku.</span></footer>
+<script>
+const $=s=>document.querySelector(s),main=$('main'),fmt=n=>n.toLocaleString('cs-CZ');
+let P,lo,hi,mirror=true,angle=0,large=-1,cut=78;
+const views=['Šikmý řez · 3D','Půdorys','Pohled z boku'].map((title,i)=>{
+ const box=document.createElement('article');box.innerHTML='<div class="row"><b>0'+(i+1)+'</b>'+title+'<button>Zvětšit</button></div><canvas></canvas>';main.append(box);
+ const c=box.querySelector('canvas'),but=box.querySelector('button'),v={i,c,box,but,ctx:c.getContext('2d')};
+ but.onclick=()=>focusView(large===i?-1:i);
+ let drag;
+ c.onpointerdown=e=>{drag=[e.clientX,e.clientY];c.setPointerCapture(e.pointerId)};
+ c.onlostpointercapture=()=>drag=null;
+ c.onpointermove=e=>{if(!drag)return;let dx=e.clientX-drag[0],dy=e.clientY-drag[1];drag=[e.clientX,e.clientY];
+ if(i||e.shiftKey){v.x+=dx;v.y+=dy}else{v.yaw+=dx*.009*(mirror?-1:1);v.pitch=Math.min(Math.PI/2,Math.max(-Math.PI/2,v.pitch+dy*.009));v.fit=null}schedule(v)};
+ c.onwheel=e=>{e.preventDefault();let k=Math.max(.35,Math.min(12,v.zoom*Math.exp(-e.deltaY*.0015)))/v.zoom;v.x=(v.x+c.clientWidth/2-e.offsetX)*k-c.clientWidth/2+e.offsetX;v.y=(v.y+c.clientHeight/2-e.offsetY)*k-c.clientHeight/2+e.offsetY;v.zoom*=k;schedule(v)};
+ new ResizeObserver(()=>schedule(v)).observe(c);return v
+});
+function focusView(i){large=i;main.classList.toggle('big',i>=0);for(let v of views){v.box.hidden=i>=0&&v.i!==i;v.but.textContent=i===v.i?'Všechny pohledy':'Zvětšit';v.x=v.y=0;schedule(v)}
+ $('#tip').textContent=i===0?'Tažením otáčej, kolečkem přibližuj. Shift + tažení posouvá. Esc vrátí všechny pohledy.':i>0?'Tažením posouvej, kolečkem přibližuj. Esc vrátí všechny pohledy.':'Začni půdorysem. Klikni na Zvětšit, kolečkem přibliž detail a tažením ho posuň. Ve 3D tažením otáčíš.'}
+function schedule(v){if(v.frame)return;v.frame=requestAnimationFrame(()=>{v.frame=0;if(P&&!v.box.hidden&&v.c.clientHeight)render(v)})}
+function bounds(a){a.sort();return [a[Math.floor(a.length*.005)],a[Math.floor(a.length*.995)]]}
+function render(v){
+ const {ctx,c,i}=v,w=c.width=c.clientWidth,h=c.height=c.clientHeight,co=Math.cos(v.yaw*(mirror?-1:1)+angle),si=Math.sin(v.yaw*(mirror?-1:1)+angle),e=Math.cos(v.pitch),f=Math.sin(v.pitch),m=mirror?-1:1;
+ const top=i===2||cut===100?Infinity:lo+(hi-lo)*cut/100;
+ if(!v.fit){
+ let a=[],b=[],step=3*Math.max(1,Math.floor(P.length/60000));
+ for(let j=0;j<P.length;j+=step){let x=m*P[j],y=P[j+1],z=P[j+2];if(z>=top)continue;a.push(x*co-y*si);b.push(z*e+(x*si+y*co)*f)}
+ v.fit=a.length?[...bounds(Float32Array.from(a)),...bounds(Float32Array.from(b))]:[-1,1,-1,1]}
+ let [x0,x1,y0,y1]=v.fit,s=Math.min((w-32)/Math.max(x1-x0,.01),(h-28)/Math.max(y1-y0,.01))*v.zoom;
+ let X=w/2+v.x-(x0+x1)*s/2,Y=h/2+v.y+(y0+y1)*s/2;
+ let img=ctx.createImageData(w,h),pixels=new Uint32Array(img.data.buffer),depth=new Float32Array(w*h).fill(-Infinity);
+ let dot=w>740||v.zoom>1.8?2:1;
+ for(let j=0;j<P.length;j+=3){let x=m*P[j],y=P[j+1],z=P[j+2];if(z>=top)continue;
+ let a=Math.floor(X+(x*co-y*si)*s),d=x*si+y*co,b=Math.floor(Y-(z*e+d*f)*s);
+ if(a<0||b<0||a>w-dot||b>h-dot)continue;let r=z*f-d*e,col=colors[Math.max(0,Math.min(255,Math.round((z-lo)*255/(hi-lo))))];
+ for(let k=0;k<dot;k++)for(let l=0;l<dot;l++){let t=(b+k)*w+a+l;if(r>depth[t]){depth[t]=r;pixels[t]=col}}}
+ ctx.putImageData(img,0,0);
+ let len=[5,2,1,.5,.2,.1,.05,.02,.01,.005,.001].find(t=>s*t<w*.24)||.001;
+ ctx.fillStyle='#061320db';ctx.fillRect(6,h-46,len*s+24,42);ctx.fillStyle='#f1f8ff';ctx.font='13px system-ui';ctx.fillText(len.toLocaleString('cs-CZ')+' m',17,h-23);ctx.fillRect(17,h-15,len*s,2)
+}
+const palette=[[45,102,192],[22,200,215],[125,241,192],[255,201,97],[254,121,79]],colors=Array.from({length:256},(_,j)=>{let t=j*4/255,i=Math.min(3,Math.floor(t)),[r,g,b]=palette[i].map((x,k)=>Math.round(x+(palette[i+1][k]-x)*(t-i)));return 0xff000000|(b<<16)|(g<<8)|r});
+function refresh(){for(let v of views){v.fit=null;schedule(v)}$('#mirror').setAttribute('aria-pressed',mirror);$('#mirror').textContent='Zrcadlení ↔ '+(mirror?'zapnuto':'vypnuto');$('#status').textContent=(mirror?'Prohozeno vlevo a vpravo':'Orientace souboru')+' · '+Math.round(angle*180/Math.PI)+'°';$('#pct').textContent=cut===100?'Bez řezu':cut+' %'}
+function reset(){angle=0;cut=78;$('#cut').value=cut;for(let v of views)Object.assign(v,{zoom:1,x:0,y:0,yaw:v.i?0:-Math.atan2(.6,.8),pitch:[Math.asin(.7),Math.PI/2,0][v.i]});refresh()}
+$('#mirror').onclick=()=>{mirror=!mirror;refresh()};
+$('#turn').onclick=()=>{angle=(angle+Math.PI/2)%(2*Math.PI);refresh()};
+$('#home').onclick=()=>{focusView(-1);reset()};
+$('#cut').oninput=e=>{cut=+e.target.value;refresh()};
+onkeydown=e=>{if(e.key==='Escape')focusView(-1)};
+function load(bytes,title,extra){
+ let header=new TextDecoder().decode(bytes.subarray(0,1024)),match=header.match(/^ply\nformat binary_little_endian 1.0\ncomment metres\nelement vertex (\d+)\nproperty float x\nproperty float y\nproperty float z\nend_header\n/);
+ if(!match||+match[1]<1||bytes.length!==match[0].length+12*match[1])throw Error('Vyber textový scan.ply nebo binární detail.ply z ORBIS 4.22.');
+ const data=new Float32Array(bytes.slice(match[0].length).buffer);if(!data.every(Number.isFinite))throw Error('Neplatné souřadnice.');
+ present(data,title,extra,' bodů po sloučení do buněk 5 mm')
+}
+function present(data,title,extra,suffix){
+ $('#flip').setAttribute('aria-pressed','false');
+ main.style.display='';$('footer').style.display='';main.hidden=false;P=data;let zs=[];for(let i=2;i<P.length;i+=3*Math.max(1,Math.floor(P.length/900000)))zs.push(P[i]);[lo,hi]=bounds(Float32Array.from(zs));if(hi<=lo)hi=lo+.01;
+ $('#name').textContent=title;$('#info').textContent=extra+fmt(P.length/3)+suffix;$('#err').textContent='';focusView(-1);reset()
+}
+async function original(file){
+ const head=await file.slice(0,16384).text();
+ if(!head.startsWith('ply\nformat ascii')&&!head.startsWith('ply\r\nformat ascii')){
+ if(file.size>310000000)throw Error('Očekávám textový originál nebo detail.ply.');
+ return load(new Uint8Array(await file.arrayBuffer()),file.name,'')}
+ const header=head.match(/^ply\r?\nformat ascii 1\.0\r?\n[\s\S]*?end_header\r?\n/)?.[0]||'';
+ const n=Number(header.match(/element vertex (\d+)/)?.[1]),cols=Array.from(header.matchAll(/^property \w+ (\w+)/gm),m=>m[1]);
+ if(!n||n>25000000||cols.slice(0,3).join()!=='x,y,z')throw Error('Očekávám ASCII PLY se souřadnicemi XYZ do 25 milionů bodů.');
+ let pos=new TextEncoder().encode(header).length,rest='',j=0;const xyz=new Float32Array(3*n);
+ while(pos<file.size){
+ const chunk=file.slice(pos,pos+2097152);pos+=chunk.size;
+ const rows=(rest+await chunk.text()+(pos===file.size?'\n':'')).split('\n');rest=rows.pop();
+ if(rest.length>8192)throw Error('Neplatný řádek PLY.');
+ for(let line of rows){
+ line=line.trim();if(!line)continue;
+ const fields=line.split(/\s+/);
+ if(j>=xyz.length||fields.length!==cols.length)throw Error('Neplatný počet sloupců nebo bodů.');
+ xyz[j++]=Number(fields[0]);xyz[j++]=Number(fields[1]);xyz[j++]=Number(fields[2]);
+ }
+ $('#err').textContent='Načítám '+fmt(j/3)+' / '+fmt(n)+' bodů · '+Math.floor(pos/file.size*100)+' %';
+ }
+ if(j!==xyz.length||!xyz.every(Number.isFinite))throw Error('Neúplný sken nebo neplatné souřadnice.');
+ present(xyz,file.name,'',' bodů originálu · bez korekcí z metadata.json')
+}
+$('#flip').onclick=()=>{if(!P)return;for(let i=2;i<P.length;i+=3)P[i]*=-1;[lo,hi]=[-hi,-lo];$('#flip').setAttribute('aria-pressed',$('#flip').getAttribute('aria-pressed')!=='true');refresh()};
+$('#open').onclick=()=>$('#file').click();$('#file').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;$('#open').disabled=true;await original(file)}catch(ex){$('#err').textContent=ex.message}finally{$('#open').disabled=false;e.target.value=''}};
+const packed='',title='Tři pohledy',extra='';if(packed)load(Uint8Array.from(atob(packed),c=>c.charCodeAt(0)),title,extra);else{main.hidden=true;main.style.display='none';$('footer').style.display='none';$('#tip').textContent='Klikni na Otevřít PLY a vyber stažený originál nebo detail.ply. Soubor zůstane v tomto počítači.';reset()}
+</script></html>
