@@ -1,0 +1,28 @@
+// Run with Node.js in orbis/updates. Uses only synthetic scenes and the release payload.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process');
+const payload=fs.readFileSync(__dirname+'/ORBIS-All-4.16.0.sh','utf8').split('__DATA__\n')[1];
+const src=execFileSync('tar',['xzOf','-','studio.js'],{input:Buffer.from(payload,'base64')}).toString();
+for(const file of ['surfaces','surfaces-ui'])assert(src.includes(fs.readFileSync(__dirname+'/'+file+'-4.16.0.js','utf8')));
+const I=new Function(src.slice(src.indexOf('function stationMath()'),src.indexOf('function stationWorker()'))+';return stationMath()')();
+const floor=[],up=[],side=[];
+for(let i=0;i<60;i++)for(let j=0;j<40;j++)floor.push(.01+.02*i,.01+.02*j,.01);
+for(const [offset,out] of [[.25,up],[.85,side]])for(let i=0;i<12;i++)for(let j=1;j<=14;j++)out.push(offset+i*.02,.39,.01+.02*j);
+const p=new Float32Array([...floor,...up,...side]),copy=p.slice(),r=I.surfaces([p]);
+assert.deepEqual(p,copy);
+assert.equal(r.angles[0],0);
+assert(r.angles.includes(90));
+assert.equal(r.sides.length,2);
+assert(r.sides.every(s=>s.direction==='+Z'&&s.count>95));
+assert(r.sideLabels[0].slice(0,2400).every(x=>!x));
+assert.notEqual(r.sideLabels[0][2413],r.sideLabels[0].at(-1));
+assert.deepEqual(I.surfaces([p]),r);
+const fit=I.surfaceNormal(Array.from({length:120},(_,i)=>[i%10,Math.floor(i/10),i%10]));
+assert(Math.abs(Math.abs(fit.n[2])-Math.SQRT1_2)<1e-6);
+assert.equal(I.surfaceNormal(Array.from({length:30},(_,i)=>[i,i,i])),null);
+assert.throws(()=>I.surfaces([new Float32Array(300)]));
+const prior=new Uint8Array([0b101101]),labels=[1,2,1,2];
+assert.equal(I.regionMask(6,prior,labels,1,false).mask[0],9);
+assert.equal(I.regionMask(6,prior,labels,1,true).mask[0],36);
+assert.throws(()=>I.regionMask(6,null,labels,1,false));
+console.log('4.16.0 · sources, normals, two contacts, separation, degenerate input, mask composition OK');
