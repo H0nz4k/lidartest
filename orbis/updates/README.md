@@ -12,6 +12,14 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Složení zahrady od 4.6.0
+
+Otevři výchozí sken v ORBISu a zvol **Složit skeny**. Přidej další stanoviště s překryvem. Zkus automatické zarovnání a zkontroluj shora i z boku rohy budov, sloupky a jiné pevné body. Při slabé shodě uprav posun a otočení ručně, pak spusť jemné dopasování. Opakující se předměty mohou způsobit chybnou shodu i při nízkém RMS.
+
+Uložení v prohlížeči váže polohy k prvnímu skenu na daném zařízení a adrese. Export PLY spojí viditelné vrstvy bez odstraňování duplicit. Limit je 15 milionů bodů, na mobilu zvol menší filtrované vrstvy. Přechod z 4.5 může jednou vyžádat heslo sudo na HUB2.
+
+Názvy exportů používají projekt_RRRRMMDD_HHMM_typ podle UTC v ID. Při více skenech za minutu přibude rozlišovací kód. Původní archiv zůstává beze změny.
+
 ## Propojení Studií od 4.5.0
 
 V hlavičce skeneru otevře Studio místní historii, ORBIS archiv HUB2. Obě tlačítka používají ID skenu ze stavu skeneru. Lokálně otevřený soubor PLY z disku se neodesílá. V ORBISu přepneš sken seznamem vedle názvu nebo otevřeš Studio · RPi. Neuložené výběry a měření se nepřenášejí. Po aktualizaci obnov stránku skeneru i HUB2 přes Ctrl+F5.
@@ -22,7 +30,7 @@ Instalátor odvodí adresu dashboardu z cíle SSH na portu 4001 v místní síti
 
 - HanzScan na RPi umožňuje práci s historií i PLY z disku, srovnání filtrů, hustotu, povrchy, složení více skenů a export sloučeného PLY.
 - ORBIS na HUB2 má body, otáčky, EDL, výřezy, povrchy a terén s vrstevnicemi, export PLY a GLB, rozdělení objektů a návrhy CLIP přes MSI. Měří délku, výšku, obvod a plochu. Objem je odhad z půdorysu a výšky. Lokální ICP dopasuje skupiny otáček v jednom skenu.
-- Další kroky jsou přenést skládání více samostatných skenů do ORBISu, sdílet výřezy a měření mezi zařízeními a umožnit ruční opravy rozdělení a názvů objektů.
+- Další kroky jsou sdílet výřezy a měření mezi zařízeními a umožnit ruční opravy rozdělení a názvů objektů.
 
 ## HUB2 od 4.4.0
 
