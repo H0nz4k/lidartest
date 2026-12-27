@@ -117,6 +117,32 @@ double test_soft_rate(int i, int spr, const double *rates, unsigned nr, int ramp
     return hd_rate(i,spr,rates,nr,ramp,cap);
 }
 #endif
+// Optional per-thread control. Keep the existing shared ABI for older callers.
+// scale[0] is the requested permille, scale[1] the applied factor.
+static _Thread_local uint32_t *scale;
+void step_governor(uint32_t *control) { scale=control; }
+
+static double governed_rate(double rate, int64_t previous_ns) {
+    if (!scale) return rate;
+    uint32_t goal=__atomic_load_n(scale,__ATOMIC_ACQUIRE);
+    uint32_t v=scale[1];
+    if (goal<400 || goal>1000 || v<400 || v>1000) return rate;
+    // At most 1200 permille/s down and 300/s up. Limit change per edge.
+    static _Thread_local double fraction;
+    if (!previous_ns || v==goal) fraction=0.;
+    else {
+        fraction+=(v>goal?1200.:300.)*previous_ns/1.e9;
+        unsigned change=(unsigned)fraction;
+        fraction-=change;
+        if (change>20) change=20;
+        if (v>goal) v-=change<v-goal?change:v-goal;
+        else v+=change<goal-v?change:goal-v;
+    }
+    __atomic_store_n(scale+1,v,__ATOMIC_RELEASE);
+    double scaled=rate*v/1000.;
+    return scaled<1. ? 1. : scaled;
+}
+
 static int run_profile(int fd, struct shared *s,uint32_t size,uint32_t lease,
              int delta,double lo,double hi,int ramp, int spr, const double *rates, unsigned nr, double cap) {
     // All turns share this clock. No DIR, IPC, or ramp reset at a seam.
@@ -134,6 +160,7 @@ static int run_profile(int fd, struct shared *s,uint32_t size,uint32_t lease,
     for (int i=0;i<n;i++) {
         int k=i<n-1-i?i:n-1-i;
         double rate=nr?hd_rate(i,spr,rates,nr,ramp,cap):lo+(hi-lo)*(k<ramp?(double)k/ramp:1.);
+        rate=governed_rate(rate,prev_period);
         int64_t period=(int64_t)(1000000000./rate+.5);
         if ((rc=until(s,deadline,lease))) break;
         if ((rc=set_step(fd,1))) break;
