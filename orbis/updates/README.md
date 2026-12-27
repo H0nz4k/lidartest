@@ -12,6 +12,14 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Korekce osy ve 3D Studiu od 4.8.0
+
+V režimu **Body** otevři dokončený sken 360°. Pro lepší odhad nejprve vyber výřez se dvěma pevnými hranami, například roh stolu nebo budovy. Vynech lidi v pohybu, větve a hladké plochy bez hran. Zvol **Korekce osy → Odhadnout**. Před a Po porovnají shodný pohled. Směry A/B zvýrazní dvě strany měřicí roviny. Posuvníkem můžeš doladit vzdálenost v mm.
+
+Výpočet používá celý prostorový výřez před posuvníkem Řez. Menší medián znamená lepší překrytí vzorku, nezaručuje absolutní přesnost. Návrh se ověřuje na dalších dotazovacích bodech. Vzdálenosti se omezují na 120 mm. Bez přesvědčivého zlepšení zůstane zobrazen původní stav. Odhad neupravuje motor ani kalibraci dalších skenů.
+
+**Uložit posun** si uloží hodnotu v prohlížeči pro tento sken. Nulou ji smažeš. **Po → Export PLY** uloží viditelná XYZ v metrech do nové kopie s příponou _osa_…mm.ply. Body přímo v ose bez určitelného směru zůstávají. Po zavření korekce pokračuješ s původními daty. Instaluj až po dokončení mechanických úprav a ověření připravenosti zařízení pro opětovné zapnutí HOLD.
+
 ## Automatická rychlost RPi od 4.7.0
 
 Pro plynulý sken s STEP C funguje regulace automaticky, včetně režimů tam a zpět a Maximum Outdoor. V bloku Motor se vedle STEP C ukazuje Auto a procento okamžitého profilu. Běžně je 100 %. Řízení sleduje frontu rámců, dobu od poslední dávky, zpoždění za historií kroků a počet čekajících zápisů. Při zátěži plynule míří na 70 % nebo 40 %. Po jedné sekundě klidu rychlost opět narůstá. Čas zbývající do konce vychází z původního plánu. Testovací pohyby, DMA a Python nemají tuto regulaci.
