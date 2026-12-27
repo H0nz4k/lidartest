@@ -1,5 +1,13 @@
 # Historie ORBIS
 
+## 4.20.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `9bf36ff4231eba3a9582e53c042f9ac422e59003 ORBIS-All-4.20.0.sh 2f5f5f82a0cd9509cf47646a1b249d1379d46d2ea969184b77c364fba3f02e6a`
+- Studio vytváří 3D síť výřezu z lokálního pole vzdáleností s orientovanými normálami. Volitelné vyhlazení a doplnění malých otvorů, otočný náhled, volné hrany, OBJ a STL. Zdroje mesh-4.20.0.js, mesh-view-4.20.0.js a mesh-ui-4.20.0.js. Regrese přes node test-mesh-4.20.0.cjs.
+- Tři venkovní skeny, čtyři výřezy a kroky 20, 30, 40 a 60 mm. Kmen z 4.19 se 29 158 body při kroku 30 mm dal 7 884 vrcholů, 13 771 trojúhelníků a 2 039 volných hran. Oprava 8 smyček přidala 36 trojúhelníků. Medián vzdálenosti těžiště původních trojúhelníků k nejbližšímu vstupnímu bodu 11,1 mm, 95. percentil 23,2 mm. Nejde o nezávislou přesnost. Zadní strana a pásy bez podkladů zůstaly otevřené. Tenké prvky mohou splývat. Bez záruky tisknutelnosti.
+- Ověřeny oddělené roviny, kulová plocha, odmítnutí přímky, orientace společných hran a exporty. Chromium s širším výřezem kmene na šířce 390 px, náhled i přepnutí opravy. Porovnány souřadnice trojúhelníků OBJ a STL po převodu jednotek. Veřejný balíček porovnán po bajtech. Izolovaně simulována instalace i opakování, blokace skenem, výpadek SSH, obnova záloh a restart RPi.
+- Bez nových závislostí. HUB2 1.15.0 s jednorázovým schválením, API RPi 4.7.0 a panel 1.3.1 beze změny. Fyzicky nenasazeno. [TODO](TODO-4.20.0.md).
+
 ## 4.19.0 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `82401f10ad3bdc5feadbc7a3a6eb763f40245c49 ORBIS-All-4.19.0.sh 563ac9cb0bab15225889e0f6d508c333a5d27d640d2eb7369b75b450204a01ff`
