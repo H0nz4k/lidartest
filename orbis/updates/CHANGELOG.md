@@ -1,5 +1,13 @@
 # Historie ORBIS
 
+## 4.22.0 · 27. 12. 2026
+
+- Commit, balíček a SHA-256 · `0055f92fa5366fa33e200b764e998701d71b7631 ORBIS-All-4.22.0.sh 26544c5af56799f43ce88583d089e6c3d7fbddcbc943392e12d306787414c519`
+- MSI a HUB2 · automatický přenos celého originálu přes SSH, priorita ORBIS_FIRST_SCAN, kontrola počtů a SHA-256, 5mm centroidy a síť na CUDA, tři pohledy v PNG a report zařízení. Oddělená fronta od interaktivního CLIP. Zámek, dočasný adresář a potvrzení zápisu. Zdroj full422.py a test-full-4.22.0.py ve složce aktualizací.
+- Požadavky · Compute s PyTorch CUDA, SSH klíč a zápis do archivu. Aktualizátor 1.1.0, Studio 4.21.0, panel 1.3.2 a API 4.7.1 zachovány. Instalátor restartuje skener v klidu.
+- Ověřeno stažení balíčku po bajtech, syntaxe, izolovaná simulace instalace i opakování, blokace skenu, chyba SSH, obnova souborů a blokace pozdního restartu. Dva lokální procesy přes roury na Linuxu s CPU ověřily přenos i výpočet nad vzorkem 240 472 bodů a opakovanými daty jiného interiéru o 6 506 158 bodech. Přerušení, částečný sken, opakování, kontrola počtu a rotace. Žádné soukromé skeny v repozitáři.
+- Publikováno pro instalaci. Fyzický HUB2, Windows MSI, RTX a celý cílový originál v tomto prostředí nedostupné. Výsledky jsou přístupné jako soubory. Test CPU neověřuje výkon CUDA.
+
 ## 4.21.1 · 27. 12. 2026
 
 - Commit, balíček a SHA-256 · `974674581a6ac9f3911b856415d1795c43a0c724 ORBIS-All-4.21.1.sh 9eef35491dc7671f258591e419f9d5c8b7426a5f230fe01e01322459cbbb172c`
