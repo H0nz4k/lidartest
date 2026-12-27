@@ -12,6 +12,20 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Ruční výběr od 4.17.0
+
+V 3D Studiu otevři **Složit skeny**, vymez půdorys a případně výšku. Nech viditelné pouze výřezy, které k sobě patří. Po zarovnání můžeš použít **Vyčistit**, pak **Upravit výběr**.
+
+- **Kliknutí** hledá v okruhu 8 obrazových bodů nejbližší zásah a vybere celou předpočítanou geometrickou část nebo plochu včetně zakrytých míst. Při slabé hlavní ploše nebo překročení limitu rozdělení zůstane štětec a laso.
+- **Nahradit** zahodí předchozí výběr. Po změně se přepne na **Přidat**. **Odebrat** upraví jen zasažené body. Zapni **Okolí**, pokud chceš přidávat i původně vyřazené body. Štětec a laso mohou vrátit body z celého výřezu. Kliknutí pracuje s částmi spočítanými při otevření editoru.
+- **Štětec** ovládáš tažením a posuvníkem poloměru, **Laso** tažením uzavřené křivky. Pro každý blok 3 × 3 pixelů se hloubka měří od nejbližšího zobrazeného povrchu při aktuálním natočení. Výchozí dosah je 2 cm. Volby 5 mm, 5 cm a **Skrz vše** použij podle řezu. Otvorem v mračnu lze zasáhnout zadní stěnu. Před převzetím ověř pohled z boku.
+- **Otáčet** uvolní pohled pro tažení. Kolečko přibližuje, Shift a tažení posouvá. **Zpět** a **Znovu** drží až 24 kroků jen během otevřeného editoru. Při otevření nad maskou je prvním dostupným krokem zpět celý výřez. **Zrušit** vrátí přesný stav při vstupu.
+- **Převzít** použije masku. **Uložit sestavu** uloží konečný výběr v tomto prohlížeči. Horní **Sloučené PLY** uloží vybrané body bez redukce duplicit. **Objekt PLY** spojí alespoň dvě vyhovující stanoviště s kontrolou překryvu. Tlačítko **Vyčistit** znovu počítá od původního výřezu a nahradí ruční masku.
+
+Limit editoru jsou 3 miliony bodů před čištěním a 12 milionů pixelů pohledu. Každá ponechaná vrstva potřebuje aspoň 80 bodů. Volitelně lze slabší vrstvy při převzetí skrýt, aniž se přepíše jejich výřez. Aspoň jedna musí zůstat. Rozdělení pro kliknutí má limit 120 tisíc buněk. V automatickém režimu používá buňku 20 mm. Archivní skeny se nemění.
+
+[Další plán vývoje](TODO-4.17.0.md)
+
 ## Povrchy a hrany od 4.16.0
 
 V 3D Studiu otevři **Složit skeny**, vymez předmět a nech viditelné jen zarovnané výřezy. Volitelně použij **Vyčistit**. Potom zvol **Oddělit podle hran**. Nastavení velikosti buňky je společné s čištěním. Auto pro oddělení používá 20 mm. V seznamu vyzkoušej plochy a části na obou stranách plochy 1. Sklon 0° značí vodorovnou plochu, 90° svislou. Znaménko u osy označuje stranu vůči hlavní ploše ve společných souřadnicích.
