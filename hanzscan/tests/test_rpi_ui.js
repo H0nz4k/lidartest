@@ -1,7 +1,7 @@
 const assert=require("node:assert/strict"),vm=require("node:vm"),fs=require("node:fs"),path=require("node:path");
 const elements=new Map(),calls=[];
 const ctx={getImageData(x,y,w,h){return {data:new Uint8ClampedArray(w*h*4)}},putImageData(){},scale(){},fillRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){},fillText(){}};
-function el(id){if(!elements.has(id))elements.set(id,{textContent:"",value:"",disabled:false,style:{},clientWidth:180,clientHeight:250,parentElement:{clientWidth:180},setAttribute(k,v){this[k]=v;},classList:{add(){},remove(){},toggle(){}},getContext:()=>ctx});return elements.get(id);}
+function el(id){if(!elements.has(id))elements.set(id,{textContent:"",value:"",disabled:false,dataset:{},style:{},clientWidth:180,clientHeight:250,parentElement:{clientWidth:180},toggleAttribute(k,on){if(on)this[k]="";else delete this[k];return !!on;},setAttribute(k,v){this[k]=v;},classList:{add(){},remove(){},toggle(){}},getContext:()=>ctx});return elements.get(id);}
 let s={right_dir_high:true,theta_default:103,motor_defaults:[100,350,800],motor_profile:[100,350,800],state:"idle",lidar:false,frames:40,motion:true,bench:true,max_angle:10,points:0,slices:0,angle:null,export:false,scan:null,level:null,pulses:0,requested_pulses:0};
 let fail=false,confirm=true;
 const context=vm.createContext({document:{getElementById:el},window:{addEventListener(){},isSecureContext:false,confirm:()=>confirm},crypto:{getRandomValues:a=>a.fill(2)},TextDecoder,devicePixelRatio:1,setInterval(){},setTimeout(){},navigator:{},fetch:async(url,opt)=>{
