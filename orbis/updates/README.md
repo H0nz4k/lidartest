@@ -12,6 +12,16 @@ Aktualizátor načte poslední stabilní vydání z `latest.txt`, stáhne daný 
 
 Instalátor vyžaduje prostředí Compute v ~/Compute/.venv s CUDA, funkční SSH klíč a sudo pro instalaci na HUB2. Při změně restartuje dashboard. Okno nech pro zpracování otevřené. Samotného agenta spustíš bez instalace přes `bash ~/ORBIS-AI/start.sh`. Od verze 4.1.0 aktualizuje stejný příkaz i software připojeného skeneru.
 
+## Skládání částí a pokrytí od 4.19.0
+
+V 3D Studiu otevři Složit skeny. Nejdřív zarovnej různé skeny a vymez stejný předmět v každém z nich. Odstraň okolí, například režimem Kmen. V části Pokrytí stiskni Složit objekt a ověřit pokrytí. Volba spodního pásu vyřadí jednu výšku buňky nad nejnižším bodem všech vstupů. Použij ji jen u vodorovné podložky těsně u spodního okraje výřezu.
+
+Vyber kandidáta a ověř XY, XZ a otočený náhled. Modře je buňka z jednoho skenu, zeleně z více. Čísla udávají počet bodů po vrstvách. Krok Auto je zde 20 mm, hrana buňky je dvojnásobek kroku. Společný podíl se počítá pouze z obsazených buněk a závisí na zarovnání a velikosti buňky. Není to úplnost povrchu. Chybějící geometrii nedoplňujeme.
+
+Návrh dalšího stanoviště míří doprostřed největší vodorovné mezery mezi směry skenerů od středu obálky vybraných buněk. Platí jen pro původní lokální souřadnice s počátkem ve skeneru. Úhly rostou od +X k +Y. Viditelnost ani přístupnost místa nejsou ověřené.
+
+Převzít uloží výběr do aktuálních vrstev, pak ulož sestavu nebo exportuj Sloučené PLY. Zrušit vrátí původní výřezy. Limit je 30 různých skenů, 3 miliony bodů, 120 tisíc buněk. Nabízí se až 12 skupin s minimálně 80 body v každé vrstvě. Slabé vrstvy případně skryj. Aktualizace programu HUB2 1.14.0 může vyžadovat jednorázové schválení. [TODO](TODO-4.19.0.md).
+
 ## Venkovní tvary od 4.18.0
 
 V 3D Studiu otevři Složit skeny a omez půdorys i výšku na jeden předmět. V části Venkovní tvary začni krokem 20 mm a stiskni Najít tvar. U více zarovnaných skenů proběhne výběr v každém pohledu zvlášť.
