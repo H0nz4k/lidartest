@@ -1,0 +1,24 @@
+// Run with Node.js in orbis/updates. Uses only synthetic scenes and the release payload.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const {execFileSync}=require('node:child_process');
+const payload=fs.readFileSync(__dirname+'/ORBIS-All-4.19.0.sh','utf8').split('__DATA__\n')[1];
+const src=execFileSync('tar',['xzOf','-','studio.js'],{input:Buffer.from(payload,'base64')}).toString();
+for(const file of ['coverage','coverage-ui'])assert(src.includes(fs.readFileSync(__dirname+'/'+file+'-4.19.0.js','utf8')));
+const I=new Function(src.slice(src.indexOf('function stationMath()'),src.indexOf('function stationWorker()'))+';return stationMath()')();
+const view=xs=>Float32Array.from(xs.flatMap(x=>Array.from({length:100},(_,i)=>[x+.005,.005,.005+.04*i]).flat()));
+const a=view([0,.04,.48]),b=view([.04,.08,.48]);
+const r=I.coverage([a,b],.02,[[2,0],[0,2]]);
+assert.deepEqual(r.counts,[0,400,200]);
+assert.equal(r.reports[0].shared,100);
+assert.equal(r.reports[0].total,300);
+assert.equal(r.reports[1].shared,100);
+assert(r.reports[0].gap>260&&r.reports[0].gap<280);
+assert.equal(I.coverage([a],.02,[[0,2]]).reports[0].gap,360);
+assert.equal(I.coverage([a]).reports[0].shared,0);
+assert.throws(()=>I.coverage([view([0]),view([1])]));
+assert.throws(()=>I.coverage([view([NaN])]));
+const base=Float32Array.from([...a,...view(Array.from({length:13},(_,i)=>i*.04)).filter((v,i)=>i%300<3)]);
+assert.equal(I.coverage([base],.02,[],true).reports.length,2);
+assert.equal(I.coverage([base]).reports.length,1);
+assert.equal(I.coverage([view([0,.06])],.02).reports[0].parts,2);
+console.log('4.19.0 · sources, overlap, angles, seam, single, disjoint, invalid, support OK');
