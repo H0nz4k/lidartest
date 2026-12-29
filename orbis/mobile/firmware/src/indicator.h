@@ -7,6 +7,15 @@ struct Indicator {
     static constexpr uint32_t White=0x080808, Orange=0x381100, Cyan=0x002828;
     uint32_t last=0, edge=0;
     State state=Ready;
+    uint32_t testStart=0;
+    unsigned channel=0;
+#if __cplusplus >= 201402L
+    constexpr
+#endif
+    void test(uint32_t now,bool idle){
+        if(!idle || channel || state==Scan || state==Error || state==Partial)return;
+        testStart=now;channel=1;flash=false;
+    }
     bool online=false, flash=false, seen=false;
 
 #if __cplusplus >= 201402L
@@ -38,6 +47,11 @@ struct Indicator {
         }
         uint32_t t=now-edge;
         if(t>=500 || fault)flash=false;
+        if(fault || state==Error || state==Partial || state==Scan || now-testStart>=3600)channel=0;
+        if(channel){
+            channel=1+(now-testStart)/1200;
+            return 0x40u<<((3-channel)*8);
+        }
         if(fault || state==Error){
             uint32_t p=now%1400;
             return p<100 || (p>=200 && p<300)?0x500000:0;

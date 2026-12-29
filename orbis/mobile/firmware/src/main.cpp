@@ -1,4 +1,4 @@
-// Orbis Scan C3 0.3.2: USB hold-to-jog, telemetry protocol 0.1.0.
+// Orbis Scan C3 0.4.0: USB hold-to-jog, telemetry protocol 0.1.0.
 #include "jog.h"
 #include "indicator.h"
 #include <Arduino.h>
@@ -73,6 +73,10 @@ void loop(){
         for(int i=0;i<32 && Serial.available();++i){
             int c=Serial.read();
 #if ORBIS_RGB
+            if(!hold.held && !hold.pos && c==0xb0){
+                indicator.test(sample,jog.phase==Jog::Ready);
+                continue;
+            }
             if(!hold.held && !hold.pos && c>=Indicator::Ready && c<=Indicator::Error){
                 indicator.update(uint8_t(c),sample);
                 continue;
@@ -82,14 +86,23 @@ void loop(){
             if(!hold.held && !hold.pos) break;
         }
     }
-    auto action=jog.tick(sample,hold.active(sample),fresh);
-    if(action==Jog::Enable) digitalWrite(EN_PIN,LOW);
+    auto action=jog.tick(sample,hold.active(sample),fresh,hold.mode);
+#if ORBIS_RGB
+    if(hold.held)indicator.channel=0;
+#endif
+    if(action==Jog::Enable){
+        digitalWrite(DIR_PIN,jog.left()?HIGH:LOW);
+        digitalWrite(EN_PIN,LOW);
+    }
     if(action==Jog::Pulse){
         digitalWrite(STEP_PIN,HIGH);
         delayMicroseconds(5);
         digitalWrite(STEP_PIN,LOW);
     }
-    if(action==Jog::Disable) digitalWrite(EN_PIN,HIGH);
+    if(action==Jog::Disable){
+        digitalWrite(EN_PIN,HIGH);
+        digitalWrite(DIR_PIN,LOW);
+    }
     uint8_t data[128];
     int n=uartReady?uart_read_bytes(port,data,sizeof(data),0):0;
     char line[160];
@@ -111,16 +124,22 @@ void loop(){
         emitLine(line,len,384);
     }
     uint32_t now=millis();
-    if(now-lastReport>=1000 || action==Jog::Enable || action==Jog::Disable){
+#if ORBIS_RGB
+    showStatus(now);
+    static unsigned reported=99;
+    if(reported!=indicator.channel || now-lastReport>=1000){
+        reported=indicator.channel;
+        int len=snprintf(line,sizeof(line),"RGB,%u\n",reported);
+        emitLine(line,len,256);
+    }
+#endif
+    if(now-lastReport>=(jog.phase==Jog::Moving?250u:1000u) || action==Jog::Enable || action==Jog::Disable){
         lastReport=now;
-        int info=snprintf(line,sizeof(line),"FW,0.3.2,STEP,%u,EN_LOW,%u\n",jog.count,unsigned(jog.phase==Jog::Moving));
+        int info=snprintf(line,sizeof(line),"FW,0.4.0,STEP,%u,EN_LOW,%u,JOG,%c\n",jog.count,unsigned(jog.phase==Jog::Moving),jog.mode);
         emitLine(line,info);
         int len=snprintf(line,sizeof(line),"ORBIS,0.1.0,%u,%lu,%lu,%lu,%lu\n",unsigned(uartReady),
             (unsigned long)received,(unsigned long)lidar.good,(unsigned long)lidar.bad,(unsigned long)dropped);
         emitLine(line,len);
     }
-#if ORBIS_RGB
-    showStatus(now);
-#endif
     if(n<=0)delay(1);
 }

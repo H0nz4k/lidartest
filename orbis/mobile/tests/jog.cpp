@@ -34,3 +34,46 @@ constexpr bool checkUsb(){
     return !h.active(302);
 }
 static_assert(checkUsb(),"USB framing, expiry and cancellation");
+
+constexpr bool turn(char mode,unsigned expected,bool left,uint32_t now){
+    UsbHold h;
+    Jog j;
+    j.tick(now,false,false);
+    j.tick(now+250,false,false);
+    now+=300;
+    for(unsigned ms=0;ms<13500;ms++){
+        bool fresh=false;
+        if(ms%35==0){
+            h.feed(now,'J');h.feed(now,'O');h.feed(now,'G');h.feed(now,mode);
+            fresh=h.feed(now,'\n');
+        }
+        auto a=j.tick(now,h.active(now),fresh,h.mode);
+        if(a==Jog::Enable && (ms<1500 || j.target!=expected || j.left()!=left))return false;
+        if(a==Jog::Disable){
+            return j.count==expected && j.phase==Jog::Locked &&
+                j.tick(now+50,true,true,mode)==Jog::Idle;
+        }
+        now++;
+    }
+    return false;
+}
+static_assert(turn('2',800,true,0),"left quarter");
+static_assert(turn('3',800,false,0),"right quarter");
+static_assert(turn('4',1600,true,UINT32_MAX-4000),"left half with wrap");
+static_assert(turn('5',1600,false,0),"right half");
+constexpr bool interruptTurn(){
+    Jog j;
+    j.tick(0,false,false);j.tick(250,false,false);
+    j.tick(300,true,true,'5');
+    if(j.tick(1800,true,true,'5')!=Jog::Enable)return false;
+    if(j.tick(1820,true,true,'5')!=Jog::Pulse)return false;
+    Jog other=j;
+    if(other.tick(1821,true,true,'4')!=Jog::Disable)return false;
+    if(j.tick(1821,false,false,'5')!=Jog::Disable || j.count!=1)return false;
+    UsbHold h;
+    for(char c:"JOG5\n")if(c)h.feed(0,c);
+    if(!h.active(1) || h.mode!='5')return false;
+    for(char c:"JOG2\n")if(c)h.feed(2,c);
+    return !h.active(3);
+}
+static_assert(interruptTurn(),"release and reversal");

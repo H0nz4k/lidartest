@@ -42,9 +42,18 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     TextView telemetry;
     SeekBar exposure;
     Button live,format;
-    Button motor;
+    Button motor,rgb;
+    volatile long rgbRequest;
+    long rgbWait;
+    final String[] colors={"Test RGB","Červená · D4","Zelená · D5","Modrá · D6"};
+    final int[] inks={TEXT,0xffff8080,MINT,0xff80baff};
     TextView motorInfo;
     volatile long holdUntil;
+    volatile int command=1;
+    final Button[] turns=new Button[4];
+    CheckBox clearPath;
+    long releasedAt;
+    boolean acknowledged;
     volatile boolean canWrite;
     long pressedAt;
     TextView output,stats;
@@ -91,15 +100,15 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(9);p.addView(b,lp);return b;
     }
     boolean allowed(String permission){return checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED;}
-    public void onCreate(Bundle b){
-        super.onCreate(b);
+    public void onCreate(Bundle saved){
+        super.onCreate(saved);
         sensors=getSystemService(SensorManager.class);gps=getSystemService(LocationManager.class);
         usb=getSystemService(UsbManager.class);cameras=getSystemService(CameraManager.class);
         scroll=new ScrollView(this);scroll.setBackgroundColor(BG);
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);
-        action(list,"‹   Orbis Scan   /   0.5.2",v->diagnostics(false));
+        action(list,"‹   Orbis Scan   /   0.6.0",v->diagnostics(false));
         label(list,"Diagnostika",28,TEXT);
         label(list,Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE+"   ·   "+String.format(Locale.getDefault(),"%.1f GB volných",getFilesDir().getUsableSpace()/1e9),15,MUTED);
         LinearLayout u=group(list);label(u,"XIAO ESP32-C3",19,TEXT);
@@ -107,20 +116,35 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         motor=action(u,"Test motoru",v->{if(!reading)testUsb(true);});
         motorInfo=label(u,"",15,MUTED);
         motorInfo.setVisibility(View.GONE);
-        motor.setFilterTouchesWhenObscured(true);
-        motor.setOnTouchListener((v,e)->{
-            if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
-                if(!reading)return false;
-                if(!motorReady() || !hasWindowFocus())return true;
-                pressedAt=SystemClock.elapsedRealtime();
-                motor.setPressed(true);
-                sendHold.run();
-            }else if(pressedAt!=0 && (e.getActionMasked()!=MotionEvent.ACTION_MOVE ||
-                    e.getX()<0 || e.getY()<0 || e.getX()>=v.getWidth() || e.getY()>=v.getHeight())){
-                releaseMotor();
+        bindHold(motor,1);
+        clearPath=new CheckBox(this);
+        clearPath.setText("Volná dráha · 3 200 impulzů/otáčku");
+        clearPath.setTextSize(15);clearPath.setTextColor(TEXT);clearPath.setMinHeight(dp(48));
+        u.addView(clearPath);
+        String[] names={"← 90°","90° →","← 180°","180° →"};
+        for(int i=0;i<4;i+=2){
+            LinearLayout row=new LinearLayout(this);u.addView(row);
+            for(int k=i;k<i+2;k++){
+                Button b=turns[k]=action(row,names[k],null);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(50),1);
+                lp.setMargins(dp(2),dp(2),dp(2),dp(2));b.setLayoutParams(lp);
+                b.setContentDescription((k%2==0?"Doleva ":"Doprava ")+(k<2?"90°":"180°"));
+                b.setBackground(panel(BG));b.setTextColor(TEXT);
+                bindHold(b,k+2);
             }
-            return reading;
+        }
+        clearPath.setOnCheckedChangeListener((v,checked)->turnControls());
+        turnControls();
+        label(u,"Drž po celou dobu. Pohyb začne po 1,5 s. Puštěním zastavíš. Úhel je odhad bez enkodéru.",15,MUTED);
+        rgb=action(u,"Test RGB",v->{
+            long now=SystemClock.elapsedRealtime();
+            if(pressedAt!=0 || !motorReady() || !sweep.canTestRgb(now))return;
+            clearPath.setChecked(false);
+            rgbWait=now+1500;
+            rgbRequest=now+350;
+            rgb.setEnabled(false);rgb.setText("Čekám na XIAO");
         });
+        rgb.setBackground(panel(BG));rgb.setTextColor(TEXT);rgb.setEnabled(false);
         live=action(u,"Živý terminál",v->{if(reading)stopUsb();else testUsb(true);});
         connect=action(u,"Ověřit USB",v->testUsb(false));
         connect.setBackground(panel(BG));connect.setTextColor(TEXT);
@@ -190,7 +214,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         field.cloud.setVisibility(show?View.GONE:View.VISIBLE);
         field.setVisibility(show?View.GONE:View.VISIBLE);
         scroll.setVisibility(show?View.VISIBLE:View.GONE);
-        if(!show){field.refresh();stopGps();closeCamera();}
+        if(!show){rgbRequest=0;field.refresh();stopGps();closeCamera();}
     }
     @Override public void onBackPressed(){
         if(field.running()){field.cancel("Přerušeno");return;}
@@ -287,6 +311,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         boolean found=esp()!=null;
         motor.setEnabled(found);motor.setAlpha(found?1:.5f);
         motorInfo.setVisibility(View.GONE);
+        rgb.setEnabled(false);rgb.setText("Test RGB · čekám na USB");rgb.setTextColor(MUTED);
         live.setVisibility(found?View.VISIBLE:View.GONE);
         live.setText("Živý terminál");live.setBackground(panel(MINT));
         link.setTextColor(found?MINT:MUTED);
@@ -303,11 +328,45 @@ public class Main extends Activity implements SensorEventListener, LocationListe
             }else{stopUsb();detect();}
         }
     };
+    void bindHold(Button b,int id){
+        b.setFilterTouchesWhenObscured(true);
+        b.setOnTouchListener((v,e)->{
+            if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+                if(id==1 && !reading)return false;
+                long now=SystemClock.elapsedRealtime();
+                if(now<rgbWait || sweep.rgb(now)>0 || pressedAt!=0 || now-releasedAt<350 || !motorReady() || !hasWindowFocus() ||
+                   !sweep.idle(now) || (id!=1 && (!clearPath.isChecked() || !sweep.turns(now))))return true;
+                command=id;pressedAt=now;acknowledged=false;
+                b.setPressed(true);
+                if(id!=1)b.setBackground(panel(0xff805023));
+                sendHold.run();
+            }else if(pressedAt!=0 && (e.getActionMasked()!=MotionEvent.ACTION_MOVE ||
+                    e.getX()<0 || e.getY()<0 || e.getX()>=v.getWidth() || e.getY()>=v.getHeight())){
+                releaseMotor();
+            }
+            return reading;
+        });
+    }
+    void turnControls(){
+        boolean supported=motorReady() && sweep.turns(SystemClock.elapsedRealtime());
+        clearPath.setEnabled(supported && pressedAt==0);
+        for(int i=0;i<turns.length;i++){
+            boolean allow=supported && clearPath.isChecked() && (pressedAt==0 || command==i+2);
+            turns[i].setEnabled(allow);turns[i].setAlpha(allow?1:.35f);
+        }
+    }
     boolean motorReady(){
         return active && reading && continuous && canWrite && sweep.motorReady(SystemClock.elapsedRealtime());
     }
     void releaseMotor(){
-        holdUntil=0;pressedAt=0;ui.removeCallbacks(sendHold);
+        holdUntil=0;
+        if(pressedAt!=0)releasedAt=SystemClock.elapsedRealtime();
+        pressedAt=0;ui.removeCallbacks(sendHold);
+        if(command!=1){
+            Button b=turns[command-2];b.setPressed(false);b.setBackground(panel(BG));
+        }
+        command=1;
+        clearPath.setChecked(false);turnControls();
         motor.setPressed(false);motor.setBackground(panel(MINT));
         motor.setText(motorReady()?"Test motoru · drž 1,5 s":"Test motoru");
     }
@@ -321,20 +380,37 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     final Runnable sendHold=new Runnable(){
         public void run(){
             long now=SystemClock.elapsedRealtime(),age=now-pressedAt;
-            if(!motorReady() || !hasWindowFocus() || age>=2200 || (holdUntil!=0 && now>=holdUntil)){
+            if(command!=1){
+                if(!sweep.matchesTurn(command,now) || !clearPath.isChecked()){releaseMotor();return;}
+                if(!sweep.idle(now))acknowledged=true;
+                if((acknowledged && sweep.idle(now)) || (!acknowledged && age>=2500)){
+                    releaseMotor();return;
+                }
+            }
+            long timeout=command==1?2200:command<4?11000:19000;
+            if(!motorReady() || !hasWindowFocus() || age>=timeout || (holdUntil!=0 && now>=holdUntil)){
                 releaseMotor();return;
             }
-            if(holdUntil==0)motor.setBackground(panel(GOLD));
+            if(holdUntil==0 && command==1)motor.setBackground(panel(GOLD));
             holdUntil=now+90;
-            motor.setText(age<1500?"Drž pro start · puštěním zrušíš":"Pusť pro zastavení");
+            if(command==1)motor.setText(age<1500?"Drž pro start · puštěním zrušíš":"Pusť pro zastavení");
             ui.postDelayed(this,35);
         }
     };
     void refreshLog(){
         long now=SystemClock.elapsedRealtime();
         if(reading && continuous){
+            int channel=sweep.rgb(now);
+            if(channel>0)rgbWait=0;
+            boolean canTest=pressedAt==0 && motorReady() && sweep.canTestRgb(now) && now>=rgbWait;
+            rgb.setEnabled(canTest);
+            rgb.setTextColor(channel>0?inks[channel]:canTest?TEXT:MUTED);
+            rgb.setText(channel>0?colors[channel]:now<rgbWait?"Čekám na XIAO":
+                channel<0?"Test RGB · vyžaduje FW RGB":!sweep.fresh(now)?"Test RGB · čekám na S9":
+                sweep.scan!=null && sweep.scan.stage==Scan.Stage.PARTIAL?"RGB · nejdřív zvol Nový sken":"Test RGB");
             motorInfo.setVisibility(View.VISIBLE);
-            motorInfo.setText(sweep.motorStatus(now));
+            turnControls();
+            motorInfo.setText(sweep.motorStatus(now)+(sweep.turns(now)?"":" · úhly vyžadují FW 0.4.0"));
             motor.setEnabled(motorReady());motor.setAlpha(motor.isEnabled()?1:.5f);
             if(pressedAt==0)motor.setText(motor.isEnabled()?"Test motoru · drž 1,5 s":"Test motoru");
         }
@@ -354,6 +430,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         }
     };
     void stopUsb(){
+        rgbRequest=rgbWait=0;
         usbEpoch++;
         canWrite=false;releaseMotor();
         if(field.running())field.cancel("Spojení přerušeno");
@@ -412,9 +489,25 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                             long now=SystemClock.elapsedRealtime();
                             boolean request=stream && out!=null && now<holdUntil && sweep.motorReady(now);
                             if(request!=sending || (request && now-lastWrite>=35)){
+                                if(request){
+                                    int id=command;
+                                    if(now>=holdUntil || (sending && now-lastWrite>=110) ||
+                                       (sending && hold[3]!='0'+id)){
+                                        conn.bulkTransfer(out,stop,stop.length,30);
+                                        return "Přerušené držení";
+                                    }
+                                    hold[3]=(byte)('0'+id);
+                                }
                                 byte[] msg=request?hold:stop;
                                 if(conn.bulkTransfer(out,msg,msg.length,30)!=msg.length)return "Zápis na USB selhal. Zkus znovu.";
                                 sending=request;lastWrite=now;
+                            }else if(stream && out!=null && !sending && rgbRequest!=0){
+                                long deadline=rgbRequest;
+                                rgbRequest=0;
+                                if(now<deadline && sweep.canTestRgb(now)){
+                                    light[0]=(byte)0xb0;
+                                    conn.bulkTransfer(out,light,1,10);
+                                }
                             }else if(stream && out!=null && !sending && now-lastLight>=250){
                                 lastLight=now;
                                 int status=sweep.light(now);

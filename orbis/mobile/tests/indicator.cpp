@@ -29,3 +29,20 @@ constexpr bool priority(){
     return s.color(1400,false)==0x500000 && !s.color(1800,false);
 }
 static_assert(checkLight(0) && checkLight(0xffffff00u) && priority(),"LED timing and priority");
+
+constexpr bool checkChannels(uint32_t t){
+    Indicator s;
+    s.update(Indicator::Ready,t);
+    s.test(t,false);
+    if(s.channel)return false;
+    s.test(t,true);
+    if(s.color(t,false)!=0x400000 || s.color(t+1200,false)!=0x004000 ||
+       s.color(t+2400,false)!=0x000040)return false;
+    s.update(Indicator::Ready,t+2900);
+    if(s.color(t+3600,false)!=Indicator::White || s.channel)return false;
+    s.test(t+3700,true);s.color(t+3750,true);
+    if(s.channel)return false;
+    s.update(Indicator::Scan,t+3800);s.test(t+3900,true);
+    return !s.channel;
+}
+static_assert(checkChannels(0) && checkChannels(UINT32_MAX-900),"RGB sequence, expiry, priority");

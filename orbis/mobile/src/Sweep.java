@@ -21,14 +21,27 @@ final class Sweep {
     String version="";
     int rpm,angle;
     boolean ready;
-    private long motorReport;
-    private int pulses;
+    private long motorReport,rgbReport;
+    private int channel;
+    synchronized int rgb(long now){
+        return turns(now) && rgbReport>0 && now-rgbReport<1800?channel:-1;
+    }
+    synchronized boolean canTestRgb(long now){
+        return idle(now) && rgb(now)==0 && fresh(now) && (scan==null || scan.stage==Scan.Stage.DONE);
+    }
+    private int pulses,mode=1;
+    synchronized boolean turns(long now){return motorReady(now) && firmware.equals("0.4.0");}
+    synchronized boolean idle(long now){return motorReady(now) && !enabled;}
+    synchronized boolean matchesTurn(int id,long now){
+        return turns(now) && (!enabled || mode==id);
+    }
+    static int limit(int command){return command==1?20:command<4?800:1600;}
     private boolean enabled;
     synchronized boolean motorReady(long now){
         return motorReport!=0 && now-motorReport<1800;
     }
     synchronized int light(long now){
-        if(!firmware.equals("0.3.2") || !motorReady(now))return 0;
+        if(!turns(now) && (!firmware.equals("0.3.2") || !motorReady(now)))return 0;
         Scan s=scan;
         if(s==null)return 0xa0;
         switch(s.stage){
@@ -42,9 +55,11 @@ final class Sweep {
     }
     synchronized String motorStatus(long now){
         if(!motorReady(now))return "Čekám na stav pohonu";
-        return (enabled?"Pohon aktivní":"Pohon vypnutý")+"  ·  "+pulses+" / 20 impulzů";
+        String label=mode==1?"":(mode%2==0?"← ":"→ ")+(mode<4?"90°":"180°")+" · ";
+        return label+(enabled?"Pohon aktivní":"Pohon vypnutý")+"  ·  "+pulses+" / "+limit(mode)+" impulzů";
     }
     synchronized void clear(){
+        rgbReport=0;channel=0;
         motorReport=0;
         sequence=-1;frames=missing=duplicates=restarts=previousMicros=0;
         firmware="";
@@ -73,14 +88,31 @@ final class Sweep {
         Scan active=scan;
         String[] parts=line.toString().split(",",-1);
         try{
-            if(parts[0].equals("FW")){
+            if(parts[0].equals("RGB")){
+                rgbReport=0;
+                if(parts.length!=2)return;
+                channel=(int)number(parts[1],3);rgbReport=now;
+            }else if(parts[0].equals("FW")){
                 motorReport=0;
-                if(parts.length!=6 || !(parts[1].equals("0.3.0") || parts[1].equals("0.3.1") || parts[1].equals("0.3.2")) || !parts[2].equals("STEP") || !parts[4].equals("EN_LOW"))return;
+                if(parts.length!=6 && parts.length!=8)return;
+                boolean modern=parts[1].equals("0.4.0");
+                if(modern){
+                    if(parts.length!=8 || !parts[6].equals("JOG"))return;
+                    mode=(int)number(parts[7],5);
+                    if(mode<1)return;
+                }else{
+                    if(parts.length!=6 || !(parts[1].equals("0.3.0") || parts[1].equals("0.3.1") || parts[1].equals("0.3.2")))return;
+                    mode=1;
+                }
+                if(!parts[2].equals("STEP") || !parts[4].equals("EN_LOW"))return;
                 firmware=parts[1];
-                pulses=(int)number(parts[3],20);
+                pulses=(int)number(parts[3],limit(mode));
                 enabled=number(parts[5],1)==1;
                 motorReport=now;
-                if(active!=null)active.drive(enabled,pulses,now);
+                if(active!=null){
+                    if(enabled && mode!=1)active.stop("Neočekávaný směr pohonu");
+                    else active.drive(enabled,pulses,now);
+                }
             }else if(parts[0].equals("ORBIS")){
                 if(parts.length!=7||!parts[1].equals("0.1.0")){errors++;return;}
                 long[] status=new long[5];

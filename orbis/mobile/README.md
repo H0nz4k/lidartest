@@ -1,4 +1,4 @@
-# Orbis Scan 0.5.2 TEST
+# Orbis Scan 0.6.0 TEST
 
 Orbis Scan pro Android komunikuje s XIAO ESP32-C3 výhradně přes USB.
 
@@ -7,6 +7,30 @@ rámců a vodováhu telefonu. Klepnutím na vodováhu přepneš montáž na vý�
 nebo na stole. V živém 2D náhledu ukazuje paprsek poslední přijatý směr S9.
 Zobrazení vzorkuje pohyb, rychlost otáčení čti z údaje ot/min. Profily jsou
 přístupné přímo pod mapou. Průběh záznamu i ovládání pohonu zůstávají stejné.
+
+## Diagnostika otočení · pouze TEST
+
+Vyžaduje aplikaci 0.6.0 a firmware C3 0.4.0. V Diagnostice spusť živý
+terminál USB. Nejdřív ověř krátký test 20 impulzů. Delší pohyby používej jen
+po ověření 3 200 impulzů na otáčku výstupní osy, volné dráhy v obou směrech,
+vůle kabelů a dostupného vypínače pohonu. Potvrzení platí na jeden pokus.
+
+| Tlačítko | Povel | DIR | Impulzy STEP |
+| --- | --- | --- | --- |
+| Krátký test | JOG1 | LOW | 20 |
+| ← 90° | JOG2 | HIGH | 800 |
+| 90° → | JOG3 | LOW | 800 |
+| ← 180° | JOG4 | HIGH | 1 600 |
+| 180° → | JOG5 | LOW | 1 600 |
+
+Drž vybrané tlačítko až do vypnutí pohonu. Prvních 1,5 s stojí.
+Delší testy mají rampu od 20 do 6 ms mezi impulzy a zpět.
+Při puštění, opuštění tlačítka nebo ztrátě popředí se přestane obnovovat
+povel. Po výpadku platných povelů zasáhne časový limit 120 ms ve smyčce C3.
+Po přerušení další stisk zadává celý nový relativní pohyb. Nepokračuje
+od posledního impulzu. Neexistuje automatický návrat ani měření polohy.
+Směr a velikost otočení jsou předpoklady, ověř je podle značky na sestavě.
+Počet impulzů nenahrazuje enkodér.
 
 ## Záznam v telefonu (Android 9+)
 
@@ -86,16 +110,24 @@ Firmware 0.3.1 žádá 16 KiB USB TX místo 4 KiB, z toho 384 B rezervuje
 pro stav. Při nedostatku paměti zkusí 4 KiB. Dlouhý výpadek může dál
 způsobit ztráty. Bez testu skutečné sestavy nelze potvrdit propustnost.
 
-## RGB pro XIAO ESP32-C3 · TEST 0.3.2
+## RGB pro XIAO ESP32-C3 · TEST 0.4.0
 
-Výchozí sestavení mini_c3 (ORBIS-C3-0.3.2.bin) nechává RGB vypnuté.
-Volitelná varianta mini_c3_rgb (ORBIS-C3-0.3.2-RGB-GND.bin) je pouze
+Výchozí sestavení mini_c3 (ORBIS-C3-0.4.0.bin) nechává RGB vypnuté.
+Volitelná varianta mini_c3_rgb (ORBIS-C3-0.4.0-RGB-GND.bin) je pouze
 pro ověřenou čtyřvývodovou diodu se společnou katodou na GND.
 Před použitím ověř pořadí pinů a proudové omezení každého kanálu zvlášť.
 R D4 (GPIO6), G D5 (GPIO7), B D6 (GPIO21, TX může při startu blikat).
 D4 a D5 pak neslouží pro I²C. [Pinout Seeed](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/).
 
-Aplikace 0.5.2 přenáší stav přes USB pouze pro firmware 0.3.2.
+V Diagnostice po připojení živého terminálu zvol **Test RGB**.
+Deska musí hlásit vypnutý pohon, připravenou RGB variantu a data S9.
+Červená D4, zelená D5 a modrá D6 se vystřídají po 1,2 s. Aplikace
+ukazuje kanál hlášený firmwarem, skutečnou barvu ověř pohledem.
+Povel B0 (hex) je jednorázový. Zpráva RGB,0 znamená konec testu nebo
+pohotovost, RGB,1 až RGB,3 označují testovaný kanál. Chyba nebo zahájení
+skenování test ukončí. Při neúplném záznamu nejprve zvol Nový sken.
+
+Aplikace 0.6.0 přenáší stav přes USB pouze pro firmware 0.4.0.
 Mimo povely pohonu posílá po 250 ms jeden bajt A0–A4 (hex).
 Slabá bílá znamená pohotovost, modrý pulz záznam, zelená uložení v telefonu,
 oranžová přerušení a červený dvojblik chybu zápisu nebo chybějící data S9.
@@ -104,7 +136,7 @@ tyrkysově, po 3 s bez zprávy v pohotovosti následují dvě oranžová bliknut
 Při ztrátě spojení během záznamu zůstává oranžová, pokud má deska napájení.
 Chyba má přednost. Signalizace nepoužívá Wi-Fi.
 
-## Firmware XIAO ESP32-C3 0.3.2 TEST
+## Firmware XIAO ESP32-C3 0.4.0 TEST
 
 Krátký USB test A4988. Před programováním uložit původní flash
 do soukromé zálohy, odpojit driver i periferie. Zapojovat bez napájení.
@@ -124,10 +156,10 @@ terminál, můžeš přejít přímo k přidržení tlačítka. Přidrž 1,5 s a
 drž pro nejvýše 20 impulzů po 20 ms. Puštěním test ukončíš. Po vypnutí
 driveru osa nedrží. Před dalším pokusem pusť tlačítko alespoň na 250 ms.
 
-Pouze při držení posílá aplikace řádky JOG1 přes USB CDC, nejdéle 2,2 s.
+Pro krátký test při držení posílá aplikace řádky JOG1 přes USB CDC, nejdéle 2,2 s.
 Povel STOP nebo 120 ms bez obnovy ruší pohon v běžící smyčce firmwaru.
 Jde o softwarový limit, fyzické odpojení VMOT musí zůstat dostupné.
-Terminál vypisuje FW,0.3.2,STEP,počet,EN_LOW,stav. Počet impulzů
+Terminál vypisuje FW,0.4.0,STEP,počet,EN_LOW,stav,JOG,režim. Počet impulzů
 nepotvrzuje mechanický pohyb. Verze protokolu ORBIS zůstává 0.1.0.
 
 Sestavení z adresáře orbis/mobile vyžaduje PlatformIO a soubor
