@@ -1,4 +1,4 @@
-# Orbis Scan 0.5.1 TEST
+# Orbis Scan 0.5.2 TEST
 
 Orbis Scan pro Android komunikuje s XIAO ESP32-C3 výhradně přes USB.
 
@@ -86,15 +86,25 @@ Firmware 0.3.1 žádá 16 KiB USB TX místo 4 KiB, z toho 384 B rezervuje
 pro stav. Při nedostatku paměti zkusí 4 KiB. Dlouhý výpadek může dál
 způsobit ztráty. Bez testu skutečné sestavy nelze potvrdit propustnost.
 
-## Návrh RGB pro XIAO ESP32-C3
+## RGB pro XIAO ESP32-C3 · TEST 0.3.2
 
-Výstupy nejsou aktivní. Pro adresovatelnou LED navrhujeme D10 (GPIO10).
-Pro samostatnou čtyřvývodovou RGB alternativně R D4 (GPIO6), G D5
-(GPIO7), B D6 (GPIO21, TX může při startu blikat), každá barva s vlastním odporem. D4 a D5 by
-pak nebyly dostupné pro I²C. Před zapojením ověř typ, polaritu, napětí
-a osazení desky. [Pinout Seeed](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/).
+Výchozí sestavení mini_c3 (ORBIS-C3-0.3.2.bin) nechává RGB vypnuté.
+Volitelná varianta mini_c3_rgb (ORBIS-C3-0.3.2-RGB-GND.bin) je pouze
+pro ověřenou čtyřvývodovou diodu se společnou katodou na GND.
+Před použitím ověř pořadí pinů a proudové omezení každého kanálu zvlášť.
+R D4 (GPIO6), G D5 (GPIO7), B D6 (GPIO21, TX může při startu blikat).
+D4 a D5 pak neslouží pro I²C. [Pinout Seeed](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/).
 
-## Firmware XIAO ESP32-C3 0.3.1 TEST
+Aplikace 0.5.2 přenáší stav přes USB pouze pro firmware 0.3.2.
+Mimo povely pohonu posílá po 250 ms jeden bajt A0–A4 (hex).
+Slabá bílá znamená pohotovost, modrý pulz záznam, zelená uložení v telefonu,
+oranžová přerušení a červený dvojblik chybu zápisu nebo chybějící data S9.
+Zelená nepotvrzuje odeslání na HUB. Připojení stavového kanálu krátce blikne
+tyrkysově, po 3 s bez zprávy v pohotovosti následují dvě oranžová bliknutí.
+Při ztrátě spojení během záznamu zůstává oranžová, pokud má deska napájení.
+Chyba má přednost. Signalizace nepoužívá Wi-Fi.
+
+## Firmware XIAO ESP32-C3 0.3.2 TEST
 
 Krátký USB test A4988. Před programováním uložit původní flash
 do soukromé zálohy, odpojit driver i periferie. Zapojovat bez napájení.
@@ -117,7 +127,7 @@ driveru osa nedrží. Před dalším pokusem pusť tlačítko alespoň na 250 ms
 Pouze při držení posílá aplikace řádky JOG1 přes USB CDC, nejdéle 2,2 s.
 Povel STOP nebo 120 ms bez obnovy ruší pohon v běžící smyčce firmwaru.
 Jde o softwarový limit, fyzické odpojení VMOT musí zůstat dostupné.
-Terminál vypisuje FW,0.3.1,STEP,počet,EN_LOW,stav. Počet impulzů
+Terminál vypisuje FW,0.3.2,STEP,počet,EN_LOW,stav. Počet impulzů
 nepotvrzuje mechanický pohyb. Verze protokolu ORBIS zůstává 0.1.0.
 
 Sestavení z adresáře orbis/mobile vyžaduje PlatformIO a soubor

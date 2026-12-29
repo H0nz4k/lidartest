@@ -99,7 +99,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);
-        action(list,"‹   Orbis Scan   /   0.5.1",v->diagnostics(false));
+        action(list,"‹   Orbis Scan   /   0.5.2",v->diagnostics(false));
         label(list,"Diagnostika",28,TEXT);
         label(list,Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE+"   ·   "+String.format(Locale.getDefault(),"%.1f GB volných",getFilesDir().getUsableSpace()/1e9),15,MUTED);
         LinearLayout u=group(list);label(u,"XIAO ESP32-C3",19,TEXT);
@@ -405,7 +405,8 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                         long checked=SystemClock.elapsedRealtime();
                         byte[] hold={'J','O','G','1','\n'},stop={'S','T','O','P','\n'};
                         boolean sending=false;
-                        long lastWrite=0;
+                        long lastWrite=0,lastLight=0;
+                        byte[] light=new byte[1];
                         if(token==usbEpoch)canWrite=stream && out!=null;
                         while(token==usbEpoch&&(stream||SystemClock.elapsedRealtime()<end)){
                             long now=SystemClock.elapsedRealtime();
@@ -414,6 +415,14 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                                 byte[] msg=request?hold:stop;
                                 if(conn.bulkTransfer(out,msg,msg.length,30)!=msg.length)return "Zápis na USB selhal. Zkus znovu.";
                                 sending=request;lastWrite=now;
+                            }else if(stream && out!=null && !sending && now-lastLight>=250){
+                                lastLight=now;
+                                int status=sweep.light(now);
+                                if(status!=0){
+                                    light[0]=(byte)status;
+                                    // Best effort, only between jogs. Never queue LED writes while driving.
+                                    conn.bulkTransfer(out,light,1,10);
+                                }
                             }
                             int n=conn.bulkTransfer(ep,buffer,buffer.length,stream?18:150);
                             if(n>0){

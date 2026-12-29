@@ -1,5 +1,6 @@
-// Orbis Scan C3 0.3.1: USB hold-to-jog, telemetry protocol 0.1.0.
+// Orbis Scan C3 0.3.2: USB hold-to-jog, telemetry protocol 0.1.0.
 #include "jog.h"
+#include "indicator.h"
 #include <Arduino.h>
 #include <driver/uart.h>
 #include <scan_core.h>
@@ -13,6 +14,21 @@ hanzscan::Decoder lidar(hanzscan::LidarModel::S9);
 uint32_t received=0, dropped=0, lastReport=0;
 bool uartReady=false;
 
+#if ORBIS_RGB
+static_assert(D4==6 && D5==7 && D6==21,"Check RGB wiring");
+constexpr uint8_t rgbPins[]={D4,D5,D6};
+Indicator indicator;
+uint32_t lastFrame=0;
+void showStatus(uint32_t now){
+    static uint32_t previous=0;
+    bool fault=!uartReady || (!lidar.good?now>=3000:now-lastFrame>=1000);
+    uint32_t color=indicator.color(now,fault);
+    if(previous==color)return;
+    previous=color;
+    for(unsigned i=0;i<3;i++)ledcWrite(i,(color>>(16-i*8))&255);
+}
+#endif
+
 void setup(){
     // External EN pull-up is required during reset, before setup runs.
     gpio_set_level(static_cast<gpio_num_t>(EN_PIN),1);
@@ -22,6 +38,13 @@ void setup(){
     digitalWrite(STEP_PIN,LOW);
     pinMode(DIR_PIN,OUTPUT);
     digitalWrite(DIR_PIN,LOW);
+#if ORBIS_RGB
+    for(unsigned i=0;i<3;i++){
+        ledcSetup(i,4000,8);
+        ledcWrite(i,0);
+        ledcAttachPin(rgbPins[i],i);
+    }
+#endif
     // At 26 kB/s, buffer about 0.6 s of host scheduling jitter.
     if(!Serial.setTxBufferSize(16384)) Serial.setTxBufferSize(4096);
     Serial.begin(115200);
@@ -48,7 +71,14 @@ void loop(){
     bool fresh=false;
     if(hold.active(sample) || (jog.phase!=Jog::Holding && jog.phase!=Jog::Moving)){
         for(int i=0;i<32 && Serial.available();++i){
-            fresh=hold.feed(sample,Serial.read()) || fresh;
+            int c=Serial.read();
+#if ORBIS_RGB
+            if(!hold.held && !hold.pos && c>=Indicator::Ready && c<=Indicator::Error){
+                indicator.update(uint8_t(c),sample);
+                continue;
+            }
+#endif
+            fresh=hold.feed(sample,c) || fresh;
             if(!hold.held && !hold.pos) break;
         }
     }
@@ -67,6 +97,9 @@ void loop(){
         ++received;
         hanzscan::Frame f;
         if(!lidar.feed(data[i],f))continue;
+#if ORBIS_RGB
+        lastFrame=sample;
+#endif
         // Last byte decoded on C3, not the optical sample timestamp.
         int len=snprintf(line,sizeof(line),"S9,%lu,%lu,%u",(unsigned long)lidar.good,(unsigned long)micros(),f.speed);
         for(unsigned j=0;j<f.count;j++){
@@ -80,11 +113,14 @@ void loop(){
     uint32_t now=millis();
     if(now-lastReport>=1000 || action==Jog::Enable || action==Jog::Disable){
         lastReport=now;
-        int info=snprintf(line,sizeof(line),"FW,0.3.1,STEP,%u,EN_LOW,%u\n",jog.count,unsigned(jog.phase==Jog::Moving));
+        int info=snprintf(line,sizeof(line),"FW,0.3.2,STEP,%u,EN_LOW,%u\n",jog.count,unsigned(jog.phase==Jog::Moving));
         emitLine(line,info);
         int len=snprintf(line,sizeof(line),"ORBIS,0.1.0,%u,%lu,%lu,%lu,%lu\n",unsigned(uartReady),
             (unsigned long)received,(unsigned long)lidar.good,(unsigned long)lidar.bad,(unsigned long)dropped);
         emitLine(line,len);
     }
+#if ORBIS_RGB
+    showStatus(now);
+#endif
     if(n<=0)delay(1);
 }

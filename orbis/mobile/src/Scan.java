@@ -15,6 +15,7 @@ final class Scan {
     final float[] xyz;
     volatile int points,slices;
     volatile Stage stage;
+    volatile boolean writeError;
     volatile String reason="";
     private final int[] samples=new int[MAX*2];
     private int count,prev=-1;
@@ -47,7 +48,7 @@ final class Scan {
     }
     private void sync() throws IOException {out.flush();stream.getFD().sync();}
     private void close(){
-        try{if(out!=null)out.close();}catch(IOException e){reason="Chyba uzavření souboru";stage=Stage.PARTIAL;}
+        try{if(out!=null)out.close();}catch(IOException e){writeError=true;reason="Chyba uzavření souboru";stage=Stage.PARTIAL;}
         out=null;
     }
     boolean live(){return stage!=Stage.DONE && stage!=Stage.PARTIAL;}
@@ -105,7 +106,7 @@ final class Scan {
             projectSlice();since=now;
             if(slices==target){stage=Stage.DONE;close();}
             else stage=Stage.WAIT;
-        }catch(IOException e){stop("Chyba zápisu do telefonu");}
+        }catch(IOException e){writeError=true;stop("Chyba zápisu do telefonu");}
     }
     private void projectSlice(){
         double yaw=Math.PI*slices/80.0;

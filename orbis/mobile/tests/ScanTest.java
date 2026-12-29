@@ -23,7 +23,12 @@ public class ScanTest {
     public static void main(String[] args)throws Exception{
         File dir=Files.createTempDirectory("orbis-scan").toFile();
         Sweep feed=new Sweep();
+        send(feed,"FW,0.3.1,STEP,0,EN_LOW,0");
+        assert feed.light(now)==0;
+        send(feed,"FW,0.3.2,STEP,0,EN_LOW,0");
+        assert feed.light(now)==0xa0 && feed.light(now+2000)==0;
         Scan s=feed.scan=Scan.create(dir,"Zahrada","Za kůlnou",81,now);
+        assert feed.light(now)==0xa1;
         sweep(feed,20);
         assert s.slices==0;
         for(int i=0;i<81;i++){
@@ -64,9 +69,13 @@ public class ScanTest {
         s=feed.scan=Scan.create(dir,"Kancelář","STOP",5,now);
         sweep(feed,-1);s.stop("STOP");sweep(feed,-1);
         assert !s.live() && Scan.open(s.file).slices==1;
+        send(feed,"FW,0.3.2,STEP,0,EN_LOW,0");
+        assert feed.light(now)==0xa3;
+        s.writeError=true;
+        assert feed.light(now)==0xa4;
         s=feed.scan=Scan.create(dir,"Kancelář","Řez",1,now);
         sweep(feed,-1);
-        assert s.stage==Scan.Stage.DONE && s.points==400;
+        assert s.stage==Scan.Stage.DONE && s.points==400 && feed.light(now)==0xa2;
         for(File f:dir.listFiles())Files.delete(f.toPath());
         Files.delete(dir.toPath());
         System.out.println("PASS: 81 slices, 32400 points, gap, interrupted jog, timeout, STOP, single slice, PLY, torn record");

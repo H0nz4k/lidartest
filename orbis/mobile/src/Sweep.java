@@ -27,6 +27,16 @@ final class Sweep {
     synchronized boolean motorReady(long now){
         return motorReport!=0 && now-motorReport<1800;
     }
+    synchronized int light(long now){
+        if(!firmware.equals("0.3.2") || !motorReady(now))return 0;
+        Scan s=scan;
+        if(s==null)return 0xa0;
+        switch(s.stage){
+            case DONE:return 0xa2;
+            case PARTIAL:return s.writeError?0xa4:0xa3;
+            default:return 0xa1;
+        }
+    }
     synchronized boolean offAfter(long when,long now){
         return motorReady(now) && motorReport>when && !enabled;
     }
@@ -65,7 +75,7 @@ final class Sweep {
         try{
             if(parts[0].equals("FW")){
                 motorReport=0;
-                if(parts.length!=6 || !(parts[1].equals("0.3.0") || parts[1].equals("0.3.1")) || !parts[2].equals("STEP") || !parts[4].equals("EN_LOW"))return;
+                if(parts.length!=6 || !(parts[1].equals("0.3.0") || parts[1].equals("0.3.1") || parts[1].equals("0.3.2")) || !parts[2].equals("STEP") || !parts[4].equals("EN_LOW"))return;
                 firmware=parts[1];
                 pulses=(int)number(parts[3],20);
                 enabled=number(parts[5],1)==1;
