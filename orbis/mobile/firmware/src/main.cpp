@@ -1,10 +1,11 @@
-// ORBIS Mini C3 0.2.0: local hold-to-jog, USB telemetry protocol 0.1.0.
+// ORBIS Mini C3 0.2.1: local hold-to-jog, USB telemetry protocol 0.1.0.
 #include "jog.h"
 #include <Arduino.h>
 #include <driver/uart.h>
 #include <scan_core.h>
 
-constexpr int EN_PIN=5, DIR_PIN=4, STEP_PIN=3, RX_PIN=20;
+constexpr int EN_PIN=5, DIR_PIN=D1, STEP_PIN=D2, RX_PIN=20;
+static_assert(DIR_PIN==3 && STEP_PIN==4 && EN_PIN==5, "Check XIAO C3 A4988 wiring");
 constexpr int BOOT_PIN=9;
 Jog jog;
 constexpr auto port=UART_NUM_1;
@@ -69,7 +70,7 @@ void loop(){
     uint32_t now=millis();
     if(now-lastReport>=1000){
         lastReport=now;
-        int info=snprintf(line,sizeof(line),"FW,0.2.0,STEP,%u,EN_LOW,%u\n",jog.count,unsigned(jog.phase==Jog::Moving));
+        int info=snprintf(line,sizeof(line),"FW,0.2.1,STEP,%u,EN_LOW,%u\n",jog.count,unsigned(jog.phase==Jog::Moving));
         emitLine(line,info);
         int len=snprintf(line,sizeof(line),"ORBIS,0.1.0,%u,%lu,%lu,%lu,%lu\n",unsigned(uartReady),
             (unsigned long)received,(unsigned long)lidar.good,(unsigned long)lidar.bad,(unsigned long)dropped);

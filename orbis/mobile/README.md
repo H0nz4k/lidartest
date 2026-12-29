@@ -36,14 +36,15 @@ alespoň 250. Světlé předměty mohou být bílé i se správnou expozicí.
    posledních 256. Při odchodu z aplikace se čtení zastaví.
    Nulový příjem sám o sobě neznamená nefunkční desku.
 
-## Firmware XIAO ESP32-C3 0.2.0
+## Firmware XIAO ESP32-C3 0.2.1
 
 Krátký místní test A4988. Před programováním uložit původní flash
 do soukromé zálohy, odpojit driver i periferie. Zapojovat bez napájení.
 Obraz BIN spojuje bootloader, tabulku oddílů, boot_app0 a aplikaci
 pro 4MB desku od adresy 0. Zápis přepíše i prostor mezi oddíly.
 Používat pouze s odpovídající deskou. Při resetu musí mít EN externí
-pull-up 10 kΩ na 3,3 V. D3 = EN, D1 = STEP, D2 = DIR (LOW).
+pull-up 10 kΩ na 3,3 V. D3 = EN, D1 (GPIO3) = DIR (LOW), D2 (GPIO4) = STEP.
+Pozor, starší firmware 0.2.0 měl STEP a DIR opačně.
 Při startu nech BOOT (D9) volné. V klidu je EN vysoko.
 
 Pro první test použij samostatný zdroj VMOT 12 V s proudovým omezením,
@@ -53,7 +54,7 @@ Zajisti volnou dráhu a dostupné vypnutí VMOT. Po startu přidrž BOOT
 1,5 s a dál drž pro nejvýše 20 impulzů po 20 ms. Puštění zastaví
 test a vypne driver, osa pak nedrží. Další test vyžaduje puštění
 alespoň na 250 ms. Pohyb funguje i bez aplikace. Nejde o nouzový vypínač.
-Terminál vypisuje FW,0.2.0,STEP,počet,EN_LOW,stav. Počet impulzů
+Terminál vypisuje FW,0.2.1,STEP,počet,EN_LOW,stav. Počet impulzů
 nepotvrzuje mechanický pohyb. Verze protokolu ORBIS zůstává 0.1.0.
 
 Sestavení z adresáře orbis/mobile vyžaduje PlatformIO a soubor
