@@ -32,6 +32,8 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     Horizon horizon;
     final Tilt tilt=new Tilt();
     LinearLayout list, lenses;
+    Field field;
+    ScrollView scroll;
     boolean active, locating, reading, sampling;
     volatile int usbEpoch;
     final UsbLog log=new UsbLog();
@@ -93,11 +95,11 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         super.onCreate(b);
         sensors=getSystemService(SensorManager.class);gps=getSystemService(LocationManager.class);
         usb=getSystemService(UsbManager.class);cameras=getSystemService(CameraManager.class);
-        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(BG);
+        scroll=new ScrollView(this);scroll.setBackgroundColor(BG);
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
-        list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);setContentView(scroll);
-        label(list,"◈   Orbis Scan   /   0.4.2",15,MINT);
+        list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);
+        action(list,"‹   Orbis Scan   /   0.5.0",v->diagnostics(false));
         label(list,"Diagnostika",28,TEXT);
         label(list,Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE+"   ·   "+String.format(Locale.getDefault(),"%.1f GB volných",getFilesDir().getUsableSpace()/1e9),15,MUTED);
         LinearLayout u=group(list);label(u,"XIAO ESP32-C3",19,TEXT);
@@ -175,12 +177,32 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         LinearLayout g=group(list);label(g,"Poloha stanoviště",19,TEXT);
         location=label(g,"GPS se spustí na vyžádání. Nejlépe funguje venku.",15,MUTED);
         locate=action(g,"Změřit polohu",v->{if(locating)stopGps();else if(allowed(Manifest.permission.ACCESS_FINE_LOCATION))startGps();else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},2);});
-        label(list,"Pouze místní test. Snímky ani polohu neukládám. Motor se neovládá.",15,MUTED);
+        label(list,"Snímky ani polohu z diagnostiky neukládám.",15,MUTED);
+        FrameLayout root=new FrameLayout(this);
+        field=new Field(this);root.addView(field);root.addView(scroll);
+        scroll.setVisibility(View.GONE);setContentView(root);
         IntentFilter filter=new IntentFilter(USB);filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(events,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(events,filter);
     }
+    void diagnostics(boolean show){
+        if(field.running())return;
+        releaseMotor();
+        field.setVisibility(show?View.GONE:View.VISIBLE);
+        scroll.setVisibility(show?View.VISIBLE:View.GONE);
+        if(!show){field.refresh();stopGps();closeCamera();}
+    }
+    @Override public void onBackPressed(){
+        if(field.running()){field.cancel("Přerušeno");return;}
+        if(scroll.getVisibility()==View.VISIBLE){diagnostics(false);return;}
+        super.onBackPressed();
+    }
+    protected void onActivityResult(int request,int result,Intent data){
+        super.onActivityResult(request,result,data);
+        if(request==71 && result==RESULT_OK && data!=null && data.getData()!=null)field.write(data.getData());
+    }
     public void onResume(){
         super.onResume();active=true;detect();accel.reset();gyro.reset();
+        field.clock.run();
         tilt.reset();horizon.invalidate();
         for(int type:new int[]{1,4}){
             Sensor s=sensors.getDefaultSensor(type);
@@ -193,6 +215,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         if(allowed(Manifest.permission.CAMERA)&&lenses.getChildCount()==0)listCameras();
     }
     public void onPause(){
+        field.removeCallbacks(field.clock);
         active=false;sensors.unregisterListener(this);stopGps();closeCamera();stopUsb();super.onPause();
     }
     public void onDestroy(){unregisterReceiver(events);ui.removeCallbacksAndMessages(null);super.onDestroy();}
@@ -275,7 +298,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                 UsbDevice d=esp();
                 if(d!=null&&usb.hasPermission(d)){
                     if(active)testUsb(continuous);else link.setText("USB povoleno. Spusť test příjmu.");
-                }else link.setText("Přístup k USB nebyl povolen.");
+                }else{link.setText("Přístup k USB nebyl povolen.");field.toast(link.getText().toString());}
             }else{stopUsb();detect();}
         }
     };
@@ -289,7 +312,10 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     }
     public void onWindowFocusChanged(boolean focused){
         super.onWindowFocusChanged(focused);
-        if(!focused && motor!=null)releaseMotor();
+        if(!focused && motor!=null){
+            releaseMotor();
+            if(field!=null && field.running())field.cancel("Aplikace mimo popředí");
+        }
     }
     final Runnable sendHold=new Runnable(){
         public void run(){
@@ -320,12 +346,16 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     }
     final Runnable tick=new Runnable(){
         public void run(){
-            if(reading&&continuous){refreshLog();ui.postDelayed(this,250);}
+            if(reading&&continuous){
+                if(scroll.getVisibility()==View.VISIBLE)refreshLog();
+                ui.postDelayed(this,250);
+            }
         }
     };
     void stopUsb(){
         usbEpoch++;
         canWrite=false;releaseMotor();
+        if(field.running())field.cancel("Spojení přerušeno");
         if(!reading)return;
         reading=false;ui.removeCallbacks(tick);
         if(continuous)refreshLog();
@@ -335,7 +365,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         if(reading||!active)return;
         continuous=stream;
         UsbDevice d=esp();
-        if(d==null){detect();return;}
+        if(d==null){detect();field.toast(link.getText().toString());return;}
         if(!usb.hasPermission(d)){
             usb.requestPermission(d,PendingIntent.getBroadcast(this,1,new Intent(USB).setPackage(getPackageName()),PendingIntent.FLAG_IMMUTABLE));return;
         }

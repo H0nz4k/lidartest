@@ -1,6 +1,29 @@
-# Orbis Scan 0.4.2 TEST
+# Orbis Scan 0.5.0 TEST
 
 Orbis Scan je nový název HanzScanu. Android aplikace dříve označená ORBIS Mini používá pro spojení s XIAO ESP32-C3 výhradně USB.
+
+## Záznam v telefonu (Android 9+)
+
+Připoj XIAO přes USB, povol přístup a počkej na živý svislý řez S9.
+Bez dat je na obrazovce výslovně označené demo. Vyber projekt, profil a název.
+Začni profilem Jeden řez, který neotáčí základnou. V náhledu táhni jedním
+prstem pro otočení, dvěma přibližuj. Diagnostika zůstává samostatně.
+
+Profily 9°, 45° a 180° vyžadují po každém řezu ruční posun. Předem ověř volnou
+dráhu, vypínač a nastavení driveru. Drž tlačítko do dokončení posunu (asi 2 s).
+Po 1,5 s začíná pohyb. Puštění přeruší povel. Další řez se uloží až po
+potvrzení 20 impulzů a deaktivace driveru, ustálení a souvislé otáčce S9.
+STOP ukončí záznam a ruší povel. Stav driveru nepotvrzuje skutečný pohyb osy.
+Úhel je odhad (3 200 impulzů na otáčku, 2,25° na posun, offset S9 +103°).
+Geometrii sestavy zatím neověřilo měření na zařízení.
+
+Záznamy jsou v interní složce aplikace files/scans. Každý dokončený řez
+se zapisuje s CRC a synchronizací na disk. Po přerušení lze otevřít platnou
+část v Záznamech. Export PLY je v metrech a obsahuje všechny uložené body.
+Neúplný export má značku INCOMPLETE. Před odinstalací exportuj data.
+Fotky, GPS ani synchronizace s HUB2 zatím nejsou součástí záznamu.
+
+## Diagnostika
 
 Vodováha v obou polohách vyhlazuje zrychlení s časovou konstantou 0,2 s.
 Kružnice odpovídají 5°, 10° a 20°. Bublina se zastaví u okraje, číselné
@@ -61,7 +84,7 @@ způsobit ztráty. Bez testu skutečné sestavy nelze potvrdit propustnost.
 
 Výstupy nejsou aktivní. Pro adresovatelnou LED navrhujeme D10 (GPIO10).
 Pro samostatnou čtyřvývodovou RGB alternativně R D4 (GPIO6), G D5
-(GPIO7), B D10 (GPIO10), každá barva s vlastním odporem. D4 a D5 by
+(GPIO7), B D6 (GPIO21, TX může při startu blikat), každá barva s vlastním odporem. D4 a D5 by
 pak nebyly dostupné pro I²C. Před zapojením ověř typ, polaritu, napětí
 a osazení desky. [Pinout Seeed](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/).
 

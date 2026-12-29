@@ -4,6 +4,11 @@ import java.util.Arrays;
 
 /** Parse bounded ASCII records across arbitrary USB packet boundaries. */
 final class Sweep {
+    volatile Scan scan;
+    synchronized boolean fresh(long now){return lastFrame>0 && now-lastFrame<800;}
+    synchronized boolean scanReady(long now){
+        return motorReady(now) && !enabled && ready && lastFrame>0 && now-lastFrame<300 && now-lastReport<1800;
+    }
     final int[] mm=new int[720];
     final long[] seen=new long[720];
     private final StringBuilder line=new StringBuilder();
@@ -21,6 +26,9 @@ final class Sweep {
     private boolean enabled;
     synchronized boolean motorReady(long now){
         return motorReport!=0 && now-motorReport<1800;
+    }
+    synchronized boolean offAfter(long when,long now){
+        return motorReady(now) && motorReport>when && !enabled;
     }
     synchronized String motorStatus(long now){
         if(!motorReady(now))return "Čekám na stav pohonu";
@@ -52,6 +60,7 @@ final class Sweep {
         return n;
     }
     private void parse(long now){
+        Scan active=scan;
         String[] parts=line.toString().split(",",-1);
         try{
             if(parts[0].equals("FW")){
@@ -61,6 +70,7 @@ final class Sweep {
                 pulses=(int)number(parts[3],20);
                 enabled=number(parts[5],1)==1;
                 motorReport=now;
+                if(active!=null)active.drive(enabled,pulses,now);
             }else if(parts[0].equals("ORBIS")){
                 if(parts.length!=7||!parts[1].equals("0.1.0")){errors++;return;}
                 long[] status=new long[5];
@@ -78,10 +88,13 @@ final class Sweep {
                     pairs[2*i+1]=(int)number(p.substring(colon+1),32767);
                 }
                 // USB CDC is ordered. Count only gaps bracketed by valid S9 frames.
+                boolean gap=false;
                 if(sequence>=0){
                     long delta=(seq-sequence)&0xffffffffL;
                     if(delta==0 && micros==previousMicros){duplicates++;return;}
+                    gap=delta!=1;
                     if(delta==0 || delta>=0x80000000L){
+                        if(active!=null)active.stop("Změna pořadí dat");
                         restarts++;
                         Arrays.fill(seen,0);Arrays.fill(mm,0);
                     }else missing+=delta-1;
@@ -92,6 +105,7 @@ final class Sweep {
                     mm[bin]=pairs[2*i+1];seen[bin]=now;
                 }
                 rpm=Math.round(speed/64f);lastFrame=now;
+                if(active!=null)active.frame(seq,micros,pairs,now,gap);
             }
         }catch(NumberFormatException e){errors++;}
     }
