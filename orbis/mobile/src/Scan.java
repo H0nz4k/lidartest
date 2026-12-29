@@ -8,9 +8,12 @@ import java.text.SimpleDateFormat;
 /** A record contains only complete, stationary revolutions. Angles are estimated from STEP. */
 final class Scan {
     enum Stage { SETTLE, COLLECT, WAIT, ARM, MOVE, DONE, PARTIAL }
-    static final int MAGIC=0x4f524201, MAX=1024;
+    static final int MAGIC=0x4f524201, V2=MAGIC+1, MAX=1024;
     final String project,name,stamp,id;
     final int target;
+    Profile profile=Profile.ALL[0];
+    volatile int repeats;
+    private final int[] sums=new int[720],hits=new int[720],last=new int[720];
     final File file;
     final float[] xyz;
     volatile int points,slices;
@@ -30,6 +33,9 @@ final class Scan {
         xyz=new float[target*MAX*3];
     }
     static Scan create(File dir,String project,String name,int target,long now) throws IOException {
+        return create(dir,project,name,target,now,Profile.ALL[0]);
+    }
+    static Scan create(File dir,String project,String name,int target,long now,Profile profile) throws IOException {
         if(!dir.isDirectory() && !dir.mkdirs())throw new IOException();
         if(dir.getUsableSpace()<8L*1024*1024)throw new IOException("space");
         String id=UUID.randomUUID().toString();
@@ -40,8 +46,8 @@ final class Scan {
         try{
             s.stream=new FileOutputStream(f);
             s.out=new DataOutputStream(new BufferedOutputStream(s.stream));
-            s.out.writeInt(MAGIC);s.out.writeUTF(id);s.out.writeUTF(project);s.out.writeUTF(name);
-            s.out.writeUTF(stamp);s.out.writeInt(target);s.sync();
+            s.profile=profile;s.out.writeInt(V2);s.out.writeUTF(id);s.out.writeUTF(project);s.out.writeUTF(name);
+            s.out.writeUTF(stamp);s.out.writeInt(target);s.out.writeUTF(profile.encode());s.sync();
             s.stage=Stage.SETTLE;s.since=now;
             return s;
         }catch(IOException e){s.close();throw e;}
@@ -72,7 +78,7 @@ final class Scan {
     }
     synchronized void check(long now){
         if(!live() || stage==Stage.WAIT)return;
-        if(now-since>3500)stop(stage==Stage.MOVE || stage==Stage.ARM?
+        if(now-since>3500+(stage==Stage.COLLECT?profile.turns*500:0))stop(stage==Stage.MOVE || stage==Stage.ARM?
             "Posun nepotvrzen":"Chybí souvislá otáčka");
     }
     synchronized void frame(long seq,long micros,int[] pairs,long now,boolean gap){
@@ -83,10 +89,10 @@ final class Scan {
             int a=pairs[i],mm=pairs[i+1];
             if(prev>=0 && (a-prev+36000)%36000>600){started=false;count=0;}
             if(prev>30000 && a<6000){
-                if(started && count>=32){
+                if(started && count>=32 && complete()){
                     save(now);return;
                 }
-                started=true;count=0;firstSeq=seq;firstMicros=micros;
+                started=true;count=0;if(repeats==0){firstSeq=seq;firstMicros=micros;}
             }
             prev=a;
             if(started && mm!=0){
@@ -94,6 +100,25 @@ final class Scan {
                 samples[count*2]=a;samples[count*2+1]=mm;count++;
             }
         }
+    }
+    private boolean complete(){
+        if(profile.turns==1)return true;
+        for(int i=0;i<count;i++){
+            int b=samples[2*i]/50;
+            if(last[b]==repeats+1)continue;
+            last[b]=repeats+1;sums[b]+=samples[2*i+1];hits[b]++;
+        }
+        if(++repeats<profile.turns)return false;
+        count=0;
+        for(int b=0;b<720;b++){
+            if(hits[b]>=(profile.outdoor?profile.turns/2+1:1)){
+                samples[2*count]=b*50+25;samples[2*count+1]=sums[b]/hits[b];count++;
+            }
+            sums[b]=hits[b]=last[b]=0;
+        }
+        repeats=0;
+        if(count==0){stop("Chybí opakované odrazy");return false;}
+        return true;
     }
     private void save(long now){
         try{
@@ -110,23 +135,32 @@ final class Scan {
     }
     private void projectSlice(){
         double yaw=Math.PI*slices/80.0;
+        HashSet<Long> cells=new HashSet<>();
         for(int i=0;i<count;i++){
-            double theta=Math.toRadians(samples[2*i]/100.0+103);
+            double theta=Math.toRadians(samples[2*i]/100.0+profile.offset);
             double distance=samples[2*i+1]*.001,r=distance*Math.cos(theta);
             xyz[points*3]=(float)(r*Math.cos(yaw));
             xyz[points*3+1]=(float)(r*Math.sin(yaw));
             xyz[points*3+2]=(float)(distance*Math.sin(theta));
+            if(profile.mm>0){
+                long key=0;
+                for(int j=0;j<3;j++)key=key*200000+(long)Math.floor(xyz[points*3+j]*1000/profile.mm);
+                if(!cells.add(key))continue;
+            }
             points++;
         }
         slices++;
     }
     static Scan open(File f) throws IOException{
         try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(f)))){
-            if(in.readInt()!=MAGIC)throw new IOException();
+            int version=in.readInt();if(version!=MAGIC && version!=V2)throw new IOException();
             String id=in.readUTF(),p=in.readUTF(),n=in.readUTF(),time=in.readUTF();
             int target=in.readInt();
             if(target<1 || target>81)throw new IOException();
             Scan s=new Scan(f,id,p,n,time,target);
+            if(version==V2){
+                try{s.profile=Profile.parse(in.readUTF());}catch(IllegalArgumentException ex){throw new IOException(ex);}
+            }
             s.stage=Stage.PARTIAL;s.reason="Neúplný záznam";
             try{
                 while(s.slices<s.target){
@@ -148,10 +182,13 @@ final class Scan {
         }
     }
     static String estimate(int rows,int moves,int rpm){
+        return estimate(rows,moves,rpm,1);
+    }
+    static String estimate(int rows,int moves,int rpm,int turns){
         if(rpm<=0 || rows<=0 || moves<0)return "bez odhadu";
         double turn=60.0/rpm;
         // JOG1 hold + drive + minimum rearm. Deliberate user pauses are not timed.
-        double base=moves*2.2+rows*.15;
+        double base=moves*2.2+rows*(.15+(turns-1)*turn);
         int low=(int)Math.floor(base+rows*turn);
         int high=(int)Math.ceil(base+rows*2*turn);
         return low<1?"do "+high+" s":low+"–"+high+" s";
@@ -172,6 +209,7 @@ final class Scan {
             meta.setProperty("name",scanLabel);meta.setProperty("time",stamp);
             meta.setProperty("state",stage.name());meta.setProperty("slices",Integer.toString(slices));
             meta.setProperty("target",Integer.toString(target));meta.setProperty("points",Integer.toString(points));
+            meta.setProperty("profile",profile.encode());
             meta.store(new OutputStreamWriter(zip,"UTF-8"),"Orbis Scan UTF-8");zip.closeEntry();
         }
     }
@@ -179,7 +217,7 @@ final class Scan {
         if(live() || points==0)throw new IOException();
         BufferedWriter w=new BufferedWriter(new OutputStreamWriter(dst,"US-ASCII"));
         w.write("ply\nformat ascii 1.0\ncomment Orbis Scan "+id+" "+(stage==Stage.DONE?"complete":"INCOMPLETE")+
-            "\ncomment meters estimated yaw 3200 steps per revolution theta_offset 103 deg\nelement vertex "+points+
+            "\ncomment meters estimated yaw 3200 steps per revolution theta_offset "+profile.offset+" deg\nelement vertex "+points+
             "\nproperty float x\nproperty float y\nproperty float z\nend_header\n");
         for(int i=0;i<points*3;i+=3)w.write(xyz[i]+" "+xyz[i+1]+" "+xyz[i+2]+"\n");
         w.flush();

@@ -91,6 +91,23 @@ public class ScanTest {
             assert s.id.equals(meta.getProperty("id")) && "Za kůlnou".equals(meta.getProperty("name"));
             assert "Zahrada".equals(meta.getProperty("project")) && "Kancelář".equals(Scan.open(s.file).project);
         }
+        for(Profile profile:Profile.ALL)assert Profile.parse(profile.encode()).encode().equals(profile.encode());
+        try{Profile.parse("X;51;1;0;103");assert false;}catch(IllegalArgumentException expected){}
+        Profile custom=new Profile("Kmen",3,10,true,90);
+        s=feed.scan=Scan.create(dir,"Test","Profil",1,now,custom);
+        sweep(feed,-1);assert s.repeats==1 && s.points==0;
+        sweep(feed,-1);sweep(feed,-1);
+        assert s.stage==Scan.Stage.DONE && s.points>300;
+        Scan restored=Scan.open(s.file);
+        assert restored.profile.encode().equals(custom.encode()) && Arrays.equals(s.xyz,restored.xyz);
+        File old=new File(dir,"legacy.orb");
+        try(DataInputStream in=new DataInputStream(new FileInputStream(s.file));
+            DataOutputStream out=new DataOutputStream(new FileOutputStream(old))){
+            assert in.readInt()==Scan.V2;out.writeInt(Scan.MAGIC);
+            for(int i=0;i<4;i++)out.writeUTF(in.readUTF());
+            out.writeInt(in.readInt());in.readUTF();in.transferTo(out);
+        }
+        assert Scan.open(old).stage==Scan.Stage.DONE && Scan.open(old).profile.offset==103;
         for(File f:dir.listFiles())Files.delete(f.toPath());
         Files.delete(dir.toPath());
         System.out.println("PASS: 81 slices, 32400 points, gap, interrupted jog, timeout, STOP, single slice, PLY, torn record");

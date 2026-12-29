@@ -31,6 +31,7 @@ final class Sweep {
     }
     private int pulses,mode=1;
     synchronized String device(long now){return motorReady(now)?"XIAO · "+firmware:"XIAO · čekám";}
+    synchronized float stepAngle(){return pulses*(mode%2==0?-1:1)*360f/3200;}
     synchronized int percent(){return pulses*100/limit(mode);}
     synchronized boolean turns(long now){return motorReady(now) && firmware.equals("0.4.0");}
     synchronized boolean idle(long now){return motorReady(now) && !enabled;}

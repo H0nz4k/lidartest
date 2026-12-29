@@ -1,4 +1,20 @@
-# Orbis Scan 0.7.0 TEST
+# Orbis Scan 0.8.0 TEST
+
+Pod náhledem vyber **Profil** a vedle něj **Upravit**. U každé předvolby lze
+uložit počet otáček S9 na řez, velikost mřížky, natočení řezu a filtr
+opakovaných odrazů. Obnovit vrátí tovární hodnoty vybraného profilu.
+
+Předvolby z HanzScanu jsou přizpůsobené pro XIAO. Číslo otáček zde určuje
+počet měření optickou hlavou ve stejné poloze. Neřídí otáčky celé sestavy,
+rychlost STEP ani automatickou změnu směru u testu zdvojení. Rozsah osy
+se vybírá samostatně, posun vyžaduje držení tlačítka. Stupnice v diagnostice
+odhaduje úhel z počtu impulzů posledního pohybu, polohu neměří.
+
+ORB2 ukládá profil a jeden výsledný řez na polohu. Při více otáčkách se
+ukládá průměr vzdáleností v půlstupňových sektorech, nejvýš jeden vzorek
+z každé otáčky na sektor. Volitelný filtr vyžaduje odraz ve více než
+polovině otáček. Mřížka ponechá v každém řezu první bod v buňce pro
+náhled a PLY. Starší ORB1 lze dál otevřít.
 
 Orbis Scan pro Android komunikuje s XIAO ESP32-C3 výhradně přes USB.
 

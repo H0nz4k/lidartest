@@ -22,6 +22,9 @@ final class Field extends LinearLayout {
     final String[] profiles={"Jeden řez · 0°","Kontrola · 9°","Výsek · 45°","Půlkruh · 180°"};
     final int[] targets={1,5,21,81};
     int choice=0;
+    Profile selected;
+    final LinearLayout profileBar;
+    final Button picker;
     String folder;
     Scan current;
     final SharedPreferences labels;
@@ -89,8 +92,17 @@ final class Field extends LinearLayout {
         home=button(nav,"Celý pohled",v->cloud.reset());
         history=button(nav,"Záznamy",v->archive());
         rule();
+        profileBar=row();
+        picker=button(profileBar,"",v->pick());
+        picker.setLayoutParams(new LayoutParams(0,a.dp(50),2));
+        picker.setSingleLine();picker.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        picker.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        picker.setTextColor(Main.TEXT);
+        Button change=button(profileBar,"Upravit  ↗",v->tune());
+        change.setTextColor(Main.GOLD);
+        selected=load(labels.getString("preset","Živý řez"));
         config=row();
-        config.setBackgroundColor(0xbb0e2531);
+        config.setBackgroundColor(0xff112431);
         String[] shortNames={"1 řez","9°","45°","180°"};
         for(int i=0;i<4;i++){
             int index=i;
@@ -133,11 +145,64 @@ final class Field extends LinearLayout {
     void rule(){
         View line=new View(a);line.setBackgroundColor(0x66406979);addView(line,new LayoutParams(-1,a.dp(1)));
     }
+    Profile load(String name){
+        for(Profile p:Profile.ALL)if(p.name.equals(name)){
+            try{return Profile.parse(labels.getString("preset."+name,p.encode()));}
+            catch(IllegalArgumentException ex){return p;}
+        }
+        return Profile.ALL[0];
+    }
+    void select(Profile p){
+        selected=p;
+        labels.edit().putString("preset",p.name).putString("preset."+p.name,p.encode()).apply();
+        profileText();refresh();
+    }
+    void pick(){
+        String[] items=new String[Profile.ALL.length];int index=0;
+        for(int i=0;i<items.length;i++){
+            Profile p=load(Profile.ALL[i].name);
+            if(selected.name.equals(p.name))index=i;
+            items[i]=p.name+"   ·   "+p.turns+"×"+(p.mm>0?"   "+p.mm+" mm":"");
+        }
+        new AlertDialog.Builder(a).setTitle("Profily skenu").setSingleChoiceItems(items,index,(d,i)->{
+            select(load(Profile.ALL[i].name));d.dismiss();
+        }).setNegativeButton("Zavřít",null).show();
+    }
+    EditText number(LinearLayout list,String label,int value,boolean signed){
+        a.label(list,label,13,Main.MUTED);
+        EditText e=new EditText(a);e.setSingleLine();e.setTextColor(Main.TEXT);
+        e.setInputType(android.text.InputType.TYPE_CLASS_NUMBER|(signed?android.text.InputType.TYPE_NUMBER_FLAG_SIGNED:0));
+        e.setText(""+value);e.setSelectAllOnFocus(true);list.addView(e);return e;
+    }
+    void tune(){
+        ScrollView scroll=new ScrollView(a);LinearLayout l=new LinearLayout(a);scroll.addView(l);
+        l.setOrientation(VERTICAL);l.setBackgroundColor(Main.BG);l.setPadding(a.dp(22),a.dp(12),a.dp(22),a.dp(12));
+        if(selected.name.equals("Kmen"))a.label(l,"Kmen měř ve výšce 130 cm.",15,Main.GOLD);
+        EditText turns=number(l,"Otáčky S9 na řez   ·   1–50",selected.turns,false);
+        EditText mm=number(l,"Mřížka v mm   ·   0–100, 0 vypne filtr",selected.mm,false);
+        EditText offset=number(l,"Natočení řezu   ·   −180 až 180°",selected.offset,true);
+        CheckBox filter=new CheckBox(a);filter.setText("Většina otáček musí mít odraz");filter.setTextColor(Main.TEXT);
+        filter.setChecked(selected.outdoor);l.addView(filter);
+        a.label(l,"XIAO posouvá osu po 2,25° při držení. Otáčky S9 se průměrují na místě.",13,Main.MUTED);
+        AlertDialog dialog=new AlertDialog.Builder(a).setTitle(selected.name).setView(scroll)
+            .setNegativeButton("Zrušit",null).setNeutralButton("Obnovit",(d,i)->{
+                for(Profile p:Profile.ALL)if(p.name.equals(selected.name)){select(p);break;}
+            }).setPositiveButton("Uložit",null).show();
+        dialog.getButton(-1).setOnClickListener(v->{
+            try{
+                select(new Profile(selected.name,Integer.parseInt(turns.getText().toString()),
+                    Integer.parseInt(mm.getText().toString()),filter.isChecked(),Integer.parseInt(offset.getText().toString())));
+                dialog.dismiss();
+            }catch(IllegalArgumentException ex){toast("Zkontroluj rozsahy. Filtr odrazů vyžaduje alespoň 2 otáčky.");}
+        });
+    }
     void profileText(){
+        picker.setText("Profil   /   "+selected.name+"  ▾");
+        cloud.offset=selected.offset;
         for(int i=0;i<presets.length;i++){
             presets[i].setSelected(i==choice);
-            presets[i].setBackground(face(i==choice?0xff235045:0));
-            presets[i].setTextColor(i==choice?Main.MINT:Main.MUTED);
+            presets[i].setBackground(face(i==choice?0xffffba62:0));
+            presets[i].setTextColor(i==choice?Main.BG:Main.MUTED);
         }
     }
     boolean running(){return current!=null && current.live();}
@@ -158,6 +223,7 @@ final class Field extends LinearLayout {
            (!run || (current.stage!=Scan.Stage.ARM && current.stage!=Scan.Stage.MOVE)))a.releaseMotor();
         if(run || current==null)interruptedAt=0;
         setKeepScreenOn(run);
+        profileBar.setVisibility(current==null?VISIBLE:GONE);
         config.setVisibility(current==null?VISIBLE:GONE);result.setVisibility(finished?VISIBLE:GONE);
         history.setEnabled(!run);tools.setEnabled(!run);stop.setEnabled(run);
         stop.setVisibility(run?VISIBLE:GONE);
@@ -189,7 +255,7 @@ final class Field extends LinearLayout {
                 else cloud.demo();
             }
 
-            detail.setText(choice==0?"1 řez bez pohybu osy":targets[choice]+" řezů · "+Scan.estimate(targets[choice],targets[choice]-1,rpm)+" bez pauz");
+            detail.setText(targets[choice]+" × "+selected.turns+" ot. S9   /   "+(selected.mm==0?"bez mřížky":selected.mm+" mm")+"   /   "+Scan.estimate(targets[choice],targets[choice]-1,rpm,selected.turns)+" bez pauz");
             start.setText(a.reading?(ready()?"Spustit sken":"Čekám na skener"):"Připojit USB");
             start.setEnabled(!a.reading || ready());start.setAlpha(start.isEnabled()?1f:.6f);return;
         }
@@ -211,8 +277,8 @@ final class Field extends LinearLayout {
         start.setEnabled((current.canArm(now) && ready()) || a.pressedAt!=0);
         start.setAlpha(start.isEnabled()?1f:.6f);
         start.setText(wait?"Posun · drž 2 s":current.stage==Scan.Stage.ARM?"Drž až do konce":current.stage==Scan.Stage.MOVE?"Posun · drž dál":"Snímám…");
-        detail.setText(wait?"Další posun 2,25° · "+Scan.estimate(current.target-current.slices,current.target-current.slices,rpm)+" bez pauz":current.stage==Scan.Stage.MOVE?
-            "Pohyb · puštěním přerušíš posun":"Čekám na celý řez");
+        detail.setText(wait?"Další posun 2,25° · "+Scan.estimate(current.target-current.slices,current.target-current.slices,rpm,current.profile.turns)+" bez pauz":current.stage==Scan.Stage.MOVE?
+            "Pohyb · puštěním přerušíš posun":"S9   /   "+current.repeats+" z "+current.profile.turns+" otáček");
     }
     void start(){
         if(!a.reading){a.testUsb(true);return;}
@@ -221,14 +287,14 @@ final class Field extends LinearLayout {
         input.setText("Sken "+new java.text.SimpleDateFormat("HH.mm.ss",Locale.ROOT).format(new Date()));
         input.selectAll();
         new AlertDialog.Builder(a).setTitle(folder+" / "+profiles[choice]).setView(input)
-            .setMessage(choice==0?"Uložit jednu otáčku bez pohybu osy?":
+            .setMessage(choice==0?selected.name+" · "+selected.turns+"× S9 bez pohybu osy":
                 "Volná dráha a 3 200 imp./ot.? Posun jen při držení.")
             .setNegativeButton("Zrušit",null).setPositiveButton("Spustit sken",(dialog,i)->{
                 if(!ready() || current!=null){toast("Skener není připravený.");return;}
                 String n=input.getText().toString().trim();
                 if(n.isEmpty() || n.length()>60){toast("Zadej název do 60 znaků.");return;}
                 try{
-                    current=Scan.create(dir,folder,n,targets[choice],SystemClock.elapsedRealtime());
+                    current=Scan.create(dir,folder,n,targets[choice],SystemClock.elapsedRealtime(),selected);
                     a.sweep.scan=current;refresh();
                 }catch(IOException ex){toast("Zápis není možný. Zkontroluj volné místo (8 MB).");}
             }).show();
@@ -275,7 +341,7 @@ final class Field extends LinearLayout {
         String[] titles=new String[files.length];
         for(int i=0;i<files.length;i++){
             try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(files[i])))){
-                if(in.readInt()!=Scan.MAGIC)throw new IOException();
+                int magic=in.readInt();if(magic!=Scan.MAGIC && magic!=Scan.V2)throw new IOException();
                 String id=in.readUTF();
                 titles[i]=labels.getString("group."+id,in.readUTF())+" / "+labels.getString("name."+id,in.readUTF())+"\n"+in.readUTF();
             }catch(IOException ex){titles[i]="Nečitelný záznam";}

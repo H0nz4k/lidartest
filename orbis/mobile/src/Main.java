@@ -47,7 +47,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     LinearLayout[] panes;
     int tab;
     TextView battery,usbState;
-    ProgressBar motion;
+    Dial motion;
     boolean manualDisconnect;
     void selectTab(int index){
         if(pressedAt!=0)return;
@@ -160,13 +160,12 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         usbState=label(list,"",13,MUTED);
         live=action(list,"Připojit USB",v->{if(reading){manualDisconnect=true;stopUsb();}else testUsb(true);});
         LinearLayout u=group(list);
-        label(u,"Otočení",19,TEXT);
-        motorInfo=label(u,"",13,MUTED);
-        motion=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
-        motion.setProgressTintList(android.content.res.ColorStateList.valueOf(0xff66c5ff));
-        u.addView(motion,new LinearLayout.LayoutParams(-1,dp(10)));
+        u.setPadding(0,0,0,0);u.setBackgroundColor(BG);
+        motion=new Dial(this,sweep);
+        u.addView(motion,new LinearLayout.LayoutParams(-1,dp(210)));
+        motorInfo=label(u,"",13,MUTED);motorInfo.setGravity(Gravity.CENTER);
         motor=action(u,"Krátký test · 20 impulzů",null);
-        motor.setBackground(panel(BG));motor.setTextColor(MINT);
+        motor.setBackground(panel(0xff204353));motor.setTextColor(TEXT);
         motorInfo.setVisibility(View.GONE);
         bindHold(motor,1);
         clearPath=new CheckBox(this);
@@ -181,7 +180,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(50),1);
                 lp.setMargins(dp(2),dp(2),dp(2),dp(2));b.setLayoutParams(lp);
                 b.setContentDescription((k%2==0?"Doleva ":"Doprava ")+(k<2?"90°":"180°"));
-                b.setBackground(panel(BG));b.setTextColor(TEXT);
+                b.setBackground(panel(0xff244156));b.setTextColor(TEXT);
                 bindHold(b,k+2);
             }
         }
@@ -189,6 +188,11 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         turnControls();
         label(u,"Drž 1,5 s pro start. Puštěním zastavíš.",13,MUTED);
         LinearLayout led=group(list);
+        led.setBackgroundColor(BG);led.setPadding(0,0,0,0);led.setOrientation(LinearLayout.HORIZONTAL);
+        for(int color:new int[]{0xffff6554,0xff68efaf,0xff569aff}){
+            View dot=new View(this);dot.setBackground(panel(color));
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(12),dp(12));lp.rightMargin=dp(5);lp.gravity=Gravity.CENTER_VERTICAL;led.addView(dot,lp);
+        }
         rgb=action(led,"Test RGB",v->{
             long now=SystemClock.elapsedRealtime();
             if(pressedAt!=0 || !motorReady() || !sweep.canTestRgb(now))return;
@@ -196,11 +200,11 @@ public class Main extends Activity implements SensorEventListener, LocationListe
             rgbRequest=now+350;
             rgb.setEnabled(false);rgb.setText("Čekám na XIAO");
         });
-        rgb.setBackground(panel(BG));rgb.setTextColor(TEXT);rgb.setEnabled(false);
+        rgb.setBackground(panel(PANEL));rgb.setTextColor(TEXT);rgb.setEnabled(false);
         LinearLayout usbPane=group(list);
         label(usbPane,"USB · XIAO C3",19,TEXT);
         link=label(usbPane,"",13,MUTED);
-        label(usbPane,"Orbis Scan 0.7.0 · Android "+Build.VERSION.RELEASE+" · "+
+        label(usbPane,"Orbis Scan 0.8.0 · Android "+Build.VERSION.RELEASE+" · "+
             String.format(Locale.getDefault(),"%.1f GB",getFilesDir().getUsableSpace()/1e9),13,MUTED);
         connect=action(usbPane,"Ověřit USB",v->testUsb(false));
         connect.setBackground(panel(BG));connect.setTextColor(TEXT);
@@ -371,7 +375,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         releaseMotor();
         connect.setEnabled(true);connect.setVisibility(View.VISIBLE);
         boolean found=esp()!=null;
-        motor.setEnabled(false);motor.setAlpha(.45f);motion.setProgress(0);
+        motor.setEnabled(false);motor.setAlpha(.45f);motion.invalidate();
         motorInfo.setVisibility(View.GONE);
         rgb.setEnabled(false);rgb.setText("Test RGB · čekám na USB");rgb.setTextColor(MUTED);
         usbState.setText(found?"XIAO · připraveno k připojení":"XIAO · odpojeno");
@@ -416,10 +420,11 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     }
     void turnControls(){
         boolean supported=motorReady() && sweep.turns(SystemClock.elapsedRealtime());
+        if(!supported && clearPath.isChecked())clearPath.setChecked(false);
         clearPath.setEnabled(supported && pressedAt==0);
         for(int i=0;i<turns.length;i++){
             boolean allow=supported && clearPath.isChecked() && (pressedAt==0 || command==i+2);
-            turns[i].setEnabled(allow);turns[i].setAlpha(allow?1:.35f);
+            turns[i].setEnabled(allow);turns[i].setAlpha(allow?1:.63f);
         }
     }
     boolean motorReady(){
@@ -434,7 +439,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         }
         command=1;
         turnControls();
-        motor.setPressed(false);motor.setBackground(panel(BG));motor.setTextColor(MINT);
+        motor.setPressed(false);motor.setBackground(panel(0xff204353));motor.setTextColor(TEXT);
         motor.setText("Krátký test · 20 impulzů");
     }
     public void onWindowFocusChanged(boolean focused){
@@ -469,7 +474,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         long now=SystemClock.elapsedRealtime();
         if(reading && continuous){
             usbState.setText(sweep.device(now)+"   ·   "+(sweep.fresh(now)?"S9 živě":"S9 bez dat"));
-            motion.setProgress(sweep.percent());
+            motion.invalidate();
             int channel=sweep.rgb(now);
             if(channel>0)rgbWait=0;
             boolean canTest=pressedAt==0 && motorReady() && sweep.canTestRgb(now) && now>=rgbWait;
