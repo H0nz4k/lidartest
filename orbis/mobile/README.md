@@ -1,4 +1,6 @@
-# ORBIS Mini 0.4.0
+# Orbis Scan 0.4.1
+
+Orbis Scan je nový název HanzScanu. Android aplikace dříve označená ORBIS Mini používá pro spojení s XIAO ESP32-C3 výhradně USB.
 
 Vodováha v obou polohách vyhlazuje zrychlení s časovou konstantou 0,2 s.
 Kružnice odpovídají 5°, 10° a 20°. Bublina se zastaví u okraje, číselné
@@ -97,4 +99,4 @@ export ORBIS_DEBUG_KEY="$HOME/orbis-local-test.jks"
 python build.py
 ```
 
-Výstup je build/ORBIS-Mini.apk. Skript kontroluje podpis přes apksigner.
+Výstup je build/Orbis-Scan.apk. Skript kontroluje podpis přes apksigner.

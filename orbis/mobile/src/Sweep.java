@@ -80,7 +80,7 @@ final class Sweep {
         }catch(NumberFormatException e){errors++;}
     }
     synchronized String status(long now){
-        if(lastReport==0&&lastFrame==0)return "Čekám na data ORBIS Mini…";
+        if(lastReport==0&&lastFrame==0)return "Čekám na data Orbis Scan…";
         String message=lastFrame>0&&now-lastFrame<1000?"360 S9   ·   "+rpm+" ot/min":
             now-lastReport>2500?"Bez aktuálních dat":!ready?"Chyba UART":
             received==0?"Deska připojena · čekám na S9":"Bez platných rámců S9";

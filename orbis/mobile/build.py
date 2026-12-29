@@ -23,5 +23,5 @@ key = Path(os.environ["ORBIS_DEBUG_KEY"])
 if not key.exists():
     run(java/"keytool","-genkeypair","-alias","orbis-test","-keystore",key,"-keyalg","RSA","-keysize","3072","-validity","3650","-storepass","android","-dname","CN=ORBIS Local Debug")
 signer = [java/"java","-jar",bt/"lib/apksigner.jar"]
-run(*signer,"sign","--ks",key,"--ks-pass","pass:android","--out",out/"ORBIS-Mini.apk",out/"aligned.apk")
-run(*signer,"verify","--verbose",out/"ORBIS-Mini.apk")
+run(*signer,"sign","--ks",key,"--ks-pass","pass:android","--out",out/"Orbis-Scan.apk",out/"aligned.apk")
+run(*signer,"verify","--verbose",out/"Orbis-Scan.apk")
