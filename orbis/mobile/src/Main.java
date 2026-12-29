@@ -33,6 +33,12 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     LinearLayout list, lenses;
     boolean active, locating, reading, sampling;
     volatile int usbEpoch;
+    final UsbLog log=new UsbLog();
+    Button live,format;
+    TextView output,stats;
+    ScrollView terminal;
+    LinearLayout console;
+    boolean hex,continuous;
     int camEpoch;
     CameraDevice device;
     ImageReader reader,preview;
@@ -81,11 +87,30 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);setContentView(scroll);
-        label(list,"◈   O R B I S     /     MINI    0.1.1",15,MINT);
+        label(list,"◈   O R B I S     /     MINI    0.2.0",15,MINT);
         label(list,"Diagnostika",28,TEXT);
         label(list,Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE+"   ·   "+String.format(Locale.getDefault(),"%.1f GB volných",getFilesDir().getUsableSpace()/1e9),15,MUTED);
         LinearLayout u=group(list);label(u,"XIAO ESP32-C3",19,TEXT);
-        link=label(u,"",15,MUTED);connect=action(u,"Ověřit USB",v->testUsb());
+        link=label(u,"",15,MUTED);
+        live=action(u,"Živý terminál",v->{if(reading)stopUsb();else testUsb(true);});
+        connect=action(u,"Ověřit USB",v->testUsb(false));
+        connect.setBackground(panel(BG));connect.setTextColor(TEXT);
+        console=new LinearLayout(this);console.setOrientation(LinearLayout.VERTICAL);
+        u.addView(console);console.setVisibility(View.GONE);
+        stats=label(console,"",15,MINT);
+        terminal=new ScrollView(this);terminal.setBackground(panel(BG));
+        terminal.setPadding(dp(9),dp(6),dp(9),dp(6));
+        console.addView(terminal,new LinearLayout.LayoutParams(-1,dp(195)));
+        output=new TextView(this);output.setTextSize(15);output.setTypeface(Typeface.MONOSPACE);
+        output.setTextColor(TEXT);terminal.addView(output);
+        LinearLayout tools=new LinearLayout(this);console.addView(tools);
+        format=action(tools,"Zobrazit HEX",v->{hex=!hex;refreshLog();});
+        Button clear=action(tools,"Vyčistit",v->{log.clear(SystemClock.elapsedRealtime());refreshLog();});
+        for(Button button:new Button[]{format,clear}){
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
+            lp.setMargins(dp(2),dp(6),dp(2),0);button.setLayoutParams(lp);
+            button.setBackground(panel(BG));button.setTextColor(MINT);
+        }
         LinearLayout m=group(list);label(m,"Vodováha",19,TEXT);
         LinearLayout modes=new LinearLayout(this);
         m.addView(modes);
@@ -124,7 +149,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         if(allowed(Manifest.permission.CAMERA)&&lenses.getChildCount()==0)listCameras();
     }
     public void onPause(){
-        active=false;sensors.unregisterListener(this);stopGps();closeCamera();usbEpoch++;reading=false;super.onPause();
+        active=false;sensors.unregisterListener(this);stopGps();closeCamera();stopUsb();super.onPause();
     }
     public void onDestroy(){unregisterReceiver(events);ui.removeCallbacksAndMessages(null);super.onDestroy();}
     public void onRequestPermissionsResult(int code,String[] p,int[] result){
@@ -187,6 +212,8 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     void detect(){
         connect.setEnabled(true);connect.setAlpha(1);
         boolean found=esp()!=null;
+        live.setVisibility(found?View.VISIBLE:View.GONE);
+        live.setText("Živý terminál");live.setBackground(panel(MINT));
         link.setTextColor(found?MINT:MUTED);
         link.setText(found?"Espressif 303A:1001 připojen. Ověř příjem přes USB.":!getPackageManager().hasSystemFeature(PackageManager.FEATURE_USB_HOST)?"Telefon nehlásí USB Host.":usb.getDeviceList().isEmpty()?"Připoj XIAO datovým kabelem. Pokud se neobjeví, zkontroluj OTG.":"USB zařízení nalezeno, očekávám Espressif 303A:1001.");
         connect.setText(found?"Test příjmu · 3 s":"Znovu vyhledat");
@@ -196,28 +223,51 @@ public class Main extends Activity implements SensorEventListener, LocationListe
             if(USB.equals(i.getAction())){
                 UsbDevice d=esp();
                 if(d!=null&&usb.hasPermission(d)){
-                    if(active)testUsb();else link.setText("USB povoleno. Spusť test příjmu.");
+                    if(active)testUsb(continuous);else link.setText("USB povoleno. Spusť test příjmu.");
                 }else link.setText("Přístup k USB nebyl povolen.");
-            }else{usbEpoch++;reading=false;detect();}
+            }else{stopUsb();detect();}
         }
     };
-    void testUsb(){
+    void refreshLog(){
+        String text=log.tail(hex);
+        output.setText(text.isEmpty()?(reading?"Čekám na data…":"Bez dat"):text);
+        stats.setText(log.stats(SystemClock.elapsedRealtime())+(hex?"   ·   HEX":"   ·   UTF-8"));
+        format.setText(hex?"Zobrazit text":"Zobrazit HEX");
+        terminal.post(()->terminal.scrollTo(0,output.getHeight()));
+    }
+    final Runnable tick=new Runnable(){
+        public void run(){
+            if(reading&&continuous){refreshLog();ui.postDelayed(this,250);}
+        }
+    };
+    void stopUsb(){
+        usbEpoch++;
+        if(!reading)return;
+        reading=false;ui.removeCallbacks(tick);
+        if(continuous)refreshLog();
+        if(active){detect();link.setText("Příjem zastaven.");}
+    }
+    void testUsb(boolean stream){
         if(reading||!active)return;
+        continuous=stream;
         UsbDevice d=esp();
         if(d==null){detect();return;}
         if(!usb.hasPermission(d)){
             usb.requestPermission(d,PendingIntent.getBroadcast(this,1,new Intent(USB).setPackage(getPackageName()),PendingIntent.FLAG_IMMUTABLE));return;
         }
         reading=true;int token=++usbEpoch;
+        console.setVisibility(stream?View.VISIBLE:View.GONE);
+        live.setText("Zastavit příjem");live.setBackground(panel(GOLD));
+        if(stream){log.clear(SystemClock.elapsedRealtime());tick.run();}
         link.setText("Čtu vstup USB…");connect.setEnabled(false);connect.setAlpha(.5f);
         new Thread(()->{
             String result;
-            try{result=read(d,token);}catch(Exception ex){result="USB není dostupné. Zkus desku znovu připojit.";}
+            try{result=read(d,token,stream);}catch(Exception ex){result="USB není dostupné. Zkus desku znovu připojit.";}
             final String message=result;
-            ui.post(()->{if(token==usbEpoch){reading=false;detect();link.setText(message);}});
+            ui.post(()->{if(token==usbEpoch){stopUsb();link.setText(message);}});
         }).start();
     }
-    String read(UsbDevice d,int token){
+    String read(UsbDevice d,int token,boolean stream){
         UsbDeviceConnection conn=usb.openDevice(d);
         if(conn==null)return "USB nelze otevřít.";
         try{
@@ -231,10 +281,22 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                     try{
                         long end=SystemClock.elapsedRealtime()+3000;int count=0;
                         byte[] buffer=new byte[ep.getMaxPacketSize()];
-                        while(token==usbEpoch&&SystemClock.elapsedRealtime()<end){
+                        long checked=SystemClock.elapsedRealtime();
+                        while(token==usbEpoch&&(stream||SystemClock.elapsedRealtime()<end)){
                             int n=conn.bulkTransfer(ep,buffer,buffer.length,150);
-                            if(n>0)count+=n;else SystemClock.sleep(10);
+                            if(n>0){
+                                if(stream){if(token==usbEpoch)log.append(buffer,n);}
+                                else count+=n;
+                            }else{
+                                // Android also returns -1 on a normal read timeout.
+                                if(SystemClock.elapsedRealtime()-checked>=1000){
+                                    if(!d.equals(esp()))return "XIAO odpojeno.";
+                                    checked=SystemClock.elapsedRealtime();
+                                }
+                                SystemClock.sleep(10);
+                            }
                         }
+                        if(stream)return "Příjem zastaven.";
                         return count>0?"Přijato "+count+" B za 3 s.":"USB otevřeno. Za 3 s nepřišla data. Firmware může mlčet.";
                     }finally{conn.releaseInterface(face);}
                 }

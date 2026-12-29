@@ -1,4 +1,4 @@
-# ORBIS Mini 0.1.1
+# ORBIS Mini 0.2.0
 
 Lokální diagnostika pro Android 9+ bez účtu a internetového oprávnění.
 Zobrazuje volné místo na svazku aplikace, vzorkovací frekvenci akcelerometru
@@ -20,7 +20,7 @@ Společná časová základna se senzory telefonu nezahrnuje čas ESP32.
 1. Připoj samotnou desku XIAO ESP32-C3 bez driveru, motoru a LiDARu
    k telefonu datovým kabelem. Telefon musí být USB hostitel.
 2. Vyhledej Espressif 303A:1001. Tento identifikátor sdílí více typů ESP.
-3. Povol USB a spusť třísekundový test příjmu. Pokud se po systémovém
+3. Povol USB a spusť živý terminál nebo třísekundový test příjmu. Pokud se po systémovém
    dialogu vrátí tlačítko bez výsledku, stiskni je znovu.
 4. Aplikace čte pouze vstup CDC. Neposílá příkazy, nemění DTR ani RTS,
    neprogramuje desku a nerozlišuje obsah přijatých bajtů.
