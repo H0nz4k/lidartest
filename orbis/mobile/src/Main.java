@@ -1,0 +1,320 @@
+package cz.hanzhub.orbis.mobile;
+
+import android.Manifest;
+import android.app.*;
+import android.content.*;
+import android.content.pm.PackageManager;
+import android.graphics.*;
+import android.graphics.drawable.GradientDrawable;
+import android.hardware.*;
+import android.hardware.camera2.*;
+import android.hardware.camera2.params.StreamConfigurationMap;
+import android.hardware.usb.*;
+import android.location.*;
+import android.media.*;
+import android.os.*;
+import android.util.Size;
+import android.view.*;
+import android.widget.*;
+import java.util.*;
+
+public class Main extends Activity implements SensorEventListener, LocationListener {
+    static final int BG=0xff061521, PANEL=0xff102937, TEXT=0xffeffaff, MINT=0xff62f5c6, MUTED=0xffb6cedb, GOLD=0xffffc472;
+    static final String USB="cz.hanzhub.orbis.mobile.USB";
+    final Handler ui=new Handler(Looper.getMainLooper());
+    SensorManager sensors;
+    LocationManager gps;
+    CameraManager cameras;
+    UsbManager usb;
+    TextView link,level,rates,location,cameraInfo;
+    Button connect,locate,shoot;
+    ImageView photo;
+    Horizon horizon;
+    LinearLayout list, lenses;
+    boolean active, locating, reading, sampling;
+    volatile int usbEpoch;
+    int camEpoch;
+    CameraDevice device;
+    ImageReader reader;
+    final Meter accel=new Meter(),gyro=new Meter();
+    static class Meter {
+        long start;
+        int n;
+        String hz="…";
+        void tick(long time){
+            if(start==0){start=time;return;}
+            n++;
+            if(time-start>=800000000L){
+                hz=Math.round(n*1e9/(time-start))+" Hz";
+                start=time;n=0;
+            }
+        }
+        void reset(){start=0;n=0;hz="…";}
+    }
+    int dp(int n){return Math.round(n*getResources().getDisplayMetrics().density);}
+    GradientDrawable panel(int color){
+        GradientDrawable g=new GradientDrawable();g.setColor(color);g.setCornerRadius(dp(12));return g;
+    }
+    LinearLayout group(LinearLayout parent){
+        LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);
+        l.setBackground(panel(PANEL));l.setPadding(dp(16),dp(14),dp(16),dp(14));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(12);parent.addView(l,lp);return l;
+    }
+    TextView label(LinearLayout p,String text,int size,int color){
+        TextView t=new TextView(this);t.setText(text);t.setTextColor(color);t.setTextSize(size);
+        t.setPadding(0,dp(3),0,dp(4));t.setLineSpacing(dp(2),1);
+        if(size>15)t.setTypeface(Typeface.create("sans-serif-medium",0));
+        p.addView(t,new LinearLayout.LayoutParams(-1,-2));return t;
+    }
+    Button action(LinearLayout p,String name,View.OnClickListener onClick){
+        Button b=new Button(this);b.setAllCaps(false);b.setText(name);b.setTextSize(15);b.setTextColor(BG);
+        b.setBackground(panel(MINT));b.setOnClickListener(onClick);b.setMinHeight(dp(48));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(9);p.addView(b,lp);return b;
+    }
+    boolean allowed(String permission){return checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED;}
+    public void onCreate(Bundle b){
+        super.onCreate(b);
+        sensors=getSystemService(SensorManager.class);gps=getSystemService(LocationManager.class);
+        usb=getSystemService(UsbManager.class);cameras=getSystemService(CameraManager.class);
+        ScrollView scroll=new ScrollView(this);scroll.setBackgroundColor(BG);
+        scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
+        list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);setContentView(scroll);
+        label(list,"◈   O R B I S     /     MINI    0.1",15,MINT);
+        label(list,"Diagnostika",28,TEXT);
+        label(list,Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE+"   ·   "+String.format(Locale.getDefault(),"%.1f GB volných",getFilesDir().getUsableSpace()/1e9),15,MUTED);
+        LinearLayout u=group(list);label(u,"XIAO ESP32-C3",19,TEXT);
+        link=label(u,"",15,MUTED);connect=action(u,"Ověřit USB",v->testUsb());
+        LinearLayout m=group(list);label(m,"Vodováha",19,TEXT);
+        horizon=new Horizon();m.addView(horizon,new LinearLayout.LayoutParams(-1,dp(155)));
+        level=label(m,"Polož telefon displejem vzhůru.",15,MINT);level.setGravity(Gravity.CENTER);
+        rates=label(m,"",15,MUTED);
+        LinearLayout c=group(list);label(c,"Fotoaparáty",19,TEXT);
+        lenses=new LinearLayout(this);lenses.setOrientation(LinearLayout.VERTICAL);c.addView(lenses);
+        cameraInfo=label(c,"",15,MUTED);photo=new ImageView(this);photo.setAdjustViewBounds(true);photo.setMaxHeight(dp(320));c.addView(photo);
+        shoot=action(c,"Ověřit kamery",v->{if(!allowed(Manifest.permission.CAMERA))requestPermissions(new String[]{Manifest.permission.CAMERA},1);else listCameras();});
+        LinearLayout g=group(list);label(g,"Poloha stanoviště",19,TEXT);
+        location=label(g,"GPS se spustí na vyžádání. Nejlépe funguje venku.",15,MUTED);
+        locate=action(g,"Změřit polohu",v->{if(locating)stopGps();else if(allowed(Manifest.permission.ACCESS_FINE_LOCATION))startGps();else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},2);});
+        label(list,"Pouze místní test. Snímky ani polohu neukládám. Motor se neovládá.",15,MUTED);
+        IntentFilter filter=new IntentFilter(USB);filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+        if(Build.VERSION.SDK_INT>=33)registerReceiver(events,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(events,filter);
+    }
+    public void onResume(){
+        super.onResume();active=true;detect();accel.reset();gyro.reset();
+        for(int type:new int[]{1,4}){
+            Sensor s=sensors.getDefaultSensor(type);
+            if(s==null||!sensors.registerListener(this,s,SensorManager.SENSOR_DELAY_GAME)){
+                (type==1?accel:gyro).hz="chybí";
+                if(type==1)level.setText("Akcelerometr není dostupný.");
+            }
+        }
+        updateRates();
+        if(allowed(Manifest.permission.CAMERA)&&lenses.getChildCount()==0)listCameras();
+    }
+    public void onPause(){
+        active=false;sensors.unregisterListener(this);stopGps();closeCamera();usbEpoch++;reading=false;super.onPause();
+    }
+    public void onDestroy(){unregisterReceiver(events);ui.removeCallbacksAndMessages(null);super.onDestroy();}
+    public void onRequestPermissionsResult(int code,String[] p,int[] result){
+        super.onRequestPermissionsResult(code,p,result);
+        if(code==1){
+            if(allowed(Manifest.permission.CAMERA))listCameras();else cameraInfo.setText("Přístup ke kameře je vypnutý.");
+        }else if(code==2){
+            if(allowed(Manifest.permission.ACCESS_FINE_LOCATION))startGps();else location.setText("Pro test GPS povol přesnou polohu.");
+        }
+    }
+    void updateRates(){rates.setText("Akcelerometr  "+accel.hz+"   ·   Gyroskop  "+gyro.hz);}
+    long lastFrame;
+    public void onSensorChanged(SensorEvent e){
+        if(e.sensor.getType()==4){gyro.tick(e.timestamp);if(accel.start==0)updateRates();return;}
+        accel.tick(e.timestamp);
+        if(e.timestamp-lastFrame<65000000L)return;
+        lastFrame=e.timestamp;updateRates();
+        float x=e.values[0],y=e.values[1],z=e.values[2];
+        int rot=getWindowManager().getDefaultDisplay().getRotation();
+        float a=new float[]{x,-y,-x,y}[rot],b=new float[]{y,x,-y,-x}[rot];
+        horizon.x=-a;horizon.y=b;horizon.ready=z>0;horizon.invalidate();
+        level.setText(z<=0?"Otoč displej nahoru":String.format(Locale.getDefault(),"X   %+.1f°       Y   %+.1f°",Math.toDegrees(Math.atan2(a,z)),Math.toDegrees(Math.atan2(b,z))));
+    }
+    public void onAccuracyChanged(Sensor s,int value){}
+    class Horizon extends View {
+        float x,y;boolean ready;
+        Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+        Horizon(){super(Main.this);}
+        protected void onDraw(Canvas c){
+            float r=Math.min(getWidth(),getHeight())*.44f;
+            c.translate(getWidth()/2f,getHeight()/2f);
+            pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(dp(1));pen.setColor(0xff477080);
+            for(float q:new float[]{.25f,.6f,1})c.drawCircle(0,0,r*q,pen);
+            c.drawLine(-r*1.25f,0,r*1.25f,0,pen);c.drawLine(0,-r,0,r,pen);
+            if(!ready)return;
+            double size=Math.hypot(x,y);
+            float scale=(float)(r*.86/Math.max(1.7,size));
+            pen.setStyle(Paint.Style.FILL);pen.setColor(size<.17?MINT:GOLD);
+            c.drawCircle(x*scale,y*scale,dp(8),pen);
+        }
+    }
+    UsbDevice esp(){
+        for(UsbDevice d:usb.getDeviceList().values())if(d.getVendorId()==0x303a&&d.getProductId()==0x1001)return d;
+        return null;
+    }
+    void detect(){
+        connect.setEnabled(true);connect.setAlpha(1);
+        boolean found=esp()!=null;
+        link.setTextColor(found?MINT:MUTED);
+        link.setText(found?"Espressif 303A:1001 připojen. Ověř příjem přes USB.":!getPackageManager().hasSystemFeature(PackageManager.FEATURE_USB_HOST)?"Telefon nehlásí USB Host.":usb.getDeviceList().isEmpty()?"Připoj XIAO datovým kabelem. Pokud se neobjeví, zkontroluj OTG.":"USB zařízení nalezeno, očekávám Espressif 303A:1001.");
+        connect.setText(found?"Test příjmu · 3 s":"Znovu vyhledat");
+    }
+    BroadcastReceiver events=new BroadcastReceiver(){
+        public void onReceive(Context c,Intent i){
+            if(USB.equals(i.getAction())){
+                UsbDevice d=esp();
+                if(d!=null&&usb.hasPermission(d)){
+                    if(active)testUsb();else link.setText("USB povoleno. Spusť test příjmu.");
+                }else link.setText("Přístup k USB nebyl povolen.");
+            }else{usbEpoch++;reading=false;detect();}
+        }
+    };
+    void testUsb(){
+        if(reading||!active)return;
+        UsbDevice d=esp();
+        if(d==null){detect();return;}
+        if(!usb.hasPermission(d)){
+            usb.requestPermission(d,PendingIntent.getBroadcast(this,1,new Intent(USB).setPackage(getPackageName()),PendingIntent.FLAG_IMMUTABLE));return;
+        }
+        reading=true;int token=++usbEpoch;
+        link.setText("Čtu vstup USB…");connect.setEnabled(false);connect.setAlpha(.5f);
+        new Thread(()->{
+            String result;
+            try{result=read(d,token);}catch(Exception ex){result="USB není dostupné. Zkus desku znovu připojit.";}
+            final String message=result;
+            ui.post(()->{if(token==usbEpoch){reading=false;detect();link.setText(message);}});
+        }).start();
+    }
+    String read(UsbDevice d,int token){
+        UsbDeviceConnection conn=usb.openDevice(d);
+        if(conn==null)return "USB nelze otevřít.";
+        try{
+            for(int i=0;i<d.getInterfaceCount();i++){
+                UsbInterface face=d.getInterface(i);
+                if(face.getInterfaceClass()!=UsbConstants.USB_CLASS_CDC_DATA)continue;
+                for(int j=0;j<face.getEndpointCount();j++){
+                    UsbEndpoint ep=face.getEndpoint(j);
+                    if(ep.getDirection()!=UsbConstants.USB_DIR_IN||ep.getType()!=UsbConstants.USB_ENDPOINT_XFER_BULK)continue;
+                    if(!conn.claimInterface(face,false))return "USB rozhraní je obsazené.";
+                    try{
+                        long end=SystemClock.elapsedRealtime()+3000;int count=0;
+                        byte[] buffer=new byte[ep.getMaxPacketSize()];
+                        while(token==usbEpoch&&SystemClock.elapsedRealtime()<end){
+                            int n=conn.bulkTransfer(ep,buffer,buffer.length,150);
+                            if(n>0)count+=n;else SystemClock.sleep(10);
+                        }
+                        return count>0?"Přijato "+count+" B za 3 s.":"USB otevřeno. Za 3 s nepřišla data. Firmware může mlčet.";
+                    }finally{conn.releaseInterface(face);}
+                }
+            }
+            return "USB nemá čitelný vstup CDC.";
+        }finally{conn.close();}
+    }
+    final Runnable gpsTimeout=()->{if(locating){location.setText("Bez polohy po 60 s. Zkus to venku.");stopGps();}};
+    void stopGps(){
+        if(!locating)return;
+        locating=false;gps.removeUpdates(this);ui.removeCallbacks(gpsTimeout);locate.setText("Změřit polohu");
+        if(location.getText().toString().startsWith("Hledám"))location.setText("Hledání zastaveno.");
+    }
+    void startGps(){
+        try{
+            if(!gps.isProviderEnabled("gps")){location.setText("Zapni polohu telefonu.");return;}
+            gps.requestLocationUpdates("gps",1000,0,this);locating=true;locate.setText("Zastavit");
+            location.setText("Hledám satelity · až 60 s");ui.postDelayed(gpsTimeout,60000);
+        }catch(Exception e){location.setText("GPS není dostupná.");}
+    }
+    public void onLocationChanged(Location l){
+        location.setText(String.format(Locale.getDefault(),"%.6f°   %.6f°\nOdhad přesnosti ± %.1f m",l.getLatitude(),l.getLongitude(),l.getAccuracy()));stopGps();
+    }
+    public void onProviderDisabled(String provider){stopGps();location.setText("GPS je vypnutá.");}
+    public void onProviderEnabled(String provider){}
+    public void onStatusChanged(String provider,int status,Bundle extras){}
+    void listCameras(){
+        lenses.removeAllViews();
+        try{
+            for(String id:cameras.getCameraIdList()){
+                CameraCharacteristics info=cameras.getCameraCharacteristics(id);
+                StreamConfigurationMap map=info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+                Size[] sizes=map==null?null:map.getOutputSizes(ImageFormat.JPEG);
+                Integer facing=info.get(CameraCharacteristics.LENS_FACING);
+                String side=Objects.equals(facing,1)?"Zadní":Objects.equals(facing,0)?"Přední":"Externí";
+                String title=side+"  ·  ID "+id;
+                if(sizes==null||sizes.length==0){label(lenses,title+"  ·  bez JPEG",15,MUTED);continue;}
+                Arrays.sort(sizes,(a,b)->Long.compare((long)b.getWidth()*b.getHeight(),(long)a.getWidth()*a.getHeight()));
+                Size chosen=sizes[sizes.length-1];
+                for(Size size:sizes)if(size.getWidth()<=1600){chosen=size;break;}
+                final Size frame=chosen;
+                boolean clock=Objects.equals(info.get(CameraCharacteristics.SENSOR_INFO_TIMESTAMP_SOURCE),1);
+                int angle=info.get(CameraCharacteristics.SENSOR_ORIENTATION);
+                action(lenses,"Vyfotit  ·  "+title,v->capture(id,frame,angle,Objects.equals(facing,0)));
+                label(lenses,"Max. JPEG "+sizes[0]+"\nČas snímače "+(clock?"sdílí hodiny se senzory":"nemá zaručenou synchronizaci"),15,MUTED);
+            }
+            cameraInfo.setText(lenses.getChildCount()==0?"Android nenabízí kameru.":"Klepnutím pořídíš testovací snímek do paměti.");
+            shoot.setVisibility(lenses.getChildCount()==0?View.VISIBLE:View.GONE);
+        }catch(Exception e){cameraInfo.setText("Kamery se nepodařilo načíst.");}
+    }
+    void closeCamera(){
+        camEpoch++;
+        if(device!=null){device.close();device=null;}
+        if(reader!=null){reader.close();reader=null;}
+        if(sampling){sampling=false;cameraInfo.setText("Test ukončen.");}
+    }
+    void cameraFail(int token){
+        if(token!=camEpoch)return;
+        closeCamera();cameraInfo.setText("Bez snímku. Zavři ostatní aplikace fotoaparátu a zkus to znovu.");
+    }
+    void capture(String id,Size size,int angle,boolean front){
+        if(sampling||!active)return;
+        int token=++camEpoch;
+        sampling=true;photo.setImageDrawable(null);cameraInfo.setText("Pořizuji snímek…");
+        ui.postDelayed(()->cameraFail(token),7000);
+        int display=getWindowManager().getDefaultDisplay().getRotation()*90;
+        try{
+            reader=ImageReader.newInstance(size.getWidth(),size.getHeight(),ImageFormat.JPEG,2);
+            reader.setOnImageAvailableListener(r->{
+                if(token!=camEpoch)return;
+                String message;
+                try(Image im=r.acquireNextImage()){
+                    if(im==null)return;
+                    java.nio.ByteBuffer buf=im.getPlanes()[0].getBuffer();
+                    byte[] data=new byte[buf.remaining()];buf.get(data);
+                    BitmapFactory.Options opts=new BitmapFactory.Options();
+                    opts.inSampleSize=1;
+                    while(size.getWidth()/opts.inSampleSize>1600)opts.inSampleSize*=2;
+                    Bitmap bitmap=BitmapFactory.decodeByteArray(data,0,data.length,opts);
+                    Matrix m=new Matrix();m.postRotate((angle+(front?display:-display)+360)%360);
+                    photo.setImageBitmap(Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),m,true));
+                    message="ID "+id+"  ·  "+size+"\nČas snímku  "+im.getTimestamp()+" ns";
+                }catch(Exception e){cameraFail(token);return;}
+                closeCamera();cameraInfo.setText(message);
+            },ui);
+            cameras.openCamera(id,new CameraDevice.StateCallback(){
+                public void onOpened(CameraDevice d){
+                    if(camEpoch!=token){d.close();return;}
+                    device=d;
+                    try{
+                        Surface target=reader.getSurface();
+                        CaptureRequest.Builder request=d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
+                        request.addTarget(target);
+                        d.createCaptureSession(Collections.singletonList(target),new CameraCaptureSession.StateCallback(){
+                            public void onConfigured(CameraCaptureSession session){
+                                if(camEpoch!=token){session.close();return;}
+                                try{session.capture(request.build(),null,ui);}catch(Exception e){cameraFail(token);}
+                            }
+                            public void onConfigureFailed(CameraCaptureSession session){cameraFail(token);}
+                        },ui);
+                    }catch(Exception e){cameraFail(token);}
+                }
+                public void onDisconnected(CameraDevice d){d.close();cameraFail(token);}
+                public void onError(CameraDevice d,int error){d.close();cameraFail(token);}
+            },ui);
+        }catch(Exception e){cameraFail(token);}
+    }
+}
