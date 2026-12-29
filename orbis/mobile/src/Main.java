@@ -34,6 +34,10 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     boolean active, locating, reading, sampling;
     volatile int usbEpoch;
     final UsbLog log=new UsbLog();
+    final Sweep sweep=new Sweep();
+    Radar radar;
+    TextView telemetry;
+    SeekBar exposure;
     Button live,format;
     TextView output,stats;
     ScrollView terminal;
@@ -87,7 +91,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);setContentView(scroll);
-        label(list,"◈   O R B I S     /     MINI    0.2.0",15,MINT);
+        label(list,"◈   O R B I S     /     MINI    0.3.0",15,MINT);
         label(list,"Diagnostika",28,TEXT);
         label(list,Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE+"   ·   "+String.format(Locale.getDefault(),"%.1f GB volných",getFilesDir().getUsableSpace()/1e9),15,MUTED);
         LinearLayout u=group(list);label(u,"XIAO ESP32-C3",19,TEXT);
@@ -97,6 +101,9 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         connect.setBackground(panel(BG));connect.setTextColor(TEXT);
         console=new LinearLayout(this);console.setOrientation(LinearLayout.VERTICAL);
         u.addView(console);console.setVisibility(View.GONE);
+        radar=new Radar(this,sweep);
+        console.addView(radar,new LinearLayout.LayoutParams(-1,dp(232)));
+        telemetry=label(console,"",15,TEXT);
         stats=label(console,"",15,MINT);
         terminal=new ScrollView(this);terminal.setBackground(panel(BG));
         terminal.setPadding(dp(9),dp(6),dp(9),dp(6));
@@ -105,7 +112,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         output.setTextColor(TEXT);terminal.addView(output);
         LinearLayout tools=new LinearLayout(this);console.addView(tools);
         format=action(tools,"Zobrazit HEX",v->{hex=!hex;refreshLog();});
-        Button clear=action(tools,"Vyčistit",v->{log.clear(SystemClock.elapsedRealtime());refreshLog();});
+        Button clear=action(tools,"Vyčistit",v->{log.clear(SystemClock.elapsedRealtime());sweep.clear();refreshLog();});
         for(Button button:new Button[]{format,clear}){
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
             lp.setMargins(dp(2),dp(6),dp(2),0);button.setLayoutParams(lp);
@@ -126,6 +133,18 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         setMode(getPreferences(0).getBoolean("upright",true));
         rates=label(m,"",15,MUTED);
         LinearLayout c=group(list);label(c,"Fotoaparáty",19,TEXT);
+        TextView ev=label(c,"Korekce expozice   0 EV",15,MINT);
+        exposure=new SeekBar(this);exposure.setMax(12);exposure.setProgress(6);
+        exposure.setProgressTintList(android.content.res.ColorStateList.valueOf(MINT));
+        exposure.setThumbTintList(android.content.res.ColorStateList.valueOf(MINT));
+        c.addView(exposure,new LinearLayout.LayoutParams(-1,dp(48)));
+        exposure.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar s,int n,boolean user){
+                ev.setText(String.format(Locale.getDefault(),"Korekce expozice   %+.2f EV",(n-6)/3f));
+            }
+            public void onStartTrackingTouch(SeekBar s){}
+            public void onStopTrackingTouch(SeekBar s){}
+        });
         lenses=new LinearLayout(this);lenses.setOrientation(LinearLayout.VERTICAL);c.addView(lenses);
         cameraInfo=label(c,"",15,MUTED);photo=new ImageView(this);photo.setAdjustViewBounds(true);photo.setMaxHeight(dp(320));c.addView(photo);
         shoot=action(c,"Ověřit kamery",v->{if(!allowed(Manifest.permission.CAMERA))requestPermissions(new String[]{Manifest.permission.CAMERA},1);else listCameras();});
@@ -229,6 +248,8 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         }
     };
     void refreshLog(){
+        long now=SystemClock.elapsedRealtime();
+        radar.update(now);telemetry.setText((reading?"":"Zastaveno · ")+sweep.status(now));
         String text=log.tail(hex);
         output.setText(text.isEmpty()?(reading?"Čekám na data…":"Bez dat"):text);
         stats.setText(log.stats(SystemClock.elapsedRealtime())+(hex?"   ·   HEX":"   ·   UTF-8"));
@@ -258,7 +279,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         reading=true;int token=++usbEpoch;
         console.setVisibility(stream?View.VISIBLE:View.GONE);
         live.setText("Zastavit příjem");live.setBackground(panel(GOLD));
-        if(stream){log.clear(SystemClock.elapsedRealtime());tick.run();}
+        if(stream){log.clear(SystemClock.elapsedRealtime());sweep.clear();tick.run();}
         link.setText("Čtu vstup USB…");connect.setEnabled(false);connect.setAlpha(.5f);
         new Thread(()->{
             String result;
@@ -285,7 +306,12 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                         while(token==usbEpoch&&(stream||SystemClock.elapsedRealtime()<end)){
                             int n=conn.bulkTransfer(ep,buffer,buffer.length,150);
                             if(n>0){
-                                if(stream){if(token==usbEpoch)log.append(buffer,n);}
+                                if(stream){
+                                    if(token==usbEpoch){
+                                        log.append(buffer,n);
+                                        sweep.feed(buffer,n,SystemClock.elapsedRealtime());
+                                    }
+                                }
                                 else count+=n;
                             }else{
                                 // Android also returns -1 on a normal read timeout.
@@ -365,7 +391,12 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         ui.postDelayed(()->cameraFail(token),10000);
         int display=getWindowManager().getDefaultDisplay().getRotation()*90;
         try{
-            StreamConfigurationMap map=cameras.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            CameraCharacteristics info=cameras.getCameraCharacteristics(id);
+            StreamConfigurationMap map=info.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            android.util.Range<Integer> limits=info.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE);
+            android.util.Rational step=info.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP);
+            float unit=step==null?0:step.floatValue();
+            int correction=limits!=null&&unit>0?limits.clamp(Math.round((exposure.getProgress()-6)/(3f*unit))):0;
             Size[] choices=map.getOutputSizes(ImageFormat.YUV_420_888);
             Size meter=Collections.min(Arrays.asList(choices),Comparator.comparingInt(s->Math.abs(s.getWidth()-640)+Math.abs(s.getHeight()-480)));
             preview=ImageReader.newInstance(meter.getWidth(),meter.getHeight(),ImageFormat.YUV_420_888,3);
@@ -386,7 +417,14 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                     Bitmap bitmap=BitmapFactory.decodeByteArray(data,0,data.length,opts);
                     Matrix m=new Matrix();m.postRotate((angle+(front?display:-display)+360)%360);
                     photo.setImageBitmap(Bitmap.createBitmap(bitmap,0,0,bitmap.getWidth(),bitmap.getHeight(),m,true));
-                    message="ID "+id+"  ·  "+size+"\nČas snímku  "+im.getTimestamp()+" ns";
+                    int bright=0,total=0;
+                    for(int y=0;y<bitmap.getHeight();y+=5)for(int x=0;x<bitmap.getWidth();x+=5){
+                        int rgb=bitmap.getPixel(x,y);
+                        if(Color.red(rgb)>=250&&Color.green(rgb)>=250&&Color.blue(rgb)>=250)bright++;
+                        total++;
+                    }
+                    message="ID "+id+"  ·  "+size+String.format(Locale.getDefault(),"  ·  %+.2f EV\nTéměř bílá plocha  %.1f %%",correction*unit,100f*bright/total)
+                        +"\nČas snímku  "+im.getTimestamp()+" ns";
                 }catch(Exception e){cameraFail(token);return;}
                 closeCamera();cameraInfo.setText(message);
             },ui);
@@ -403,6 +441,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                         warm.addTarget(metering);
                         for(CaptureRequest.Builder builder:new CaptureRequest.Builder[]{warm,request}){
                             builder.set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON);
+                            if(unit>0&&limits!=null)builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION,correction);
                         }
                         d.createCaptureSession(Arrays.asList(metering,target),new CameraCaptureSession.StateCallback(){
                             public void onConfigured(CameraCaptureSession session){

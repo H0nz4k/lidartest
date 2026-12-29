@@ -1,0 +1,74 @@
+package cz.hanzhub.orbis.mobile;
+
+import java.util.Arrays;
+
+/** Parse bounded ASCII records across arbitrary USB packet boundaries. */
+final class Sweep {
+    final int[] mm=new int[720];
+    final long[] seen=new long[720];
+    private final StringBuilder line=new StringBuilder();
+    private boolean discard;
+    long lastFrame,lastReport,errors,good,bad,dropped,received;
+    String version="";
+    int rpm,angle;
+    boolean ready;
+    synchronized void clear(){
+        Arrays.fill(mm,0);Arrays.fill(seen,0);line.setLength(0);discard=false;
+        lastFrame=lastReport=errors=good=bad=dropped=received=0;
+        version="";ready=false;rpm=angle=0;
+    }
+    synchronized void feed(byte[] data,int count,long now){
+        for(int i=0;i<count;i++){
+            int b=data[i];
+            if(b=='\n'){
+                if(!discard)parse(now);
+                line.setLength(0);discard=false;
+            }else if(b!='\r'&&!discard){
+                if(b<32||b>126||line.length()>=160)discard=true;
+                else line.append((char)b);
+            }
+        }
+    }
+    private static long number(String value,long max){
+        long n=Long.parseLong(value);
+        if(n<0||n>max)throw new NumberFormatException();
+        return n;
+    }
+    private void parse(long now){
+        String[] parts=line.toString().split(",",-1);
+        try{
+            if(parts[0].equals("ORBIS")){
+                if(parts.length!=7||!parts[1].equals("0.1.0")){errors++;return;}
+                long[] status=new long[5];
+                for(int i=0;i<5;i++)status[i]=number(parts[i+2],i==0?1:0xffffffffL);
+                version=parts[1];ready=status[0]==1;received=status[1];good=status[2];
+                bad=status[3];dropped=status[4];lastReport=now;
+            }else if(parts[0].equals("S9")){
+                if(parts.length!=12){errors++;return;}
+                number(parts[1],0xffffffffL);number(parts[2],0xffffffffL);
+                int speed=(int)number(parts[3],65535);
+                int[] pairs=new int[16];
+                for(int i=0;i<8;i++){
+                    String p=parts[i+4];int colon=p.indexOf(':');
+                    if(colon<1){errors++;return;}
+                    pairs[2*i]=(int)number(p.substring(0,colon),35999);
+                    pairs[2*i+1]=(int)number(p.substring(colon+1),32767);
+                }
+                for(int i=0;i<8;i++){
+                    angle=pairs[2*i];int bin=angle/50;
+                    mm[bin]=pairs[2*i+1];seen[bin]=now;
+                }
+                rpm=Math.round(speed/64f);lastFrame=now;
+            }
+        }catch(NumberFormatException e){errors++;}
+    }
+    synchronized String status(long now){
+        if(lastReport==0&&lastFrame==0)return "Čekám na data ORBIS Mini…";
+        String message=lastFrame>0&&now-lastFrame<1000?"360 S9   ·   "+rpm+" ot/min":
+            now-lastReport>2500?"Bez aktuálních dat":!ready?"Chyba UART":
+            received==0?"Deska připojena · čekám na S9":"Bez platných rámců S9";
+        if(lastReport>0)message+="\nFW "+version+"   ·   "+good+" OK   ·   "+bad+" vadných   ·   "+dropped+" zahozených";
+        if(errors>0)message+="\nNeplatné řádky USB   "+errors;
+        return message;
+    }
+}
