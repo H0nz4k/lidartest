@@ -1,13 +1,18 @@
-# ORBIS Mini 0.1.0
+# ORBIS Mini 0.1.1
 
 Lokální diagnostika pro Android 9+ bez účtu a internetového oprávnění.
 Zobrazuje volné místo na svazku aplikace, vzorkovací frekvenci akcelerometru
-a gyroskopu, náklon telefonu položeného displejem vzhůru a jednorázovou
+a gyroskopu, náklon telefonu a jednorázovou
 polohu z GPS. Údaj o náklonu vyžaduje klid a není kalibrací skeneru.
+Výchozí poloha je na výšku s USB dole. Pro měření na stole polož
+telefon displejem vzhůru a zvol Na stole. Aplikace si volbu pamatuje.
 
 Fotoaparáty jsou ty, které systém nabízí aplikacím přes Camera2.
 Maximální JPEG není rozlišení testovacího snímku. Pro kontrolu se vybere
 menší rozlišení, pořízený JPEG a jeho čas zůstanou jen v paměti.
+Před snímkem se zpracuje nejméně osm náhledových snímků. Čekání
+na tři po sobě jdoucí potvrzení ustálené expozice končí nejpozději
+po 30 snímcích i u zařízení, která stav expozice neposkytují.
 Společná časová základna se senzory telefonu nezahrnuje čas ESP32.
 
 ## USB test

@@ -35,7 +35,8 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     volatile int usbEpoch;
     int camEpoch;
     CameraDevice device;
-    ImageReader reader;
+    ImageReader reader,preview;
+    boolean upright=true;
     final Meter accel=new Meter(),gyro=new Meter();
     static class Meter {
         long start;
@@ -80,14 +81,24 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);setContentView(scroll);
-        label(list,"◈   O R B I S     /     MINI    0.1",15,MINT);
+        label(list,"◈   O R B I S     /     MINI    0.1.1",15,MINT);
         label(list,"Diagnostika",28,TEXT);
         label(list,Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE+"   ·   "+String.format(Locale.getDefault(),"%.1f GB volných",getFilesDir().getUsableSpace()/1e9),15,MUTED);
         LinearLayout u=group(list);label(u,"XIAO ESP32-C3",19,TEXT);
         link=label(u,"",15,MUTED);connect=action(u,"Ověřit USB",v->testUsb());
         LinearLayout m=group(list);label(m,"Vodováha",19,TEXT);
+        LinearLayout modes=new LinearLayout(this);
+        m.addView(modes);
+        Button vertical=action(modes,"Na výšku",v->setMode(true));
+        Button flat=action(modes,"Na stole",v->setMode(false));
+        modeButtons=new Button[]{vertical,flat};
+        for(Button button:modeButtons){
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);
+            lp.setMargins(dp(2),dp(5),dp(2),0);button.setLayoutParams(lp);
+        }
         horizon=new Horizon();m.addView(horizon,new LinearLayout.LayoutParams(-1,dp(155)));
-        level=label(m,"Polož telefon displejem vzhůru.",15,MINT);level.setGravity(Gravity.CENTER);
+        level=label(m,"",15,MINT);level.setGravity(Gravity.CENTER);
+        setMode(getPreferences(0).getBoolean("upright",true));
         rates=label(m,"",15,MUTED);
         LinearLayout c=group(list);label(c,"Fotoaparáty",19,TEXT);
         lenses=new LinearLayout(this);lenses.setOrientation(LinearLayout.VERTICAL);c.addView(lenses);
@@ -125,6 +136,18 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         }
     }
     void updateRates(){rates.setText("Akcelerometr  "+accel.hz+"   ·   Gyroskop  "+gyro.hz);}
+    Button[] modeButtons;
+    void setMode(boolean vertical){
+        upright=vertical;
+        getPreferences(0).edit().putBoolean("upright",vertical).apply();
+        for(int i=0;i<2;i++){
+            boolean selected=vertical==(i==0);
+            Button b=modeButtons[i];
+            b.setSelected(selected);b.setBackground(panel(selected?MINT:BG));b.setTextColor(selected?BG:TEXT);
+        }
+        horizon.ready=false;horizon.invalidate();
+        level.setText(vertical?"Postav telefon USB dolů.":"Polož telefon displejem vzhůru.");
+    }
     long lastFrame;
     public void onSensorChanged(SensorEvent e){
         if(e.sensor.getType()==4){gyro.tick(e.timestamp);if(accel.start==0)updateRates();return;}
@@ -132,10 +155,12 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         if(e.timestamp-lastFrame<65000000L)return;
         lastFrame=e.timestamp;updateRates();
         float x=e.values[0],y=e.values[1],z=e.values[2];
-        int rot=getWindowManager().getDefaultDisplay().getRotation();
-        float a=new float[]{x,-y,-x,y}[rot],b=new float[]{y,x,-y,-x}[rot];
-        horizon.x=-a;horizon.y=b;horizon.ready=z>0;horizon.invalidate();
-        level.setText(z<=0?"Otoč displej nahoru":String.format(Locale.getDefault(),"X   %+.1f°       Y   %+.1f°",Math.toDegrees(Math.atan2(a,z)),Math.toDegrees(Math.atan2(b,z))));
+        int rot=upright?0:getWindowManager().getDefaultDisplay().getRotation();
+        float a=new float[]{x,-y,-x,y}[rot],b=upright?-z:new float[]{y,x,-y,-x}[rot];
+        float up=upright?y:z;
+        horizon.x=-a;horizon.y=b;horizon.ready=up>0;horizon.invalidate();
+        String hint=upright?"Postav telefon USB dolů.":"Otoč displej nahoru.";
+        level.setText(up<=0?hint:String.format(Locale.getDefault(),"Bok  %+.1f°    Sklon  %+.1f°",Math.toDegrees(Math.atan2(a,up)),Math.toDegrees(Math.atan2(b,up))));
     }
     public void onAccuracyChanged(Sensor s,int value){}
     class Horizon extends View {
@@ -264,6 +289,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         camEpoch++;
         if(device!=null){device.close();device=null;}
         if(reader!=null){reader.close();reader=null;}
+        if(preview!=null){preview.close();preview=null;}
         if(sampling){sampling=false;cameraInfo.setText("Test ukončen.");}
     }
     void cameraFail(int token){
@@ -273,10 +299,17 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     void capture(String id,Size size,int angle,boolean front){
         if(sampling||!active)return;
         int token=++camEpoch;
-        sampling=true;photo.setImageDrawable(null);cameraInfo.setText("Pořizuji snímek…");
-        ui.postDelayed(()->cameraFail(token),7000);
+        sampling=true;photo.setImageDrawable(null);cameraInfo.setText("Měřím světlo…");
+        ui.postDelayed(()->cameraFail(token),10000);
         int display=getWindowManager().getDefaultDisplay().getRotation()*90;
         try{
+            StreamConfigurationMap map=cameras.getCameraCharacteristics(id).get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+            Size[] choices=map.getOutputSizes(ImageFormat.YUV_420_888);
+            Size meter=Collections.min(Arrays.asList(choices),Comparator.comparingInt(s->Math.abs(s.getWidth()-640)+Math.abs(s.getHeight()-480)));
+            preview=ImageReader.newInstance(meter.getWidth(),meter.getHeight(),ImageFormat.YUV_420_888,3);
+            preview.setOnImageAvailableListener(r->{
+                if(token==camEpoch)try(Image ignored=r.acquireLatestImage()){}
+            },ui);
             reader=ImageReader.newInstance(size.getWidth(),size.getHeight(),ImageFormat.JPEG,2);
             reader.setOnImageAvailableListener(r->{
                 if(token!=camEpoch)return;
@@ -301,12 +334,35 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                     device=d;
                     try{
                         Surface target=reader.getSurface();
+                        Surface metering=preview.getSurface();
                         CaptureRequest.Builder request=d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
                         request.addTarget(target);
-                        d.createCaptureSession(Collections.singletonList(target),new CameraCaptureSession.StateCallback(){
+                        CaptureRequest.Builder warm=d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                        warm.addTarget(metering);
+                        for(CaptureRequest.Builder builder:new CaptureRequest.Builder[]{warm,request}){
+                            builder.set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON);
+                        }
+                        d.createCaptureSession(Arrays.asList(metering,target),new CameraCaptureSession.StateCallback(){
                             public void onConfigured(CameraCaptureSession session){
                                 if(camEpoch!=token){session.close();return;}
-                                try{session.capture(request.build(),null,ui);}catch(Exception e){cameraFail(token);}
+                                try{
+                                    session.setRepeatingRequest(warm.build(),new CameraCaptureSession.CaptureCallback(){
+                                        int frames,stable;
+                                        boolean sent;
+                                        public void onCaptureCompleted(CameraCaptureSession s,CaptureRequest req,TotalCaptureResult result){
+                                            if(sent||token!=camEpoch)return;
+                                            Integer ae=result.get(CaptureResult.CONTROL_AE_STATE);
+                                            stable=Objects.equals(ae,CaptureResult.CONTROL_AE_STATE_CONVERGED)?stable+1:0;
+                                            frames++;
+                                            // Some implementations do not report AE state.
+                                            if(frames<8||(stable<3&&frames<30))return;
+                                            sent=true;
+                                            cameraInfo.setText("Pořizuji snímek…");
+                                            try{s.stopRepeating();s.capture(request.build(),null,ui);}
+                                            catch(Exception e){cameraFail(token);}
+                                        }
+                                    },ui);
+                                }catch(Exception e){cameraFail(token);}
                             }
                             public void onConfigureFailed(CameraCaptureSession session){cameraFail(token);}
                         },ui);
