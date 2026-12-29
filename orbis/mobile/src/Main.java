@@ -40,6 +40,11 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     TextView telemetry;
     SeekBar exposure;
     Button live,format;
+    Button motor;
+    TextView motorInfo;
+    volatile long holdUntil;
+    volatile boolean canWrite;
+    long pressedAt;
     TextView output,stats;
     ScrollView terminal;
     LinearLayout console;
@@ -92,11 +97,28 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);setContentView(scroll);
-        label(list,"◈   O R B I S     /     MINI    0.3.1",15,MINT);
+        label(list,"◈   O R B I S     /     MINI    0.4.0",15,MINT);
         label(list,"Diagnostika",28,TEXT);
         label(list,Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE+"   ·   "+String.format(Locale.getDefault(),"%.1f GB volných",getFilesDir().getUsableSpace()/1e9),15,MUTED);
         LinearLayout u=group(list);label(u,"XIAO ESP32-C3",19,TEXT);
         link=label(u,"",15,MUTED);
+        motor=action(u,"Test motoru",v->{if(!reading)testUsb(true);});
+        motorInfo=label(u,"",15,MUTED);
+        motorInfo.setVisibility(View.GONE);
+        motor.setFilterTouchesWhenObscured(true);
+        motor.setOnTouchListener((v,e)->{
+            if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+                if(!reading)return false;
+                if(!motorReady() || !hasWindowFocus())return true;
+                pressedAt=SystemClock.elapsedRealtime();
+                motor.setPressed(true);
+                sendHold.run();
+            }else if(pressedAt!=0 && (e.getActionMasked()!=MotionEvent.ACTION_MOVE ||
+                    e.getX()<0 || e.getY()<0 || e.getX()>=v.getWidth() || e.getY()>=v.getHeight())){
+                releaseMotor();
+            }
+            return reading;
+        });
         live=action(u,"Živý terminál",v->{if(reading)stopUsb();else testUsb(true);});
         connect=action(u,"Ověřit USB",v->testUsb(false));
         connect.setBackground(panel(BG));connect.setTextColor(TEXT);
@@ -236,8 +258,11 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         return null;
     }
     void detect(){
+        releaseMotor();
         connect.setEnabled(true);connect.setAlpha(1);
         boolean found=esp()!=null;
+        motor.setEnabled(found);motor.setAlpha(found?1:.5f);
+        motorInfo.setVisibility(View.GONE);
         live.setVisibility(found?View.VISIBLE:View.GONE);
         live.setText("Živý terminál");live.setBackground(panel(MINT));
         link.setTextColor(found?MINT:MUTED);
@@ -254,8 +279,38 @@ public class Main extends Activity implements SensorEventListener, LocationListe
             }else{stopUsb();detect();}
         }
     };
+    boolean motorReady(){
+        return active && reading && continuous && canWrite && sweep.motorReady(SystemClock.elapsedRealtime());
+    }
+    void releaseMotor(){
+        holdUntil=0;pressedAt=0;ui.removeCallbacks(sendHold);
+        motor.setPressed(false);motor.setBackground(panel(MINT));
+        motor.setText(motorReady()?"Test motoru · drž 1,5 s":"Test motoru");
+    }
+    public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(!focused && motor!=null)releaseMotor();
+    }
+    final Runnable sendHold=new Runnable(){
+        public void run(){
+            long now=SystemClock.elapsedRealtime(),age=now-pressedAt;
+            if(!motorReady() || !hasWindowFocus() || age>=2200 || (holdUntil!=0 && now>=holdUntil)){
+                releaseMotor();return;
+            }
+            if(holdUntil==0)motor.setBackground(panel(GOLD));
+            holdUntil=now+90;
+            motor.setText(age<1500?"Drž pro start · puštěním zrušíš":"Pusť pro zastavení");
+            ui.postDelayed(this,35);
+        }
+    };
     void refreshLog(){
         long now=SystemClock.elapsedRealtime();
+        if(reading && continuous){
+            motorInfo.setVisibility(View.VISIBLE);
+            motorInfo.setText(sweep.motorStatus(now));
+            motor.setEnabled(motorReady());motor.setAlpha(motor.isEnabled()?1:.5f);
+            if(pressedAt==0)motor.setText(motor.isEnabled()?"Test motoru · drž 1,5 s":"Test motoru");
+        }
         radar.update(now);telemetry.setText((reading?"":"Zastaveno · ")+sweep.status(now));
         String text=log.tail(hex);
         output.setText(text.isEmpty()?(reading?"Čekám na data…":"Bez dat"):text);
@@ -270,6 +325,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     };
     void stopUsb(){
         usbEpoch++;
+        canWrite=false;releaseMotor();
         if(!reading)return;
         reading=false;ui.removeCallbacks(tick);
         if(continuous)refreshLog();
@@ -284,6 +340,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
             usb.requestPermission(d,PendingIntent.getBroadcast(this,1,new Intent(USB).setPackage(getPackageName()),PendingIntent.FLAG_IMMUTABLE));return;
         }
         reading=true;int token=++usbEpoch;
+        motor.setEnabled(false);motor.setAlpha(.5f);
         console.setVisibility(stream?View.VISIBLE:View.GONE);
         live.setText("Zastavit příjem");live.setBackground(panel(GOLD));
         if(stream){log.clear(SystemClock.elapsedRealtime());sweep.clear();tick.run();}
@@ -302,6 +359,11 @@ public class Main extends Activity implements SensorEventListener, LocationListe
             for(int i=0;i<d.getInterfaceCount();i++){
                 UsbInterface face=d.getInterface(i);
                 if(face.getInterfaceClass()!=UsbConstants.USB_CLASS_CDC_DATA)continue;
+                UsbEndpoint out=null;
+                for(int j=0;j<face.getEndpointCount();j++){
+                    UsbEndpoint candidate=face.getEndpoint(j);
+                    if(candidate.getDirection()==UsbConstants.USB_DIR_OUT && candidate.getType()==UsbConstants.USB_ENDPOINT_XFER_BULK)out=candidate;
+                }
                 for(int j=0;j<face.getEndpointCount();j++){
                     UsbEndpoint ep=face.getEndpoint(j);
                     if(ep.getDirection()!=UsbConstants.USB_DIR_IN||ep.getType()!=UsbConstants.USB_ENDPOINT_XFER_BULK)continue;
@@ -310,8 +372,19 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                         long end=SystemClock.elapsedRealtime()+3000;int count=0;
                         byte[] buffer=new byte[ep.getMaxPacketSize()];
                         long checked=SystemClock.elapsedRealtime();
+                        byte[] hold={'J','O','G','1','\n'},stop={'S','T','O','P','\n'};
+                        boolean sending=false;
+                        long lastWrite=0;
+                        if(token==usbEpoch)canWrite=stream && out!=null;
                         while(token==usbEpoch&&(stream||SystemClock.elapsedRealtime()<end)){
-                            int n=conn.bulkTransfer(ep,buffer,buffer.length,150);
+                            long now=SystemClock.elapsedRealtime();
+                            boolean request=stream && out!=null && now<holdUntil && sweep.motorReady(now);
+                            if(request!=sending || (request && now-lastWrite>=35)){
+                                byte[] msg=request?hold:stop;
+                                if(conn.bulkTransfer(out,msg,msg.length,30)!=msg.length)return "Zápis na USB selhal. Zkus znovu.";
+                                sending=request;lastWrite=now;
+                            }
+                            int n=conn.bulkTransfer(ep,buffer,buffer.length,stream?18:150);
                             if(n>0){
                                 if(stream){
                                     if(token==usbEpoch){
@@ -326,9 +399,10 @@ public class Main extends Activity implements SensorEventListener, LocationListe
                                     if(!d.equals(esp()))return "XIAO odpojeno.";
                                     checked=SystemClock.elapsedRealtime();
                                 }
-                                SystemClock.sleep(10);
+                                if(!stream)SystemClock.sleep(10);
                             }
                         }
+                        if(sending)conn.bulkTransfer(out,stop,stop.length,30);
                         if(stream)return "Příjem zastaven.";
                         return count>0?"Přijato "+count+" B za 3 s.":"USB otevřeno. Za 3 s nepřišla data. Firmware může mlčet.";
                     }finally{conn.releaseInterface(face);}

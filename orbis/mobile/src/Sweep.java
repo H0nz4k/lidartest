@@ -12,7 +12,18 @@ final class Sweep {
     String version="";
     int rpm,angle;
     boolean ready;
+    private long motorReport;
+    private int pulses;
+    private boolean enabled;
+    synchronized boolean motorReady(long now){
+        return motorReport!=0 && now-motorReport<1800;
+    }
+    synchronized String motorStatus(long now){
+        if(!motorReady(now))return "Čekám na firmware 0.3.0";
+        return (enabled?"Pohon aktivní":"Pohon vypnutý")+"  ·  "+pulses+" / 20 impulzů";
+    }
     synchronized void clear(){
+        motorReport=0;
         Arrays.fill(mm,0);Arrays.fill(seen,0);line.setLength(0);discard=false;
         lastFrame=lastReport=errors=good=bad=dropped=received=0;
         version="";ready=false;rpm=angle=0;
@@ -37,7 +48,13 @@ final class Sweep {
     private void parse(long now){
         String[] parts=line.toString().split(",",-1);
         try{
-            if(parts[0].equals("ORBIS")){
+            if(parts[0].equals("FW")){
+                motorReport=0;
+                if(parts.length!=6 || !parts[1].equals("0.3.0") || !parts[2].equals("STEP") || !parts[4].equals("EN_LOW"))return;
+                pulses=(int)number(parts[3],20);
+                enabled=number(parts[5],1)==1;
+                motorReport=now;
+            }else if(parts[0].equals("ORBIS")){
                 if(parts.length!=7||!parts[1].equals("0.1.0")){errors++;return;}
                 long[] status=new long[5];
                 for(int i=0;i<5;i++)status[i]=number(parts[i+2],i==0?1:0xffffffffL);
@@ -67,7 +84,7 @@ final class Sweep {
         String message=lastFrame>0&&now-lastFrame<1000?"360 S9   ·   "+rpm+" ot/min":
             now-lastReport>2500?"Bez aktuálních dat":!ready?"Chyba UART":
             received==0?"Deska připojena · čekám na S9":"Bez platných rámců S9";
-        if(lastReport>0)message+="\nFW "+version+"   ·   "+good+" OK   ·   "+bad+" vadných   ·   "+dropped+" zahozených";
+        if(lastReport>0)message+="\n"+(motorReady(now)?"FW 0.3.0":"USB "+version)+"   ·   "+good+" OK   ·   "+bad+" vadných   ·   "+dropped+" zahozených";
         if(errors>0)message+="\nNeplatné řádky USB   "+errors;
         return message;
     }

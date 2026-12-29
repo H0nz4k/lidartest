@@ -1,4 +1,4 @@
-// ORBIS Mini C3 0.2.1: local hold-to-jog, USB telemetry protocol 0.1.0.
+// ORBIS Mini C3 0.3.0: USB hold-to-jog, telemetry protocol 0.1.0.
 #include "jog.h"
 #include <Arduino.h>
 #include <driver/uart.h>
@@ -6,7 +6,7 @@
 
 constexpr int EN_PIN=5, DIR_PIN=D1, STEP_PIN=D2, RX_PIN=20;
 static_assert(DIR_PIN==3 && STEP_PIN==4 && EN_PIN==5, "Check XIAO C3 A4988 wiring");
-constexpr int BOOT_PIN=9;
+UsbHold hold;
 Jog jog;
 constexpr auto port=UART_NUM_1;
 hanzscan::Decoder lidar(hanzscan::LidarModel::S9);
@@ -22,7 +22,6 @@ void setup(){
     digitalWrite(STEP_PIN,LOW);
     pinMode(DIR_PIN,OUTPUT);
     digitalWrite(DIR_PIN,LOW);
-    pinMode(BOOT_PIN,INPUT_PULLUP);
     Serial.setTxBufferSize(4096);
     Serial.begin(115200);
     uart_config_t cfg{};
@@ -43,7 +42,15 @@ void emitLine(const char *line,size_t length){
 }
 
 void loop(){
-    auto action=jog.tick(millis(),digitalRead(BOOT_PIN)==LOW);
+    uint32_t sample=millis();
+    bool fresh=false;
+    if(hold.active(sample) || (jog.phase!=Jog::Holding && jog.phase!=Jog::Moving)){
+        for(int i=0;i<32 && Serial.available();++i){
+            fresh=hold.feed(sample,Serial.read()) || fresh;
+            if(!hold.held && !hold.pos) break;
+        }
+    }
+    auto action=jog.tick(sample,hold.active(sample),fresh);
     if(action==Jog::Enable) digitalWrite(EN_PIN,LOW);
     if(action==Jog::Pulse){
         digitalWrite(STEP_PIN,HIGH);
@@ -68,9 +75,9 @@ void loop(){
         emitLine(line,len);
     }
     uint32_t now=millis();
-    if(now-lastReport>=1000){
+    if(now-lastReport>=1000 || action==Jog::Enable || action==Jog::Disable){
         lastReport=now;
-        int info=snprintf(line,sizeof(line),"FW,0.2.1,STEP,%u,EN_LOW,%u\n",jog.count,unsigned(jog.phase==Jog::Moving));
+        int info=snprintf(line,sizeof(line),"FW,0.3.0,STEP,%u,EN_LOW,%u\n",jog.count,unsigned(jog.phase==Jog::Moving));
         emitLine(line,info);
         int len=snprintf(line,sizeof(line),"ORBIS,0.1.0,%u,%lu,%lu,%lu,%lu\n",unsigned(uartReady),
             (unsigned long)received,(unsigned long)lidar.good,(unsigned long)lidar.bad,(unsigned long)dropped);

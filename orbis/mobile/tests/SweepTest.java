@@ -7,6 +7,13 @@ public class SweepTest {
     }
     public static void main(String[] args){
         Sweep sweep=new Sweep();
+        send(sweep,"FW,0.2.1,STEP,0,EN_LOW,0\n");
+        assert !sweep.motorReady(5001);
+        send(sweep,"FW,0.3.0,STEP,20,EN_LOW,0\n");
+        assert sweep.motorReady(5001) && sweep.motorStatus(5100).contains("20 / 20");
+        assert !sweep.motorReady(6800);
+        sweep.clear();
+        assert !sweep.motorReady(5001);
         send(sweep,"other firmware\nORBIS,0.1.0,1,360,10,2,1\n");
         assert sweep.ready&&sweep.good==10&&sweep.bad==2&&sweep.dropped==1;
         String valid="S9,10,4294967295,19200,35999:555,0:122,50:0,100:1,150:20,200:30,250:40,300:50\n";

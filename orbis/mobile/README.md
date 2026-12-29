@@ -1,4 +1,4 @@
-# ORBIS Mini 0.3.1
+# ORBIS Mini 0.4.0
 
 Vodováha v obou polohách vyhlazuje zrychlení s časovou konstantou 0,2 s.
 Kružnice odpovídají 5°, 10° a 20°. Bublina se zastaví u okraje, číselné
@@ -35,30 +35,35 @@ alespoň 250. Světlé předměty mohou být bílé i se správnou expozicí.
 2. Vyhledej Espressif 303A:1001. Tento identifikátor sdílí více typů ESP.
 3. Povol USB a spusť živý terminál nebo třísekundový test příjmu. Pokud se po systémovém
    dialogu vrátí tlačítko bez výsledku, stiskni je znovu.
-4. Aplikace čte pouze vstup CDC. Neposílá příkazy, nemění DTR ani RTS,
+4. Aplikace čte CDC a při testu motoru zapisuje na CDC. Nemění DTR ani RTS,
    neprogramuje desku. Terminál drží posledních 4096 bajtů, HEX ukazuje
    posledních 256. Při odchodu z aplikace se čtení zastaví.
    Nulový příjem sám o sobě neznamená nefunkční desku.
 
-## Firmware XIAO ESP32-C3 0.2.1
+## Firmware XIAO ESP32-C3 0.3.0
 
-Krátký místní test A4988. Před programováním uložit původní flash
+Krátký USB test A4988. Před programováním uložit původní flash
 do soukromé zálohy, odpojit driver i periferie. Zapojovat bez napájení.
 Obraz BIN spojuje bootloader, tabulku oddílů, boot_app0 a aplikaci
 pro 4MB desku od adresy 0. Zápis přepíše i prostor mezi oddíly.
 Používat pouze s odpovídající deskou. Při resetu musí mít EN externí
 pull-up 10 kΩ na 3,3 V. D3 = EN, D1 (GPIO3) = DIR (LOW), D2 (GPIO4) = STEP.
 Pozor, starší firmware 0.2.0 měl STEP a DIR opačně.
-Při startu nech BOOT (D9) volné. V klidu je EN vysoko.
+BOOT už motor neovládá. V klidu je EN vysoko.
 
 Pro první test použij samostatný zdroj VMOT 12 V s proudovým omezením,
 společnou zem, 100 µF / 25 V u VMOT a ověř nastavení proudu driveru.
 VDD připoj na 3V3, RESET a SLEEP drž vysoko. Nepřepojuj pod napětím.
-Zajisti volnou dráhu a dostupné vypnutí VMOT. Po startu přidrž BOOT
-1,5 s a dál drž pro nejvýše 20 impulzů po 20 ms. Puštění zastaví
-test a vypne driver, osa pak nedrží. Další test vyžaduje puštění
-alespoň na 250 ms. Pohyb funguje i bez aplikace. Nejde o nouzový vypínač.
-Terminál vypisuje FW,0.2.1,STEP,počet,EN_LOW,stav. Počet impulzů
+Zajisti volnou dráhu a dostupné vypnutí VMOT. V aplikaci stiskni
+**Test motoru**, povol USB a počkej na stav pohonu. Pokud už běží živý
+terminál, můžeš přejít přímo k přidržení tlačítka. Přidrž 1,5 s a dál
+drž pro nejvýše 20 impulzů po 20 ms. Puštěním test ukončíš. Po vypnutí
+driveru osa nedrží. Před dalším pokusem pusť tlačítko alespoň na 250 ms.
+
+Pouze při držení posílá aplikace řádky JOG1 přes USB CDC, nejdéle 2,2 s.
+Povel STOP nebo 120 ms bez obnovy ruší pohon v běžící smyčce firmwaru.
+Jde o softwarový limit, fyzické odpojení VMOT musí zůstat dostupné.
+Terminál vypisuje FW,0.3.0,STEP,počet,EN_LOW,stav. Počet impulzů
 nepotvrzuje mechanický pohyb. Verze protokolu ORBIS zůstává 0.1.0.
 
 Sestavení z adresáře orbis/mobile vyžaduje PlatformIO a soubor
