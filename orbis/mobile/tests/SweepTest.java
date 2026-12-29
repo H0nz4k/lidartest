@@ -25,6 +25,23 @@ public class SweepTest {
         assert sweep.status(8000).contains("Bez aktuálních");
         sweep.clear();
         assert sweep.mm[719]==0&&sweep.lastReport==0;
+        send(sweep,"FW,0.3.1,STEP,0,EN_LOW,0\nORBIS,0.1.0,1,123,48336,0,7893\n");
+        assert sweep.motorReady(5100);
+        for(int i=0;i<50000;i++){
+            if(i==202 || i==203)continue;
+            String s=valid.replace("S9,10,","S9,"+(48000+i)+",");
+            byte[] data=s.getBytes(StandardCharsets.US_ASCII);
+            sweep.feed(data,data.length,5100+i);
+            if(i==100)sweep.feed(data,data.length,5100+i);
+        }
+        assert sweep.frames==49998 && sweep.missing==2 && sweep.duplicates==1;
+        assert sweep.dropped==7893 && sweep.errors==0;
+        send(sweep,valid);
+        assert sweep.restarts==1 && sweep.missing==2;
+        sweep.clear();
+        send(sweep,valid.replace("S9,10,","S9,4294967295,"));
+        send(sweep,valid.replace("S9,10,","S9,0,"));
+        assert sweep.frames==2 && sweep.missing==0 && sweep.restarts==0;
         System.out.println("PASS: packet splits, RPM, wrap, invalid row rejection, timeout, reset");
     }
 }

@@ -1,4 +1,4 @@
-// ORBIS Mini C3 0.3.0: USB hold-to-jog, telemetry protocol 0.1.0.
+// Orbis Scan C3 0.3.1: USB hold-to-jog, telemetry protocol 0.1.0.
 #include "jog.h"
 #include <Arduino.h>
 #include <driver/uart.h>
@@ -22,8 +22,10 @@ void setup(){
     digitalWrite(STEP_PIN,LOW);
     pinMode(DIR_PIN,OUTPUT);
     digitalWrite(DIR_PIN,LOW);
-    Serial.setTxBufferSize(4096);
+    // At 26 kB/s, buffer about 0.6 s of host scheduling jitter.
+    if(!Serial.setTxBufferSize(16384)) Serial.setTxBufferSize(4096);
     Serial.begin(115200);
+    Serial.setTxTimeoutMs(0);
     uart_config_t cfg{};
     cfg.baud_rate=115200;
     cfg.data_bits=UART_DATA_8_BITS;
@@ -36,8 +38,8 @@ void setup(){
         uart_driver_install(port,4096,0,0,nullptr,0)==ESP_OK;
 }
 
-void emitLine(const char *line,size_t length){
-    if(Serial.availableForWrite()<int(length) ||
+void emitLine(const char *line,size_t length,int reserve=0){
+    if(Serial.availableForWrite()<int(length)+reserve ||
        Serial.write(reinterpret_cast<const uint8_t*>(line),length)!=length) ++dropped;
 }
 
@@ -72,12 +74,13 @@ void loop(){
             len+=snprintf(line+len,sizeof(line)-len,",%u:%u",p.angle,p.mm);
         }
         line[len++]='\n';
-        emitLine(line,len);
+        // Keep room for FW / ORBIS even if the host pauses during a jog.
+        emitLine(line,len,384);
     }
     uint32_t now=millis();
     if(now-lastReport>=1000 || action==Jog::Enable || action==Jog::Disable){
         lastReport=now;
-        int info=snprintf(line,sizeof(line),"FW,0.3.0,STEP,%u,EN_LOW,%u\n",jog.count,unsigned(jog.phase==Jog::Moving));
+        int info=snprintf(line,sizeof(line),"FW,0.3.1,STEP,%u,EN_LOW,%u\n",jog.count,unsigned(jog.phase==Jog::Moving));
         emitLine(line,info);
         int len=snprintf(line,sizeof(line),"ORBIS,0.1.0,%u,%lu,%lu,%lu,%lu\n",unsigned(uartReady),
             (unsigned long)received,(unsigned long)lidar.good,(unsigned long)lidar.bad,(unsigned long)dropped);

@@ -1,4 +1,4 @@
-# Orbis Scan 0.4.1
+# Orbis Scan 0.4.2 TEST
 
 Orbis Scan je nový název HanzScanu. Android aplikace dříve označená ORBIS Mini používá pro spojení s XIAO ESP32-C3 výhradně USB.
 
@@ -42,7 +42,30 @@ alespoň 250. Světlé předměty mohou být bílé i se správnou expozicí.
    posledních 256. Při odchodu z aplikace se čtení zastaví.
    Nulový příjem sám o sobě neznamená nefunkční desku.
 
-## Firmware XIAO ESP32-C3 0.3.0
+## Příjem USB a diagnostika 0.4.2 TEST
+
+Nejdřív aktualizuj aplikaci. Rozpozná pohon s firmwarem 0.3.0 i 0.3.1.
+Starší aplikace povolují pohon pouze s 0.3.0. V terminálu sleduj údaj
+„Telefon … chybí“ od prvního platného rámce při každém novém příjmu
+nebo vyčištění. Ukazuje mezery mezi platnými pořadovými čísly S9,
+nikoli ztráty před prvním nebo po posledním rámci. Duplicity a začátky
+nových řad se počítají zvlášť. Číslo od startu desky zahrnuje i stavové
+řádky a dobu bez čtení. Chyby před dekódováním na XIAO mají vlastní údaj.
+
+Vykreslení radaru a formátování terminálu uvolňují zámek hned po kopii.
+Firmware 0.3.1 žádá 16 KiB USB TX místo 4 KiB, z toho 384 B rezervuje
+pro stav. Při nedostatku paměti zkusí 4 KiB. Dlouhý výpadek může dál
+způsobit ztráty. Bez testu skutečné sestavy nelze potvrdit propustnost.
+
+## Návrh RGB pro XIAO ESP32-C3
+
+Výstupy nejsou aktivní. Pro adresovatelnou LED navrhujeme D10 (GPIO10).
+Pro samostatnou čtyřvývodovou RGB alternativně R D4 (GPIO6), G D5
+(GPIO7), B D10 (GPIO10), každá barva s vlastním odporem. D4 a D5 by
+pak nebyly dostupné pro I²C. Před zapojením ověř typ, polaritu, napětí
+a osazení desky. [Pinout Seeed](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/).
+
+## Firmware XIAO ESP32-C3 0.3.1 TEST
 
 Krátký USB test A4988. Před programováním uložit původní flash
 do soukromé zálohy, odpojit driver i periferie. Zapojovat bez napájení.
@@ -65,7 +88,7 @@ driveru osa nedrží. Před dalším pokusem pusť tlačítko alespoň na 250 ms
 Pouze při držení posílá aplikace řádky JOG1 přes USB CDC, nejdéle 2,2 s.
 Povel STOP nebo 120 ms bez obnovy ruší pohon v běžící smyčce firmwaru.
 Jde o softwarový limit, fyzické odpojení VMOT musí zůstat dostupné.
-Terminál vypisuje FW,0.3.0,STEP,počet,EN_LOW,stav. Počet impulzů
+Terminál vypisuje FW,0.3.1,STEP,počet,EN_LOW,stav. Počet impulzů
 nepotvrzuje mechanický pohyb. Verze protokolu ORBIS zůstává 0.1.0.
 
 Sestavení z adresáře orbis/mobile vyžaduje PlatformIO a soubor

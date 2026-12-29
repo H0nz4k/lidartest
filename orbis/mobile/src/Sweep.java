@@ -9,6 +9,10 @@ final class Sweep {
     private final StringBuilder line=new StringBuilder();
     private boolean discard;
     long lastFrame,lastReport,errors,good,bad,dropped,received;
+    long sequence=-1,frames,missing,duplicates,restarts;
+    private long previousMicros;
+    private String firmware="";
+    private final int[] pairs=new int[16];
     String version="";
     int rpm,angle;
     boolean ready;
@@ -19,11 +23,13 @@ final class Sweep {
         return motorReport!=0 && now-motorReport<1800;
     }
     synchronized String motorStatus(long now){
-        if(!motorReady(now))return "Čekám na firmware 0.3.0";
+        if(!motorReady(now))return "Čekám na stav pohonu";
         return (enabled?"Pohon aktivní":"Pohon vypnutý")+"  ·  "+pulses+" / 20 impulzů";
     }
     synchronized void clear(){
         motorReport=0;
+        sequence=-1;frames=missing=duplicates=restarts=previousMicros=0;
+        firmware="";
         Arrays.fill(mm,0);Arrays.fill(seen,0);line.setLength(0);discard=false;
         lastFrame=lastReport=errors=good=bad=dropped=received=0;
         version="";ready=false;rpm=angle=0;
@@ -32,7 +38,7 @@ final class Sweep {
         for(int i=0;i<count;i++){
             int b=data[i];
             if(b=='\n'){
-                if(!discard)parse(now);
+                if(!discard)parse(now);else errors++;
                 line.setLength(0);discard=false;
             }else if(b!='\r'&&!discard){
                 if(b<32||b>126||line.length()>=160)discard=true;
@@ -50,7 +56,8 @@ final class Sweep {
         try{
             if(parts[0].equals("FW")){
                 motorReport=0;
-                if(parts.length!=6 || !parts[1].equals("0.3.0") || !parts[2].equals("STEP") || !parts[4].equals("EN_LOW"))return;
+                if(parts.length!=6 || !(parts[1].equals("0.3.0") || parts[1].equals("0.3.1")) || !parts[2].equals("STEP") || !parts[4].equals("EN_LOW"))return;
+                firmware=parts[1];
                 pulses=(int)number(parts[3],20);
                 enabled=number(parts[5],1)==1;
                 motorReport=now;
@@ -62,15 +69,24 @@ final class Sweep {
                 bad=status[3];dropped=status[4];lastReport=now;
             }else if(parts[0].equals("S9")){
                 if(parts.length!=12){errors++;return;}
-                number(parts[1],0xffffffffL);number(parts[2],0xffffffffL);
+                long seq=number(parts[1],0xffffffffL),micros=number(parts[2],0xffffffffL);
                 int speed=(int)number(parts[3],65535);
-                int[] pairs=new int[16];
                 for(int i=0;i<8;i++){
                     String p=parts[i+4];int colon=p.indexOf(':');
                     if(colon<1){errors++;return;}
                     pairs[2*i]=(int)number(p.substring(0,colon),35999);
                     pairs[2*i+1]=(int)number(p.substring(colon+1),32767);
                 }
+                // USB CDC is ordered. Count only gaps bracketed by valid S9 frames.
+                if(sequence>=0){
+                    long delta=(seq-sequence)&0xffffffffL;
+                    if(delta==0 && micros==previousMicros){duplicates++;return;}
+                    if(delta==0 || delta>=0x80000000L){
+                        restarts++;
+                        Arrays.fill(seen,0);Arrays.fill(mm,0);
+                    }else missing+=delta-1;
+                }
+                sequence=seq;previousMicros=micros;frames++;
                 for(int i=0;i<8;i++){
                     angle=pairs[2*i];int bin=angle/50;
                     mm[bin]=pairs[2*i+1];seen[bin]=now;
@@ -84,7 +100,9 @@ final class Sweep {
         String message=lastFrame>0&&now-lastFrame<1000?"360 S9   ·   "+rpm+" ot/min":
             now-lastReport>2500?"Bez aktuálních dat":!ready?"Chyba UART":
             received==0?"Deska připojena · čekám na S9":"Bez platných rámců S9";
-        if(lastReport>0)message+="\n"+(motorReady(now)?"FW 0.3.0":"USB "+version)+"   ·   "+good+" OK   ·   "+bad+" vadných   ·   "+dropped+" zahozených";
+        message+="\nTelefon   "+frames+" rámců  ·  chybí "+missing;
+        if(duplicates+restarts>0)message+="\nDuplicity "+duplicates+"  ·  nové řady "+restarts;
+        if(lastReport>0)message+="\n"+(motorReady(now)?"FW "+firmware:"USB "+version)+"  ·  "+bad+" vadných z LiDARu\nOd startu desky   "+dropped+" zahozených řádků";
         if(errors>0)message+="\nNeplatné řádky USB   "+errors;
         return message;
     }

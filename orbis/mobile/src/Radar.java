@@ -9,6 +9,8 @@ final class Radar extends View {
     private final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float scale;
     private long time;
+    private final int[] ranges=new int[720];
+    private final long[] timestamps=new long[720];
     Radar(Context c,Sweep sweep){
         super(c);this.sweep=sweep;
         scale=getResources().getDisplayMetrics().density;
@@ -28,21 +30,26 @@ final class Radar extends View {
         }
         p.setStyle(Paint.Style.FILL);p.setColor(0xffaac5ce);
         for(int i=1;i<=3;i++)c.drawText((i*2)+" m",5*scale,-r*i/3+14*scale,p);
+        int angle;
+        long lastFrame;
         synchronized(sweep){
-            if(sweep.lastFrame>0&&time-sweep.lastFrame<1000){
-                c.save();c.rotate(sweep.angle/100f);p.setColor(0x8870eacc);
-                c.drawLine(0,0,0,-r,p);c.restore();
-            }
-            for(int i=0;i<sweep.mm.length;i++){
-                int distance=sweep.mm[i];
-                long age=time-sweep.seen[i];
-                if(distance==0||distance>6000||age>=950)continue;
-                double a=Math.toRadians(i*.5);
-                float d=distance*r/6000;
-                p.setColor(distance<500?0xffffc472:0xff65f5ce);
-                p.setAlpha((int)(255*(1-Math.max(0,age)/950f)));
-                c.drawCircle((float)Math.sin(a)*d,-(float)Math.cos(a)*d,1.7f*scale,p);
-            }
+            angle=sweep.angle;lastFrame=sweep.lastFrame;
+            System.arraycopy(sweep.mm,0,ranges,0,ranges.length);
+            System.arraycopy(sweep.seen,0,timestamps,0,timestamps.length);
+        }
+        if(lastFrame>0&&time-lastFrame<1000){
+            c.save();c.rotate(angle/100f);p.setColor(0x8870eacc);
+            c.drawLine(0,0,0,-r,p);c.restore();
+        }
+        for(int i=0;i<ranges.length;i++){
+            int distance=ranges[i];
+            long age=time-timestamps[i];
+            if(distance==0||distance>6000||age>=950)continue;
+            double a=Math.toRadians(i*.5);
+            float d=distance*r/6000;
+            p.setColor(distance<500?0xffffc472:0xff65f5ce);
+            p.setAlpha((int)(255*(1-Math.max(0,age)/950f)));
+            c.drawCircle((float)Math.sin(a)*d,-(float)Math.cos(a)*d,1.7f*scale,p);
         }
         p.setColor(0xff62f5c6);c.drawCircle(0,0,3*scale,p);
     }
