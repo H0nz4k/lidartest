@@ -1,4 +1,8 @@
-# ORBIS Mini 0.3.0
+# ORBIS Mini 0.3.1
+
+Vodováha v obou polohách vyhlazuje zrychlení s časovou konstantou 0,2 s.
+Kružnice odpovídají 5°, 10° a 20°. Bublina se zastaví u okraje, číselné
+hodnoty pokračují. Zelená značí celkovou odchylku do 1° včetně.
 
 [Schéma zapojení](wiring.svg) · [Testovací APK a obraz pro XIAO C3](dist/)
 

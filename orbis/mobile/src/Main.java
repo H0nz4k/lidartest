@@ -30,6 +30,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     Button connect,locate,shoot;
     ImageView photo;
     Horizon horizon;
+    final Tilt tilt=new Tilt();
     LinearLayout list, lenses;
     boolean active, locating, reading, sampling;
     volatile int usbEpoch;
@@ -91,7 +92,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);setContentView(scroll);
-        label(list,"◈   O R B I S     /     MINI    0.3.0",15,MINT);
+        label(list,"◈   O R B I S     /     MINI    0.3.1",15,MINT);
         label(list,"Diagnostika",28,TEXT);
         label(list,Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE+"   ·   "+String.format(Locale.getDefault(),"%.1f GB volných",getFilesDir().getUsableSpace()/1e9),15,MUTED);
         LinearLayout u=group(list);label(u,"XIAO ESP32-C3",19,TEXT);
@@ -130,6 +131,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         }
         horizon=new Horizon();m.addView(horizon,new LinearLayout.LayoutParams(-1,dp(155)));
         level=label(m,"",15,MINT);level.setGravity(Gravity.CENTER);
+        level.setTypeface(Typeface.MONOSPACE);
         setMode(getPreferences(0).getBoolean("upright",true));
         rates=label(m,"",15,MUTED);
         LinearLayout c=group(list);label(c,"Fotoaparáty",19,TEXT);
@@ -157,6 +159,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     }
     public void onResume(){
         super.onResume();active=true;detect();accel.reset();gyro.reset();
+        tilt.reset();horizon.invalidate();
         for(int type:new int[]{1,4}){
             Sensor s=sensors.getDefaultSensor(type);
             if(s==null||!sensors.registerListener(this,s,SensorManager.SENSOR_DELAY_GAME)){
@@ -189,39 +192,43 @@ public class Main extends Activity implements SensorEventListener, LocationListe
             Button b=modeButtons[i];
             b.setSelected(selected);b.setBackground(panel(selected?MINT:BG));b.setTextColor(selected?BG:TEXT);
         }
-        horizon.ready=false;horizon.invalidate();
+        tilt.reset();horizon.invalidate();
+        level.setTextColor(MUTED);
         level.setText(vertical?"Postav telefon USB dolů.":"Polož telefon displejem vzhůru.");
     }
     long lastFrame;
     public void onSensorChanged(SensorEvent e){
         if(e.sensor.getType()==4){gyro.tick(e.timestamp);if(accel.start==0)updateRates();return;}
         accel.tick(e.timestamp);
-        if(e.timestamp-lastFrame<65000000L)return;
-        lastFrame=e.timestamp;updateRates();
         float x=e.values[0],y=e.values[1],z=e.values[2];
         int rot=upright?0:getWindowManager().getDefaultDisplay().getRotation();
         float a=new float[]{x,-y,-x,y}[rot],b=upright?-z:new float[]{y,x,-y,-x}[rot];
         float up=upright?y:z;
-        horizon.x=-a;horizon.y=b;horizon.ready=up>0;horizon.invalidate();
+        tilt.sample(e.timestamp,a,b,up);
+        if(e.timestamp-lastFrame<33000000L)return;
+        lastFrame=e.timestamp;updateRates();
+        horizon.invalidate();
         String hint=upright?"Postav telefon USB dolů.":"Otoč displej nahoru.";
-        level.setText(up<=0?hint:String.format(Locale.getDefault(),"Bok  %+.1f°    Sklon  %+.1f°",Math.toDegrees(Math.atan2(a,up)),Math.toDegrees(Math.atan2(b,up))));
+        level.setTextColor(!tilt.ready()?MUTED:tilt.aligned()?MINT:GOLD);
+        level.setText(!tilt.ready()?hint:String.format(Locale.getDefault(),"Bok %+.1f°   Sklon %+.1f°",tilt.side(),tilt.slope()));
     }
     public void onAccuracyChanged(Sensor s,int value){}
     class Horizon extends View {
-        float x,y;boolean ready;
         Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
         Horizon(){super(Main.this);}
         protected void onDraw(Canvas c){
             float r=Math.min(getWidth(),getHeight())*.44f;
             c.translate(getWidth()/2f,getHeight()/2f);
             pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(dp(1));pen.setColor(0xff477080);
-            for(float q:new float[]{.25f,.6f,1})c.drawCircle(0,0,r*q,pen);
+            for(float q:new float[]{.25f,.5f,1})c.drawCircle(0,0,r*q,pen);
             c.drawLine(-r*1.25f,0,r*1.25f,0,pen);c.drawLine(0,-r,0,r,pen);
-            if(!ready)return;
-            double size=Math.hypot(x,y);
-            float scale=(float)(r*.86/Math.max(1.7,size));
-            pen.setStyle(Paint.Style.FILL);pen.setColor(size<.17?MINT:GOLD);
-            c.drawCircle(x*scale,y*scale,dp(8),pen);
+            pen.setColor(MINT);
+            c.drawCircle(0,0,dp(7)+r/(float)Tilt.RANGE,pen);
+            if(!tilt.ready())return;
+            float x=(float)-tilt.side(),y=(float)tilt.slope();
+            float scale=(float)Math.min(r/Tilt.RANGE,(r-dp(7))/Math.max(.001,Math.hypot(x,y)));
+            pen.setStyle(Paint.Style.FILL);pen.setColor(tilt.aligned()?MINT:GOLD);
+            c.drawCircle(x*scale,y*scale,dp(7),pen);
         }
     }
     UsbDevice esp(){
