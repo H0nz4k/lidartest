@@ -2,6 +2,8 @@ package cz.hanzhub.orbis.mobile;
 
 import android.app.AlertDialog;
 import android.content.*;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.view.*;
 import android.widget.*;
@@ -12,8 +14,10 @@ final class Field extends LinearLayout {
     final Main a;
     final File dir;
     final Cloud cloud;
-    final TextView state,summary,detail;
-    final Button start,stop,project,profile,history,tools,home,export;
+    final TextView state,summary,detail,angles,readings;
+    final Main.Horizon bubble;
+    final Button[] presets=new Button[4];
+    final Button start,stop,project,history,tools,home,export;
     final ProgressBar progress;
     final String[] profiles={"Jeden řez · 0°","Kontrola · 9°","Výsek · 45°","Půlkruh · 180°"};
     final int[] targets={1,5,21,81};
@@ -28,46 +32,78 @@ final class Field extends LinearLayout {
     LinearLayout row(){
         LinearLayout l=new LinearLayout(a);addView(l,new LayoutParams(-1,-2));return l;
     }
+    GradientDrawable face(int color){
+        GradientDrawable g=a.panel(color);g.setCornerRadius(a.dp(4));return g;
+    }
     Button button(LinearLayout l,String text,OnClickListener tap){
         Button b=a.action(l,text,tap);
         LayoutParams lp=new LayoutParams(0,-2,1);lp.setMargins(a.dp(2),a.dp(4),a.dp(2),0);
-        b.setLayoutParams(lp);b.setBackground(a.panel(Main.PANEL));b.setTextColor(Main.TEXT);
+        b.setLayoutParams(lp);b.setBackgroundResource(android.R.drawable.list_selector_background);b.setTextColor(Main.TEXT);
         b.setPadding(a.dp(4),0,a.dp(4),0);b.setMinHeight(a.dp(48));return b;
     }
     Field(Main activity){
         super(activity);a=activity;dir=new File(a.getFilesDir(),"scans");
-        setOrientation(VERTICAL);setBackgroundColor(Main.BG);
+        setOrientation(VERTICAL);setPadding(a.dp(14),0,a.dp(14),a.dp(10));
         setOnApplyWindowInsetsListener((v,i)->{
-            v.setPadding(i.getSystemWindowInsetLeft()+a.dp(12),i.getSystemWindowInsetTop()+a.dp(6),
-                i.getSystemWindowInsetRight()+a.dp(12),i.getSystemWindowInsetBottom()+a.dp(10));return i;
+            v.setPadding(i.getSystemWindowInsetLeft()+a.dp(14),i.getSystemWindowInsetTop(),
+                i.getSystemWindowInsetRight()+a.dp(14),i.getSystemWindowInsetBottom()+a.dp(10));return i;
         });
+        cloud=new Cloud(a);cloud.demo();
         LinearLayout bar=row();
-        TextView title=a.label(bar,"Orbis Scan",19,Main.MINT);
+        ImageView mark=new ImageView(a);
+        mark.setImageDrawable(a.getApplicationInfo().loadIcon(a.getPackageManager()));
+        bar.addView(mark,new LayoutParams(a.dp(32),a.dp(32)));
+        TextView title=a.label(bar,"  Orbis Scan",19,Main.TEXT);
         title.setLayoutParams(new LayoutParams(0,-2,1));
         bar.setGravity(Gravity.CENTER_VERTICAL);
         tools=button(bar,"Diagnostika",v->a.diagnostics(true));
-        state=a.label(this,"",15,Main.MUTED);
-        cloud=new Cloud(a);cloud.demo();addView(cloud,new LayoutParams(-1,0,1));
+        tools.setLayoutParams(new LayoutParams(-2,-2));
+        tools.setTextColor(Main.MUTED);
+        rule();
+        state=a.label(this,"",13,Main.MUTED);
+        state.setTypeface(Typeface.MONOSPACE);
+        LinearLayout instruments=row();
+        instruments.setGravity(Gravity.CENTER_VERTICAL);
+        readings=a.label(instruments,"",15,Main.TEXT);
+        readings.setTypeface(Typeface.MONOSPACE);
+        readings.setLayoutParams(new LayoutParams(0,-2,1));
+        angles=a.label(instruments,"",13,Main.MUTED);
+        angles.setTypeface(Typeface.MONOSPACE);
+        angles.setLayoutParams(new LayoutParams(-2,-2));
+        bubble=a.new Horizon();
+        bubble.setContentDescription("Přepnout vodováhu mezi polohou na výšku a na stole");
+        bubble.setOnClickListener(v->{if(!running())a.setMode(!a.upright);});
+        instruments.addView(bubble,new LayoutParams(a.dp(72),a.dp(64)));
+        View space=new View(a);addView(space,new LayoutParams(-1,0,1));
+        space.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->cloud.bounds(t,b));
         LinearLayout nav=row();
+        folder=a.getPreferences(0).getString("project","Zahrada");
+        project=button(nav,folder+"  ›",v->projects());
+        project.setTextColor(Main.MINT);project.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        project.setSingleLine();project.setEllipsize(android.text.TextUtils.TruncateAt.END);
         home=button(nav,"Celý pohled",v->cloud.reset());
         history=button(nav,"Záznamy",v->archive());
+        rule();
         config=row();
-        folder=a.getPreferences(0).getString("project","Zahrada");
-        project=button(config,folder+"  ›",v->projects());
-        project.setSingleLine();project.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        profile=button(config,profiles[choice],v->new AlertDialog.Builder(a).setTitle("Profil · posun po 2,25°")
-            .setItems(profiles,(dialog,i)->{choice=i;profileText();}).show());
+        config.setBackgroundColor(0xbb0e2531);
+        String[] shortNames={"1 řez","9°","45°","180°"};
+        for(int i=0;i<4;i++){
+            int index=i;
+            presets[i]=button(config,shortNames[i],v->{choice=index;profileText();refresh();});
+            presets[i].setContentDescription(profiles[i]);
+        }
+        profileText();
         result=row();
         button(result,"Nový sken",v->{current=null;a.sweep.scan=null;cloud.demo();refresh();});
         export=button(result,"Export PLY",v->export());
-        summary=a.label(this,"",15,Main.TEXT);
+        summary=a.label(this,"",15,Main.TEXT);summary.setSingleLine();summary.setTypeface(Typeface.MONOSPACE);
         progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Main.MINT));
         addView(progress,new LayoutParams(-1,a.dp(10)));
-        detail=a.label(this,"",15,Main.MUTED);
+        detail=a.label(this,"",13,Main.MUTED);
         LinearLayout dock=row();
         start=button(dock,"Připojit USB",v->start());
-        start.setTextColor(Main.BG);start.setBackground(a.panel(Main.MINT));
+        start.setTextColor(Main.BG);start.setBackground(face(Main.MINT));
         start.setFilterTouchesWhenObscured(true);
         start.setOnTouchListener((v,e)->{
             if(!running())return false;
@@ -83,11 +119,20 @@ final class Field extends LinearLayout {
             return true;
         });
         stop=button(dock,"STOP",v->cancel("Záznam ukončen"));
-        stop.setBackground(a.panel(0xffa02c40));
+        stop.setBackground(face(0xffa02c40));
         stop.setLayoutParams(new LayoutParams(a.dp(92),-1));
         refresh();
     }
-    void profileText(){profile.setText(profiles[choice]);refresh();}
+    void rule(){
+        View line=new View(a);line.setBackgroundColor(0x66406979);addView(line,new LayoutParams(-1,a.dp(1)));
+    }
+    void profileText(){
+        for(int i=0;i<presets.length;i++){
+            presets[i].setSelected(i==choice);
+            presets[i].setBackground(face(i==choice?0xff285146:0));
+            presets[i].setTextColor(i==choice?Main.MINT:Main.MUTED);
+        }
+    }
     boolean running(){return current!=null && current.live();}
     boolean ready(){return a.motorReady() && a.sweep.scanReady(SystemClock.elapsedRealtime());}
     void cancel(String reason){
@@ -108,26 +153,40 @@ final class Field extends LinearLayout {
         setKeepScreenOn(run);
         config.setVisibility(current==null?VISIBLE:GONE);result.setVisibility(finished?VISIBLE:GONE);
         history.setEnabled(!run);tools.setEnabled(!run);stop.setEnabled(run);
-        stop.setAlpha(run?1:.55f);start.setVisibility(finished?GONE:VISIBLE);
+        stop.setVisibility(run?VISIBLE:GONE);
+        project.setEnabled(current==null);bubble.setEnabled(!run);
+        history.setAlpha(run?.4f:1f);tools.setAlpha(run?.4f:1f);
+        if(current!=null)project.setText(current.project);
+        else project.setText(folder+"  ›");
+        start.setVisibility(finished?GONE:VISIBLE);
         ((View)stop.getParent()).setVisibility(finished?GONE:VISIBLE);
         boolean connected=a.reading && a.continuous && a.sweep.motorReady(now);
-        state.setText(connected?(a.sweep.fresh(now)?"USB připojeno  ·  360 S9":"USB připojeno  ·  čekám na S9"):
-            a.reading?"Čekám na data XIAO":"USB bez spojení  ·  TEST 0.5.0");
-        state.setTextColor(connected?Main.MINT:Main.MUTED);
+        boolean fresh=connected && a.sweep.fresh(now);
+        state.setText(fresh?"USB  /  360 S9":connected?"USB  /  čekám na S9":
+            a.reading?"USB  /  čekám na XIAO":"USB  /  odpojeno");
+        state.setTextColor(fresh?Main.MINT:Main.MUTED);
+        synchronized(a.sweep){
+            readings.setText(fresh?a.sweep.rpm+" ot/min\n"+a.sweep.frames+" rámců":"— ot/min\n— rámců");
+        }
+        bubble.invalidate();
+        angles.setTextColor(a.tilt.aligned()?Main.MINT:Main.MUTED);
+        angles.setText(a.tilt.ready()?String.format(Locale.getDefault(),"X %+.1f°\nY %+.1f°",a.tilt.side(),a.tilt.slope()):
+            a.upright?"USB dolů":"Na stůl");
+        summary.setVisibility(current==null?GONE:VISIBLE);
         progress.setVisibility(current==null?GONE:VISIBLE);
         if(current==null){
             if(getVisibility()==VISIBLE){
                 if(connected && a.sweep.fresh(now))cloud.preview(a.sweep,now);
                 else cloud.demo();
             }
-            summary.setText("Nový sken  /  "+targets[choice]+" "+(choice==0?"řez":"řezů")+"  ·  uložení v telefonu");
-            detail.setText(choice==0?"Bez pohybu motoru · 1 otáčka S9":"20 impulzů na posun · ruční potvrzení každého řezu");
+
+            detail.setText(choice==0?"Jedna otáčka S9 bez pohybu základny":targets[choice]+" řezů  /  ruční posun po 2,25°");
             start.setText(a.reading?(ready()?"Nový sken":"Čekám na skener"):"Připojit USB");
             start.setEnabled(!a.reading || ready());start.setAlpha(start.isEnabled()?1f:.6f);return;
         }
         cloud.show(current);
         progress.setMax(current.target);progress.setProgress(current.slices);
-        summary.setText(current.name+"  ·  "+current.slices+" / "+current.target+"  ·  "+(100*current.slices/current.target)+" %");
+        summary.setText((100*current.slices/current.target)+" %   "+current.slices+"/"+current.target+"   "+current.name);
         export.setEnabled(current.points>0);
         if(finished){
             String motor="";

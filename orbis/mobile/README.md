@@ -1,6 +1,12 @@
-# Orbis Scan 0.5.0 TEST
+# Orbis Scan 0.5.1 TEST
 
-Orbis Scan je nový název HanzScanu. Android aplikace dříve označená ORBIS Mini používá pro spojení s XIAO ESP32-C3 výhradně USB.
+Orbis Scan pro Android komunikuje s XIAO ESP32-C3 výhradně přes USB.
+
+Verze 0.5.1 zobrazuje na hlavní ploše otáčky optické hlavy, počet přijatých
+rámců a vodováhu telefonu. Klepnutím na vodováhu přepneš montáž na výšku
+nebo na stole. V živém 2D náhledu ukazuje paprsek poslední přijatý směr S9.
+Zobrazení vzorkuje pohyb, rychlost otáčení čti z údaje ot/min. Profily jsou
+přístupné přímo pod mapou. Průběh záznamu i ovládání pohonu zůstávají stejné.
 
 ## Záznam v telefonu (Android 9+)
 

@@ -99,7 +99,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         scroll.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
         list=new LinearLayout(this);list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(16),dp(20),dp(16),dp(28));scroll.addView(list);
-        action(list,"‹   Orbis Scan   /   0.5.0",v->diagnostics(false));
+        action(list,"‹   Orbis Scan   /   0.5.1",v->diagnostics(false));
         label(list,"Diagnostika",28,TEXT);
         label(list,Build.MODEL+"   ·   Android "+Build.VERSION.RELEASE+"   ·   "+String.format(Locale.getDefault(),"%.1f GB volných",getFilesDir().getUsableSpace()/1e9),15,MUTED);
         LinearLayout u=group(list);label(u,"XIAO ESP32-C3",19,TEXT);
@@ -179,7 +179,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
         locate=action(g,"Změřit polohu",v->{if(locating)stopGps();else if(allowed(Manifest.permission.ACCESS_FINE_LOCATION))startGps();else requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},2);});
         label(list,"Snímky ani polohu z diagnostiky neukládám.",15,MUTED);
         FrameLayout root=new FrameLayout(this);
-        field=new Field(this);root.addView(field);root.addView(scroll);
+        field=new Field(this);root.addView(field.cloud);root.addView(field);root.addView(scroll);
         scroll.setVisibility(View.GONE);setContentView(root);
         IntentFilter filter=new IntentFilter(USB);filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         if(Build.VERSION.SDK_INT>=33)registerReceiver(events,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(events,filter);
@@ -187,6 +187,7 @@ public class Main extends Activity implements SensorEventListener, LocationListe
     void diagnostics(boolean show){
         if(field.running())return;
         releaseMotor();
+        field.cloud.setVisibility(show?View.GONE:View.VISIBLE);
         field.setVisibility(show?View.GONE:View.VISIBLE);
         scroll.setVisibility(show?View.VISIBLE:View.GONE);
         if(!show){field.refresh();stopGps();closeCamera();}
