@@ -14,7 +14,7 @@ final class Field extends LinearLayout {
     final Main a;
     final File dir;
     final Cloud cloud;
-    final TextView state,summary,detail,angles,readings;
+    final TextView power,state,summary,detail,angles,readings;
     final Main.Horizon bubble;
     final Button[] presets=new Button[4];
     final Button start,stop,project,history,tools,home,export;
@@ -24,6 +24,9 @@ final class Field extends LinearLayout {
     int choice=0;
     String folder;
     Scan current;
+    final SharedPreferences labels;
+    String title(Scan s){return labels.getString("name."+s.id,s.name);}
+    String group(Scan s){return labels.getString("group."+s.id,s.project);}
     long interruptedAt;
     final LinearLayout config,result;
     final Runnable clock=new Runnable(){
@@ -42,7 +45,7 @@ final class Field extends LinearLayout {
         b.setPadding(a.dp(4),0,a.dp(4),0);b.setMinHeight(a.dp(48));return b;
     }
     Field(Main activity){
-        super(activity);a=activity;dir=new File(a.getFilesDir(),"scans");
+        super(activity);a=activity;labels=a.getPreferences(0);dir=new File(a.getFilesDir(),"scans");
         setOrientation(VERTICAL);setPadding(a.dp(14),0,a.dp(14),a.dp(10));
         setOnApplyWindowInsetsListener((v,i)->{
             v.setPadding(i.getSystemWindowInsetLeft()+a.dp(14),i.getSystemWindowInsetTop(),
@@ -60,7 +63,9 @@ final class Field extends LinearLayout {
         tools.setLayoutParams(new LayoutParams(-2,-2));
         tools.setTextColor(Main.MUTED);
         rule();
-        state=a.label(this,"",13,Main.MUTED);
+        LinearLayout line=row();
+        state=a.label(line,"",13,Main.MUTED);state.setLayoutParams(new LayoutParams(0,-2,1));
+        power=a.label(line,"",13,Main.MUTED);power.setLayoutParams(new LayoutParams(-2,-2));
         state.setTypeface(Typeface.MONOSPACE);
         LinearLayout instruments=row();
         instruments.setGravity(Gravity.CENTER_VERTICAL);
@@ -95,7 +100,9 @@ final class Field extends LinearLayout {
         profileText();
         result=row();
         button(result,"Nový sken",v->{current=null;a.sweep.scan=null;cloud.demo();refresh();});
-        export=button(result,"Export PLY",v->export());
+        button(result,"Upravit",v->edit());
+        export=button(result,"Export",v->new AlertDialog.Builder(a).setTitle("Export")
+            .setItems(new String[]{"PLY · body","ZIP · originál, PLY a údaje"},(d,i)->export(i==1)).show());
         summary=a.label(this,"",15,Main.TEXT);summary.setSingleLine();summary.setTypeface(Typeface.MONOSPACE);
         progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
         progress.setProgressTintList(android.content.res.ColorStateList.valueOf(Main.MINT));
@@ -119,8 +126,8 @@ final class Field extends LinearLayout {
             return true;
         });
         stop=button(dock,"STOP",v->cancel("Záznam ukončen"));
-        stop.setBackground(face(0xffa02c40));
-        stop.setLayoutParams(new LayoutParams(a.dp(92),-1));
+        stop.setBackground(face(0xff401f29));
+        stop.setTextColor(0xffffd9df);stop.setLayoutParams(new LayoutParams(a.dp(92),-1));
         refresh();
     }
     void rule(){
@@ -129,7 +136,7 @@ final class Field extends LinearLayout {
     void profileText(){
         for(int i=0;i<presets.length;i++){
             presets[i].setSelected(i==choice);
-            presets[i].setBackground(face(i==choice?0xff285146:0));
+            presets[i].setBackground(face(i==choice?0xff235045:0));
             presets[i].setTextColor(i==choice?Main.MINT:Main.MUTED);
         }
     }
@@ -156,7 +163,7 @@ final class Field extends LinearLayout {
         stop.setVisibility(run?VISIBLE:GONE);
         project.setEnabled(current==null);bubble.setEnabled(!run);
         history.setAlpha(run?.4f:1f);tools.setAlpha(run?.4f:1f);
-        if(current!=null)project.setText(current.project);
+        if(current!=null)project.setText(group(current));
         else project.setText(folder+"  ›");
         start.setVisibility(finished?GONE:VISIBLE);
         ((View)stop.getParent()).setVisibility(finished?GONE:VISIBLE);
@@ -165,7 +172,9 @@ final class Field extends LinearLayout {
         state.setText(fresh?"USB  /  360 S9":connected?"USB  /  čekám na S9":
             a.reading?"USB  /  čekám na XIAO":"USB  /  odpojeno");
         state.setTextColor(fresh?Main.MINT:Main.MUTED);
+        int rpm;
         synchronized(a.sweep){
+            rpm=fresh?a.sweep.rpm:0;
             readings.setText(fresh?a.sweep.rpm+" ot/min\n"+a.sweep.frames+" rámců":"— ot/min\n— rámců");
         }
         bubble.invalidate();
@@ -180,13 +189,13 @@ final class Field extends LinearLayout {
                 else cloud.demo();
             }
 
-            detail.setText(choice==0?"Jedna otáčka S9 bez pohybu základny":targets[choice]+" řezů  /  ruční posun po 2,25°");
-            start.setText(a.reading?(ready()?"Nový sken":"Čekám na skener"):"Připojit USB");
+            detail.setText(choice==0?"1 řez bez pohybu osy":targets[choice]+" řezů · "+Scan.estimate(targets[choice],targets[choice]-1,rpm)+" bez pauz");
+            start.setText(a.reading?(ready()?"Spustit sken":"Čekám na skener"):"Připojit USB");
             start.setEnabled(!a.reading || ready());start.setAlpha(start.isEnabled()?1f:.6f);return;
         }
         cloud.show(current);
         progress.setMax(current.target);progress.setProgress(current.slices);
-        summary.setText((100*current.slices/current.target)+" %   "+current.slices+"/"+current.target+"   "+current.name);
+        summary.setText((100*current.slices/current.target)+" %   "+current.slices+"/"+current.target+"   "+title(current));
         export.setEnabled(current.points>0);
         if(finished){
             String motor="";
@@ -195,15 +204,15 @@ final class Field extends LinearLayout {
                 motor=a.reading && a.sweep.offAfter(interruptedAt,now)?
                     " · XIAO hlásí vypnutí":" · vypnutí neověřeno";
             }
-            detail.setText((current.stage==Scan.Stage.DONE?"Uloženo v telefonu":"Neúplné · "+current.reason+motor)+"\n"+current.project+"  ·  "+current.stamp);
+            detail.setText((current.stage==Scan.Stage.DONE?"Uloženo v telefonu":"Neúplné · "+current.reason+motor)+"\n"+current.stamp);
             return;
         }
         boolean wait=current.stage==Scan.Stage.WAIT;
         start.setEnabled((current.canArm(now) && ready()) || a.pressedAt!=0);
         start.setAlpha(start.isEnabled()?1f:.6f);
         start.setText(wait?"Posun · drž 2 s":current.stage==Scan.Stage.ARM?"Drž až do konce":current.stage==Scan.Stage.MOVE?"Posun · drž dál":"Snímám…");
-        detail.setText(wait?"Řez uložen · další posun odhadem 2,25°":current.stage==Scan.Stage.MOVE?
-            "Pohyb · puštěním přerušíš posun":"Ukládám jen souvislé otáčky S9");
+        detail.setText(wait?"Další posun 2,25° · "+Scan.estimate(current.target-current.slices,current.target-current.slices,rpm)+" bez pauz":current.stage==Scan.Stage.MOVE?
+            "Pohyb · puštěním přerušíš posun":"Čekám na celý řez");
     }
     void start(){
         if(!a.reading){a.testUsb(true);return;}
@@ -213,7 +222,7 @@ final class Field extends LinearLayout {
         input.selectAll();
         new AlertDialog.Builder(a).setTitle(folder+" / "+profiles[choice]).setView(input)
             .setMessage(choice==0?"Uložit jednu otáčku bez pohybu osy?":
-                "Ověř volnou dráhu, vypínač pohonu a 3 200 impulzů na otáčku. Každý posun vyžaduje podržení. Počáteční poloha je 0°. Úhel je odhad bez enkodéru.")
+                "Volná dráha a 3 200 imp./ot.? Posun jen při držení.")
             .setNegativeButton("Zrušit",null).setPositiveButton("Spustit sken",(dialog,i)->{
                 if(!ready() || current!=null){toast("Skener není připravený.");return;}
                 String n=input.getText().toString().trim();
@@ -239,6 +248,26 @@ final class Field extends LinearLayout {
         folder=p;names.add(p);project.setText(p+"  ›");
         a.getPreferences(0).edit().putString("project",p).putStringSet("projects",names).apply();
     }
+    void edit(){
+        Scan s=current;
+        LinearLayout form=new LinearLayout(a);form.setOrientation(VERTICAL);
+        form.setPadding(a.dp(18),0,a.dp(18),0);
+        a.label(form,"Název",13,Main.MUTED);
+        EditText name=new EditText(a);name.setSingleLine();name.setText(title(s));form.addView(name);
+        a.label(form,"Projekt",13,Main.MUTED);
+        AutoCompleteTextView proj=new AutoCompleteTextView(a);proj.setSingleLine();proj.setText(group(s));
+        TreeSet<String> names=new TreeSet<>(labels.getStringSet("projects",Collections.singleton("Zahrada")));
+        proj.setAdapter(new ArrayAdapter<String>(a,android.R.layout.simple_list_item_1,new ArrayList<>(names)));
+        proj.setOnClickListener(v->proj.showDropDown());form.addView(proj);
+        new AlertDialog.Builder(a).setTitle("Upravit záznam").setView(form).setNegativeButton("Zrušit",null)
+            .setPositiveButton("Uložit",(d,i)->{
+                String n=name.getText().toString().trim(),g=proj.getText().toString().trim();
+                if(n.isEmpty() || n.length()>60 || g.isEmpty() || g.length()>32){toast("Název 1–60 znaků, projekt 1–32.");return;}
+                names.add(g);
+                labels.edit().putString("name."+s.id,n).putString("group."+s.id,g).putStringSet("projects",names).apply();
+                refresh();
+            }).show();
+    }
     void archive(){
         File[] files=dir.listFiles((d,n)->n.endsWith(".orb"));
         if(files==null || files.length==0){toast("V telefonu zatím nejsou žádné skeny.");return;}
@@ -247,28 +276,29 @@ final class Field extends LinearLayout {
         for(int i=0;i<files.length;i++){
             try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(files[i])))){
                 if(in.readInt()!=Scan.MAGIC)throw new IOException();
-                in.readUTF();titles[i]=in.readUTF()+" / "+in.readUTF()+"\n"+in.readUTF();
+                String id=in.readUTF();
+                titles[i]=labels.getString("group."+id,in.readUTF())+" / "+labels.getString("name."+id,in.readUTF())+"\n"+in.readUTF();
             }catch(IOException ex){titles[i]="Nečitelný záznam";}
         }
         new AlertDialog.Builder(a).setTitle("Skeny v telefonu").setItems(titles,(d,i)->{
             try{current=Scan.open(files[i]);refresh();}catch(IOException ex){toast("Záznam nelze otevřít.");}
         }).show();
     }
-    void export(){
-        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/octet-stream")
-            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"Orbis-"+current.id+(current.stage==Scan.Stage.DONE?"":"-NEUPLNY")+".ply");
-        a.startActivityForResult(intent,71);
+    void export(boolean zip){
+        Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).setType(zip?"application/zip":"application/octet-stream")
+            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"Orbis-"+current.id+(current.stage==Scan.Stage.DONE?"":"-NEUPLNY")+(zip?".zip":".ply"));
+        a.startActivityForResult(intent,zip?72:71);
     }
-    void write(android.net.Uri uri){
+    void write(android.net.Uri uri,boolean zip){
         Scan s=current;
         if(s==null || s.live()){toast("Otevři záznam znovu.");return;}
         new Thread(()->{
             try{
                 try(OutputStream out=a.getContentResolver().openOutputStream(uri,"wt")){
                     if(out==null)throw new IOException();
-                    s.ply(out);
+                    if(zip)s.bundle(out,group(s),title(s));else s.ply(out);
                 }
-                post(()->toast("PLY uložený."));
+                post(()->toast(zip?"ZIP uložen":"PLY uložen"));
             }catch(Exception e){post(()->toast("Export selhal."));}
         }).start();
     }

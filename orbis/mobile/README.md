@@ -1,8 +1,25 @@
-# Orbis Scan 0.6.0 TEST
+# Orbis Scan 0.7.0 TEST
 
 Orbis Scan pro Android komunikuje s XIAO ESP32-C3 výhradně přes USB.
 
-Verze 0.5.1 zobrazuje na hlavní ploše otáčky optické hlavy, počet přijatých
+Diagnostika má čtyři záložky. Motor obsahuje také test RGB, USB obsahuje
+terminál, Čidla obsahují vodováhu a GPS a Foto umožňuje test expozice.
+Při otevření aplikace se připojená deska s platným oprávněním Androidu
+načte automaticky. Ruční odpojení v USB platí do nového připojení.
+Fotoaparát a poloha se povolují jen při použití. Baterie telefonu a čas
+odečtu se aktualizují v popředí po 30 sekundách. Data zůstávají v telefonu.
+
+U vícenásobného profilu odhad vychází z otáček S9, počtu zbývajících řezů,
+držení tlačítka, posunu a čekání na úplnou otáčku. Nezapočítává čas,
+kdy uživatel čeká mezi řezy, výpadky dat ani dobu zápisu do telefonu.
+
+Uložený sken otevři v Záznamech. Upravit změní název a projekt v lokálním
+katalogu podle ID. Soubor ORB zůstane beze změny. Export nabízí samotné PLY
+nebo ZIP se soubory scan.orb, scan.ply a metadata.properties (UTF-8).
+Při částečném zápisu ZIP uchovává i nedokončený originál a do PLY zahrne
+pouze ověřené řezy. Automatický upload na HUB není zapnutý.
+
+Aplikace zobrazuje na hlavní ploše otáčky optické hlavy, počet přijatých
 rámců a vodováhu telefonu. Klepnutím na vodováhu přepneš montáž na výšku
 nebo na stole. V živém 2D náhledu ukazuje paprsek poslední přijatý směr S9.
 Zobrazení vzorkuje pohyb, rychlost otáčení čti z údaje ot/min. Profily jsou
@@ -10,10 +27,11 @@ přístupné přímo pod mapou. Průběh záznamu i ovládání pohonu zůstáva
 
 ## Diagnostika otočení · pouze TEST
 
-Vyžaduje aplikaci 0.6.0 a firmware C3 0.4.0. V Diagnostice spusť živý
-terminál USB. Nejdřív ověř krátký test 20 impulzů. Delší pohyby používej jen
+Vyžaduje aplikaci od 0.6.0 a firmware C3 0.4.0. Otevři Diagnostiku a Motor. Nejdřív ověř krátký test 20 impulzů. Delší pohyby používej jen
 po ověření 3 200 impulzů na otáčku výstupní osy, volné dráhy v obou směrech,
-vůle kabelů a dostupného vypínače pohonu. Potvrzení platí na jeden pokus.
+vůle kabelů a dostupného vypínače pohonu. Od 0.7.0 potvrzení platí během stejné návštěvy
+záložky Motor. Odchod, ztráta fokusu nebo odpojení USB ho ruší.
+Před každým pohybem ověř volný prostor i kabely.
 
 | Tlačítko | Povel | DIR | Impulzy STEP |
 | --- | --- | --- | --- |
@@ -119,7 +137,7 @@ Před použitím ověř pořadí pinů a proudové omezení každého kanálu zv
 R D4 (GPIO6), G D5 (GPIO7), B D6 (GPIO21, TX může při startu blikat).
 D4 a D5 pak neslouží pro I²C. [Pinout Seeed](https://wiki.seeedstudio.com/XIAO_ESP32C3_Getting_Started/).
 
-V Diagnostice po připojení živého terminálu zvol **Test RGB**.
+V Diagnostice po připojení USB zvol **Test RGB**.
 Deska musí hlásit vypnutý pohon, připravenou RGB variantu a data S9.
 Červená D4, zelená D5 a modrá D6 se vystřídají po 1,2 s. Aplikace
 ukazuje kanál hlášený firmwarem, skutečnou barvu ověř pohledem.
@@ -127,7 +145,7 @@ Povel B0 (hex) je jednorázový. Zpráva RGB,0 znamená konec testu nebo
 pohotovost, RGB,1 až RGB,3 označují testovaný kanál. Chyba nebo zahájení
 skenování test ukončí. Při neúplném záznamu nejprve zvol Nový sken.
 
-Aplikace 0.6.0 přenáší stav přes USB pouze pro firmware 0.4.0.
+Od 0.6.0 aplikace podporuje stav přes USB s firmwarem 0.4.0.
 Mimo povely pohonu posílá po 250 ms jeden bajt A0–A4 (hex).
 Slabá bílá znamená pohotovost, modrý pulz záznam, zelená uložení v telefonu,
 oranžová přerušení a červený dvojblik chybu zápisu nebo chybějící data S9.

@@ -30,6 +30,8 @@ final class Sweep {
         return idle(now) && rgb(now)==0 && fresh(now) && (scan==null || scan.stage==Scan.Stage.DONE);
     }
     private int pulses,mode=1;
+    synchronized String device(long now){return motorReady(now)?"XIAO · "+firmware:"XIAO · čekám";}
+    synchronized int percent(){return pulses*100/limit(mode);}
     synchronized boolean turns(long now){return motorReady(now) && firmware.equals("0.4.0");}
     synchronized boolean idle(long now){return motorReady(now) && !enabled;}
     synchronized boolean matchesTurn(int id,long now){
@@ -60,7 +62,7 @@ final class Sweep {
     }
     synchronized void clear(){
         rgbReport=0;channel=0;
-        motorReport=0;
+        motorReport=0;pulses=0;mode=1;enabled=false;
         sequence=-1;frames=missing=duplicates=restarts=previousMicros=0;
         firmware="";
         Arrays.fill(mm,0);Arrays.fill(seen,0);line.setLength(0);discard=false;

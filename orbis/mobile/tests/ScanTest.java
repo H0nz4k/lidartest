@@ -76,6 +76,21 @@ public class ScanTest {
         s=feed.scan=Scan.create(dir,"Kancelář","Řez",1,now);
         sweep(feed,-1);
         assert s.stage==Scan.Stage.DONE && s.points==400 && feed.light(now)==0xa2;
+        assert Scan.estimate(5,4,0).equals("bez odhadu");
+        assert Scan.estimate(5,4,300).equals("10–12 s");
+        assert Scan.estimate(2,2,300).equals("5–6 s");
+        ByteArrayOutputStream data=new ByteArrayOutputStream();
+        s.bundle(data,"Zahrada","Za kůlnou");
+        try(java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(new ByteArrayInputStream(data.toByteArray()))){
+            assert zip.getNextEntry().getName().equals("scan.orb");
+            assert Arrays.equals(zip.readAllBytes(),Files.readAllBytes(s.file.toPath()));
+            assert zip.getNextEntry().getName().equals("scan.ply");
+            assert new String(zip.readAllBytes(),StandardCharsets.US_ASCII).contains("element vertex 400");
+            assert zip.getNextEntry().getName().equals("metadata.properties");
+            java.util.Properties meta=new java.util.Properties();meta.load(new InputStreamReader(zip,"UTF-8"));
+            assert s.id.equals(meta.getProperty("id")) && "Za kůlnou".equals(meta.getProperty("name"));
+            assert "Zahrada".equals(meta.getProperty("project")) && "Kancelář".equals(Scan.open(s.file).project);
+        }
         for(File f:dir.listFiles())Files.delete(f.toPath());
         Files.delete(dir.toPath());
         System.out.println("PASS: 81 slices, 32400 points, gap, interrupted jog, timeout, STOP, single slice, PLY, torn record");

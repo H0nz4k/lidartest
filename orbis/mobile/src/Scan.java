@@ -2,7 +2,7 @@ package cz.hanzhub.orbis.mobile;
 
 import java.io.*;
 import java.util.*;
-import java.util.zip.CRC32;
+import java.util.zip.*;
 import java.text.SimpleDateFormat;
 
 /** A record contains only complete, stationary revolutions. Angles are estimated from STEP. */
@@ -145,6 +145,34 @@ final class Scan {
                 s.stage=Stage.DONE;s.reason="";
             }catch(EOFException cut){/* Preserve all verified records before a torn write. */}
             return s;
+        }
+    }
+    static String estimate(int rows,int moves,int rpm){
+        if(rpm<=0 || rows<=0 || moves<0)return "bez odhadu";
+        double turn=60.0/rpm;
+        // JOG1 hold + drive + minimum rearm. Deliberate user pauses are not timed.
+        double base=moves*2.2+rows*.15;
+        int low=(int)Math.floor(base+rows*turn);
+        int high=(int)Math.ceil(base+rows*2*turn);
+        return low<1?"do "+high+" s":low+"–"+high+" s";
+    }
+    void bundle(OutputStream dst,String projectLabel,String scanLabel)throws IOException{
+        if(live() || points==0)throw new IOException();
+        try(ZipOutputStream zip=new ZipOutputStream(dst)){
+            zip.putNextEntry(new ZipEntry("scan.orb"));
+            try(FileInputStream in=new FileInputStream(file)){
+                byte[] buf=new byte[8192];
+                for(int n;(n=in.read(buf))>0;)zip.write(buf,0,n);
+            }
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("scan.ply"));ply(zip);zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("metadata.properties"));
+            Properties meta=new Properties();
+            meta.setProperty("id",id);meta.setProperty("project",projectLabel);
+            meta.setProperty("name",scanLabel);meta.setProperty("time",stamp);
+            meta.setProperty("state",stage.name());meta.setProperty("slices",Integer.toString(slices));
+            meta.setProperty("target",Integer.toString(target));meta.setProperty("points",Integer.toString(points));
+            meta.store(new OutputStreamWriter(zip,"UTF-8"),"Orbis Scan UTF-8");zip.closeEntry();
         }
     }
     void ply(OutputStream dst)throws IOException{
