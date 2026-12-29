@@ -36,14 +36,25 @@ alespoň 250. Světlé předměty mohou být bílé i se správnou expozicí.
    posledních 256. Při odchodu z aplikace se čtení zastaví.
    Nulový příjem sám o sobě neznamená nefunkční desku.
 
-## Firmware XIAO ESP32-C3 0.1.0
+## Firmware XIAO ESP32-C3 0.2.0
 
-Diagnostika bez řízení motoru. Před programováním uložit původní flash
+Krátký místní test A4988. Před programováním uložit původní flash
 do soukromé zálohy, odpojit driver i periferie. Zapojovat bez napájení.
 Obraz BIN spojuje bootloader, tabulku oddílů, boot_app0 a aplikaci
 pro 4MB desku od adresy 0. Zápis přepíše i prostor mezi oddíly.
 Používat pouze s odpovídající deskou. Při resetu musí mít EN externí
-pull-up na 3,3 V. Firmware drží D3 vysoko a D1, D2 nízko.
+pull-up 10 kΩ na 3,3 V. D3 = EN, D1 = STEP, D2 = DIR (LOW).
+Při startu nech BOOT (D9) volné. V klidu je EN vysoko.
+
+Pro první test použij samostatný zdroj VMOT 12 V s proudovým omezením,
+společnou zem, 100 µF / 25 V u VMOT a ověř nastavení proudu driveru.
+VDD připoj na 3V3, RESET a SLEEP drž vysoko. Nepřepojuj pod napětím.
+Zajisti volnou dráhu a dostupné vypnutí VMOT. Po startu přidrž BOOT
+1,5 s a dál drž pro nejvýše 20 impulzů po 20 ms. Puštění zastaví
+test a vypne driver, osa pak nedrží. Další test vyžaduje puštění
+alespoň na 250 ms. Pohyb funguje i bez aplikace. Nejde o nouzový vypínač.
+Terminál vypisuje FW,0.2.0,STEP,počet,EN_LOW,stav. Počet impulzů
+nepotvrzuje mechanický pohyb. Verze protokolu ORBIS zůstává 0.1.0.
 
 Sestavení z adresáře orbis/mobile vyžaduje PlatformIO a soubor
 hanzscan/include/scan_core.h ze stejného repozitáře.

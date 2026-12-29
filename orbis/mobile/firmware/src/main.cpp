@@ -1,9 +1,12 @@
-// ORBIS Mini C3 0.1.0: receive only, with the motor driver disabled.
+// ORBIS Mini C3 0.2.0: local hold-to-jog, USB telemetry protocol 0.1.0.
+#include "jog.h"
 #include <Arduino.h>
 #include <driver/uart.h>
 #include <scan_core.h>
 
 constexpr int EN_PIN=5, DIR_PIN=4, STEP_PIN=3, RX_PIN=20;
+constexpr int BOOT_PIN=9;
+Jog jog;
 constexpr auto port=UART_NUM_1;
 hanzscan::Decoder lidar(hanzscan::LidarModel::S9);
 uint32_t received=0, dropped=0, lastReport=0;
@@ -18,6 +21,7 @@ void setup(){
     digitalWrite(STEP_PIN,LOW);
     pinMode(DIR_PIN,OUTPUT);
     digitalWrite(DIR_PIN,LOW);
+    pinMode(BOOT_PIN,INPUT_PULLUP);
     Serial.setTxBufferSize(4096);
     Serial.begin(115200);
     uart_config_t cfg{};
@@ -38,6 +42,14 @@ void emitLine(const char *line,size_t length){
 }
 
 void loop(){
+    auto action=jog.tick(millis(),digitalRead(BOOT_PIN)==LOW);
+    if(action==Jog::Enable) digitalWrite(EN_PIN,LOW);
+    if(action==Jog::Pulse){
+        digitalWrite(STEP_PIN,HIGH);
+        delayMicroseconds(5);
+        digitalWrite(STEP_PIN,LOW);
+    }
+    if(action==Jog::Disable) digitalWrite(EN_PIN,HIGH);
     uint8_t data[128];
     int n=uartReady?uart_read_bytes(port,data,sizeof(data),0):0;
     char line[160];
@@ -57,6 +69,8 @@ void loop(){
     uint32_t now=millis();
     if(now-lastReport>=1000){
         lastReport=now;
+        int info=snprintf(line,sizeof(line),"FW,0.2.0,STEP,%u,EN_LOW,%u\n",jog.count,unsigned(jog.phase==Jog::Moving));
+        emitLine(line,info);
         int len=snprintf(line,sizeof(line),"ORBIS,0.1.0,%u,%lu,%lu,%lu,%lu\n",unsigned(uartReady),
             (unsigned long)received,(unsigned long)lidar.good,(unsigned long)lidar.bad,(unsigned long)dropped);
         emitLine(line,len);
